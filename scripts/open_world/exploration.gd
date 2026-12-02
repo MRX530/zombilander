@@ -19,6 +19,8 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var ambience: Ambient
+const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
+var quality = Quality.new(OS.has_feature("mobile"))
 var touch: Touch
 var player_visual: Visual
 var mobile_controls: bool = OS.has_feature("mobile") or "--touch-preview" in OS.get_cmdline_user_args()
@@ -87,7 +89,8 @@ func _ready() -> void:
 	add_child(ambience)
 	ambience.setup(world_seed,OS.has_feature("mobile"))
 	# Keep the physical capsule; replace its provisional visual only.
-	player.get_child(1).hide()
+	var capsule_visual = player.get_child(1) as Node3D
+	if capsule_visual!=null: capsule_visual.hide()
 	player_visual = Visual.new()
 	player.add_child(player_visual)
 	player_visual.configure(false,0)
@@ -128,6 +131,7 @@ func _ready() -> void:
 	overlay.add_child(status)
 	survival_hud = SurvivalHUD.new()
 	survival_hud.mobile_mode = mobile_controls
+	survival_hud.quality_requested.connect(select_quality)
 	overlay.add_child(survival_hud)
 	touch = Touch.new()
 	overlay.add_child(touch)
@@ -136,7 +140,26 @@ func _ready() -> void:
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
 	humans.sync(world,presenter.presented)
 	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
+	apply_quality()
 	update_view()
+
+func select_quality(value: int) -> void:
+	if value<0:
+		quality.automatic = true
+		quality.reset_samples()
+	else:
+		quality.choose(value)
+	apply_quality()
+
+func apply_quality() -> void:
+	presenter.set_quality(quality.level)
+	ambience.set_quality(quality.particle_fraction())
+	sun.directional_shadow_max_distance = quality.shadow_distance(OS.has_feature("mobile"))
+	survival_hud.set_quality_status(quality.level,quality.automatic)
+
+func _process(delta: float) -> void:
+	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
+	if quality.sample(delta): apply_quality()
 
 func _physics_process(delta: float) -> void:
 	var local = Vector2(player.position.x,player.position.z)
@@ -146,7 +169,7 @@ func _physics_process(delta: float) -> void:
 		local -= shift
 	var pos: Vector2 = presenter.origin.to_world(local)
 	var mobile: bool = OS.has_feature("mobile")
-	presenter.sync_at(pos,1 if mobile else 2,2500 if mobile else 4000)
+	presenter.sync_at(pos,1 if mobile else 2,quality.build_usec(mobile))
 	# Do not walk into unpresented chunks while the queue catches up.
 	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
@@ -161,11 +184,13 @@ func _physics_process(delta: float) -> void:
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var sprinting: bool = (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
+	var sprinting: bool = direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta)
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+	camera.position = player.position+Vector3(13,18,13)
+	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	noise_clock = maxf(0.0,noise_clock-delta)
 	melee_clock = maxf(0.0,melee_clock-delta)

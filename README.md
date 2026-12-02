@@ -103,3 +103,6 @@ Relleno urbano adicional alrededor de intersecciones, hasta ocho lotes por chunk
 
 ### AV07 — ambiente audiovisual
 Clima audiovisual reproducible por semilla y reloj guardado: despejado, viento, lluvia y tormenta; iluminación adaptada, partículas de lluvia y hojas/polvo en pools acotados, sonidos de viento/lluvia, aves/insectos, crujidos, pasos y combates reales. Reutiliza audio procedural existente y posicionamiento espacial. No altera ruido de IA ni estado de supervivencia. Sin clima físico, truenos realistas ni grabaciones; pendiente verificación audiovisual en dispositivo.
+
+### AV08 — calidad adaptable y balance NPC
+Perfiles automático/bajo/equilibrado/alto desde mochila. Densidad, partículas, sombras y presupuesto de construcción ajustables; resolución, radio de streaming y colisiones conservados. NPC del mundo abierto: golpe 10–16 HP, preparación 0.32s, recuperación 1.45s, alcance 1.55m. Daño una vez por golpe y cancelación si pierde el objetivo; simulación remota ajustada. Pruebas añadidas; CI no confirmado para las últimas revisiones.

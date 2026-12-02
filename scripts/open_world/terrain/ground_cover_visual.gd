@@ -90,7 +90,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 		add_child(batch)
 		batches[kind] = batch
 
-func set_detail(tier: int) -> void:
+func set_detail(tier: int,fraction: float = 1.0) -> void:
 	for kind in batches:
 		var batch: MultiMeshInstance3D = batches[kind]
 		var count: int = batch.multimesh.instance_count
@@ -98,6 +98,8 @@ func set_detail(tier: int) -> void:
 		if tier==1:
 			visible_count = 0 if kind=="flowers" else (count if kind=="shrubs" else ceili(count*0.38))
 		elif tier>=2:
-			visible_count = (count/6)*3 if kind=="shrubs" else 0
+			visible_count = floori(float(count)/6.0)*3 if kind=="shrubs" else 0
+		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))
+		if kind=="shrubs": visible_count = floori(float(visible_count)/3.0)*3
 		batch.multimesh.visible_instance_count = visible_count
 		batch.visible = visible_count>0

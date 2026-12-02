@@ -6,12 +6,13 @@ const VEHICLES = {
 	"sports":preload("res://assets/models/apocalypse/sports.gltf"),
 	"truck":preload("res://assets/models/apocalypse/truck.gltf")
 }
-static var unit_box: BoxMesh = BoxMesh.new()
+static var unit_box: BoxMesh
 static var unit_cylinder: CylinderMesh
 var near_details: Array[MeshInstance3D] = []
 var render_parts: Array[MeshInstance3D] = []
 
 func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
+	if unit_box==null: unit_box = BoxMesh.new()
 	var mesh = MeshInstance3D.new()
 	mesh.mesh = unit_box
 	mesh.position = center
@@ -59,6 +60,7 @@ func make_vehicle(kind: String,size: Vector3) -> void:
 	if not found or minf(bounds.size.x,minf(bounds.size.y,bounds.size.z))<0.01:
 		remove_child(model)
 		model.free()
+		render_parts.clear()
 		block(Vector3(0,size.y*0.5,0),size,Color("#777b72"))
 		return
 	var factor: Vector3 = size/bounds.size

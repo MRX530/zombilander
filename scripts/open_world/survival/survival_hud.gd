@@ -1,5 +1,8 @@
 extends Control
 signal action_requested(action: String)
+signal quality_requested(value: int)
+var quality_selector: OptionButton
+var quality_label: Label
 var summary: Label
 var context_label: Label
 var bag: VBoxContainer
@@ -46,6 +49,13 @@ func _ready() -> void:
 	scroll.visible = false
 	bag_label = Label.new()
 	bag.add_child(bag_label)
+	quality_label = Label.new()
+	bag.add_child(quality_label)
+	quality_selector = OptionButton.new()
+	for name_value in ["Automático","Bajo","Equilibrado","Alto"]: quality_selector.add_item(name_value)
+	quality_selector.custom_minimum_size.y = 40
+	quality_selector.item_selected.connect(func(index: int) -> void: quality_requested.emit(index-1))
+	bag.add_child(quality_selector)
 	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
@@ -72,3 +82,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	context_label.text = detail
 	if bag.visible:
 		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nBate: %s" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),"reforzado" if inv.count("reinforced_bat")>0 else "básico"]
+
+func set_quality_status(level: int,automatic: bool) -> void:
+	quality_label.text = "Gráficos: "+["Bajo","Equilibrado","Alto"][clampi(level,0,2)]
+	quality_selector.select(0 if automatic else clampi(level,0,2)+1)

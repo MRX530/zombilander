@@ -35,6 +35,7 @@ var trunk_mesh: CylinderMesh
 var crown_mesh: SphereMesh
 var trunk_mat: StandardMaterial3D
 var crown_mats: Array[StandardMaterial3D] = []
+var quality_level: int = 2
 
 func setup(model: WorldModel) -> void:
 	assert(world==null)
@@ -93,22 +94,30 @@ func recenter(local: Vector2) -> Vector2:
 			presented[cell].position = origin.chunk_local(cell)
 	return shift
 
+func set_quality(value: int) -> void:
+	quality_level = clampi(value,0,2)
+	for cell in presented:
+		var chunk: Node3D = presented[cell]
+		var tier: int = int(chunk.get_meta("lod",0))
+		chunk.set_meta("lod",-1)
+		apply_lod(cell,tier)
+
 func apply_lod(cell: Vector2i,tier: int) -> void:
 	var chunk: Node3D = presented[cell]
 	if int(chunk.get_meta("lod",-1))==tier: return
 	chunk.set_meta("lod",tier)
 	for child in chunk.get_children():
 		if child.has_meta("building_id"):
-			child.set_detail(tier==DetailPolicy.NEAR)
+			child.set_detail(tier==DetailPolicy.NEAR and quality_level>0)
 		elif child.has_meta("roadside_prop"):
-			child.set_detail(tier)
+			child.set_detail(maxi(tier,1 if quality_level==0 else 0))
 		elif child.has_meta("ground_cover"):
-			child.set_detail(tier)
+			child.set_detail(tier,[0.55,0.80,1.0][quality_level])
 		elif child.has_meta("tree_crown"):
 			var crown: MeshInstance3D = child.get_meta("tree_crown")
-			crown.mesh = crown_mesh if tier==DetailPolicy.NEAR else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
+			crown.mesh = crown_mesh if tier==DetailPolicy.NEAR and quality_level>0 else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier!=DetailPolicy.FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for lobe in child.get_meta("tree_lobes",[]): lobe.visible = tier==DetailPolicy.NEAR
+			for lobe in child.get_meta("tree_lobes",[]): lobe.visible = tier==DetailPolicy.NEAR and quality_level>0
 
 func _exit_tree() -> void:
 	if cache!=null: cache.clear()
@@ -119,6 +128,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		add_child(reused)
 		reused.position = origin.chunk_local(cell)
 		presented[cell] = reused
+		reused.set_meta("lod",-1)
 		return
 	var chunk = TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]

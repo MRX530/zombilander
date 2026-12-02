@@ -5,6 +5,7 @@ const Origin = preload("res://scripts/open_world/core/floating_origin.gd")
 const DetailPolicy = preload("res://scripts/open_world/terrain/detail_policy.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
+const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -15,6 +16,15 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var profile = Quality.new(true)
+	check(profile.level==Quality.Level.BALANCED,"mobile starts balanced")
+	for i in range(100): profile.sample(0.05)
+	check(profile.level==Quality.Level.LOW,"sustained low FPS lowers detail")
+	for i in range(750): profile.sample(1.0/60.0)
+	check(profile.level==Quality.Level.BALANCED,"sustained recovery raises detail")
+	profile.choose(Quality.Level.HIGH)
+	for i in range(150): profile.sample(0.05)
+	check(profile.level==Quality.Level.HIGH and not profile.automatic,"manual override stable")
 	var queue = BuildQueue.new()
 	var built: Array[Vector2i] = []
 	queue.refresh({Vector2i(2,0):{},Vector2i.ZERO:{},Vector2i(1,0):{}},{},Vector2i.ZERO)

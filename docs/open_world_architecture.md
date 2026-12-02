@@ -142,3 +142,6 @@ Se mantienen los sorteos de los cuatro lotes originales y se añaden candidatos 
 
 ## AV07 — ambiente desacoplado
 `ambient_conditions.gd` calcula condiciones audiovisuales cada 150 segundos simulados a partir de semilla/reloj; no agrega campos al guardado. `ambient_world.gd` reutiliza SFX, escucha centrada en el jugador, máximo 96 gotas/22 hojas en escritorio y 48/10 en móvil; dos lotes y actualización a 20 Hz. Los sonidos de encuentros se limitan a tres eventos por paso, derivan de ataques reales. Ninguna llamada a report_activity desde ambiente; clima no modifica combate ni necesidades. Pendiente CI y prueba de sonido/imagen real.
+
+## AV08
+QualityProfile usa ventanas de 2s con histéresis, sin cambios de resolución ni IA. Reaplica LOD a nodos recuperados de caché. NPC combat independiente: impacto al completar preparación y confirmar objetivo/rango; pendientes transitorios se descartan al descargar, morir o interrumpir. Simulación remota usa tasa aproximada coherente. El modo hordas no se modifica. FPS y compilación de las revisiones AV requieren ejecución real.

@@ -51,6 +51,10 @@ func batch(label: String,size: Vector3,tint: Color,count: int) -> MultiMeshInsta
 	add_child(node)
 	return node
 
+func set_quality(fraction: float) -> void:
+	rain.multimesh.visible_instance_count = ceili(rain.multimesh.instance_count*clampf(fraction,0.0,1.0))
+	dust.multimesh.visible_instance_count = ceili(dust.multimesh.instance_count*clampf(fraction,0.0,1.0))
+
 func play_effect(kind: String) -> void:
 	audio.play_effect(kind)
 
@@ -85,13 +89,13 @@ func step(delta: float,player: Vector3,world_pos: Vector2,presenter,hour: float,
 	rain.visible = weather>=2
 	dust.visible = weather<2
 	if rain.visible:
-		for i in range(rain_offsets.size()):
+		for i in range(rain.multimesh.visible_instance_count if rain.multimesh.visible_instance_count>=0 else rain_offsets.size()):
 			var offset: Vector3 = rain_offsets[i]
 			var x: float = fposmod(offset.x+clock*wind_speed+12.0,24.0)-12.0
 			var y: float = fposmod(offset.y-clock*13.0,8.0)-0.5
 			rain.multimesh.set_instance_transform(i,Transform3D(Basis(Vector3.FORWARD,-0.16*wind_speed),Vector3(x,y,offset.z)))
 	if dust.visible:
-		for i in range(dust_offsets.size()):
+		for i in range(dust.multimesh.visible_instance_count if dust.multimesh.visible_instance_count>=0 else dust_offsets.size()):
 			var offset: Vector3 = dust_offsets[i]
 			var x: float = fposmod(offset.x+clock*wind_speed+12.0,24.0)-12.0
 			var z: float = fposmod(offset.z+clock*0.22+12.0,24.0)-12.0

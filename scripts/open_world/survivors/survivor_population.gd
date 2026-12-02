@@ -7,6 +7,8 @@ const Needs = preload("res://scripts/open_world/survivors/needs.gd")
 const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
+const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
+var pending_strikes: Dictionary = {}
 const FactionSystem = preload("res://scripts/open_world/factions/faction_system.gd")
 var factions: FactionSystem
 var world_seed: int
@@ -34,6 +36,7 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 			active[id]["remote_at"] = world.state.simulation_time
 			dormant[cell][id] = active[id]
 			active.erase(id)
+			pending_strikes.erase(id)
 	for cell in cells:
 		if dormant.has(cell):
 			for id in dormant[cell]: active[id] = dormant[cell][id]
@@ -78,6 +81,7 @@ func hurt(id: String,damage: float) -> void:
 	active[id].hp = maxf(0.0,float(active[id].hp)-damage)
 	if active[id].hp<=0.0:
 		active.erase(id)
+		pending_strikes.erase(id)
 		factions.remove(id)
 
 func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
@@ -100,6 +104,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		Needs.advance(actor,dt)
 		if actor.hp<=0.0:
 			active.erase(id)
+			pending_strikes.erase(id)
 			factions.remove(id)
 			continue
 		Needs.consume(actor)
@@ -123,23 +128,33 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if not trade.is_empty(): decision = trade
 		actor.task = decision.task
 		actor.goal = decision.goal
+		if actor.task!="fight": pending_strikes.erase(id)
 		if actor.task=="rest" and p.distance_to(actor.goal)<1.0:
 			Needs.rest(actor,dt)
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
 			var resource: String = decision.resource
 			if supplies.take(decision.site,resource): actor[resource] += 1
-		elif actor.task=="fight" and p.distance_to(threat_position)<1.8 and (not line.is_valid() or bool(line.call(p,threat_position))):
-			if actor.cooldown<=0.0:
-				if bool(threat.get("human",false)):
-					human_hits[threat.id] = float(human_hits.get(threat.id,0.0))+12.0+float(actor.skill)*10.0
-					factions.conflict_hits += 1
-				else:
-					ZombieCombat.hurt(world.state,threat.cell,threat.id,18.0+float(actor.skill)*12.0)
-				actor.cooldown = 1.15
+		elif actor.task=="fight" and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
+			if pending_strikes.has(id):
+				var strike: Dictionary = pending_strikes[id]
+				strike.remaining -= dt
+				if strike.remaining<=0.0:
+					pending_strikes.erase(id)
+					# A changed target or interrupted swing never redirects damage.
+					if strike.target==threat.id and strike.human==bool(threat.get("human",false)):
+						if strike.human:
+							human_hits[threat.id] = float(human_hits.get(threat.id,0.0))+Combat.human_damage(actor.skill)
+							factions.conflict_hits += 1
+						else:
+							ZombieCombat.hurt(world.state,threat.cell,threat.id,Combat.zombie_damage(actor.skill))
+			elif actor.cooldown<=0.0:
+				pending_strikes[id] = {"remaining":Combat.WINDUP,"target":threat.id,"human":bool(threat.get("human",false))}
+				actor.cooldown = Combat.WINDUP+Combat.COOLDOWN
 				attacks.append(id)
 				world.report_activity(p,allies+1,true)
 			if p.distance_squared_to(threat_position)>0.001: actor.facing = (threat_position-p).normalized()
 		else:
+			pending_strikes.erase(id)
 			var speed: float = 3.3 if actor.task=="flee" else 1.8
 			var goal: Vector2 = actor.goal
 			var next: Vector2 = steer.call(p,goal,actor,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)

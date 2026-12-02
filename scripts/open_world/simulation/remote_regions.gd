@@ -4,6 +4,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const Needs = preload("res://scripts/open_world/survivors/needs.gd")
+const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 const Barter = preload("res://scripts/open_world/factions/barter.gd")
 const Conflict = preload("res://scripts/open_world/factions/conflict.gd")
 const Diplomacy = preload("res://scripts/open_world/factions/diplomacy.gd")
@@ -122,7 +123,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 					z.position = z.position.move_toward(p,elapsed*1.4)
 				else:
 					a.hp = maxf(0.0,float(a.hp)-minf(elapsed,3.0)*3.0)
-					if a.courage>=0.55: z["hp"] = maxf(0.0,float(z.get("hp",60.0))-minf(elapsed,3.0)*5.0)
+					if a.courage>=0.55: z["hp"] = maxf(0.0,float(z.get("hp",60.0))-minf(elapsed,3.0)*Combat.zombie_damage(a.skill)/(Combat.WINDUP+Combat.COOLDOWN))
 					journal.record(now,"zombie_encounter",cell,{"human":victim,"zombie":id})
 					if a.hp<=0.0:
 						people.erase(victim)

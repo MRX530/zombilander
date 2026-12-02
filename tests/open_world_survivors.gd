@@ -80,8 +80,14 @@ func run() -> void:
 	check(world.simulation.human_damage.get("a",0.0)>0.0 and world.simulation.damage_dealt==0.0,"zombie attacks survivor without player")
 	humans.hurt("a",float(world.simulation.human_damage.get("a",0.0)))
 	check(a.hp<100.0,"survivor receives damage")
-	humans.step(world,world.active,context,0.2)
-	check(zombie.hp<60.0,"survivor defends against zombie")
+	var before_hit: float = zombie.hp
+	humans.step(world,world.active,context,0.1)
+	check(zombie.hp==before_hit,"no damage before windup")
+	for i in range(4): humans.step(world,world.active,context,0.1)
+	check(zombie.hp<before_hit and zombie.hp>=44.0 and world.active[Vector2i.ZERO].zombies.has("test"),"one NPC swing cannot kill a full health zombie")
+	var after_hit: float = zombie.hp
+	humans.step(world,world.active,context,0.1)
+	check(zombie.hp==after_hit,"no repeated damage during recovery")
 	var saved: Dictionary = humans.snapshot()
 	check(saved.active.has("a"),"survivor snapshot includes state")
 	humans.sync(world,{})
