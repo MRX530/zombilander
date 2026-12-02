@@ -7,11 +7,23 @@ func blocked_point(p: Vector2) -> bool:
 	return false
 
 func segment_hits(a: Vector2,b: Vector2,rect: Rect2) -> bool:
-	if rect.has_point(a) or rect.has_point(b): return true
-	var corners: Array[Vector2] = [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]
-	for i in range(4):
-		if Geometry2D.segment_intersects_segment(a,b,corners[i],corners[(i+1)%4])!=null: return true
-	return false
+	# Broad-phase rejection, then allocation-free Liang-Barsky/slab clipping.
+	if maxf(a.x,b.x)<rect.position.x or minf(a.x,b.x)>rect.end.x: return false
+	if maxf(a.y,b.y)<rect.position.y or minf(a.y,b.y)>rect.end.y: return false
+	var d: Vector2 = b-a
+	var enter: float = 0.0
+	var leave: float = 1.0
+	if absf(d.x)>0.000001:
+		var ax: float = (rect.position.x-a.x)/d.x
+		var bx: float = (rect.end.x-a.x)/d.x
+		enter = maxf(enter,minf(ax,bx))
+		leave = minf(leave,maxf(ax,bx))
+	if absf(d.y)>0.000001:
+		var ay: float = (rect.position.y-a.y)/d.y
+		var by: float = (rect.end.y-a.y)/d.y
+		enter = maxf(enter,minf(ay,by))
+		leave = minf(leave,maxf(ay,by))
+	return enter<=leave
 
 func clear_line(a: Vector2,b: Vector2) -> bool:
 	for rect in obstacles:

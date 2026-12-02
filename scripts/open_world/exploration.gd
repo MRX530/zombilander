@@ -21,6 +21,10 @@ const Conditions = preload("res://scripts/open_world/environment/ambient_conditi
 var ambience: Ambient
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
 var quality = Quality.new(OS.has_feature("mobile"))
+var previous_scale: float = 1.0
+var previous_msaa: int = Viewport.MSAA_DISABLED
+var simulation_debt: float = 0.0
+const SIMULATION_INTERVAL: float = 0.05
 var touch: Touch
 var player_visual: Visual
 var mobile_controls: bool = OS.has_feature("mobile") or "--touch-preview" in OS.get_cmdline_user_args()
@@ -54,7 +58,8 @@ var camera: Camera3D
 var status: Label
 
 func _ready() -> void:
-	get_viewport().msaa_3d = Viewport.MSAA_2X
+	previous_scale = get_viewport().scaling_3d_scale
+	previous_msaa = get_viewport().msaa_3d
 	var radius: int = 1 if OS.has_feature("mobile") else 2
 	global_sim.budget = 2 if OS.has_feature("mobile") else 4
 	var restored: Dictionary = pending_session
@@ -143,6 +148,12 @@ func _ready() -> void:
 	apply_quality()
 	update_view()
 
+func _exit_tree() -> void:
+	var view: Viewport = get_viewport()
+	if is_instance_valid(view):
+		view.scaling_3d_scale = previous_scale
+		view.msaa_3d = previous_msaa
+
 func select_quality(value: int) -> void:
 	if value<0:
 		quality.automatic = true
@@ -154,7 +165,11 @@ func select_quality(value: int) -> void:
 func apply_quality() -> void:
 	presenter.set_quality(quality.level)
 	ambience.set_quality(quality.particle_fraction())
-	sun.directional_shadow_max_distance = quality.shadow_distance(OS.has_feature("mobile"))
+	var mobile: bool = OS.has_feature("mobile")
+	get_viewport().scaling_3d_scale = quality.render_scale(mobile)
+	get_viewport().msaa_3d = Viewport.MSAA_2X if quality.level==Quality.Level.HIGH else Viewport.MSAA_DISABLED
+	sun.shadow_enabled = quality.level>Quality.Level.LOW
+	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
 func _process(delta: float) -> void:
@@ -235,19 +250,24 @@ func _physics_process(delta: float) -> void:
 			if action=="loot": ambience.play_effect("pickup")
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
-	camp_visuals.sync(survival,humans.supplies)
-	humans.step(world,presenter.presented,context,delta)
-	context["humans"] = humans.targets()
-	world.step(delta,context)
-	for id in world.simulation.human_damage:
-		humans.hurt(id,float(world.simulation.human_damage[id]))
-	global_sim.step(world,humans,delta)
-	human_visuals.sync_visuals(pos,delta)
-	if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
-	health = maxf(0.0,health-world.simulation.damage_dealt)
+	# AI and navigation run at 20 Hz. Player movement/input retain physics rate.
+	simulation_debt += delta
+	if simulation_debt>=SIMULATION_INTERVAL:
+		var dt: float = minf(simulation_debt,0.15)
+		simulation_debt -= dt
+		camp_visuals.sync(survival,humans.supplies)
+		humans.step(world,presenter.presented,context,dt)
+		context["humans"] = humans.targets()
+		world.step(dt,context)
+		for id in world.simulation.human_damage:
+			humans.hurt(id,float(world.simulation.human_damage[id]))
+		global_sim.step(world,humans,dt)
+		human_visuals.sync_visuals(pos,dt)
+		if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
+		health = maxf(0.0,health-world.simulation.damage_dealt)
+		ambience.play_encounters(world,humans,presenter,pos)
+		zombies.sync_visuals(pos,dt,world.simulation.attacks)
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
-	ambience.play_encounters(world,humans,presenter,pos)
-	zombies.sync_visuals(pos,delta,world.simulation.attacks)
 	player_visual.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
 	hud_clock += delta
@@ -256,6 +276,7 @@ func _physics_process(delta: float) -> void:
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
+	if hud_clock<0.12 and not status.text.is_empty(): return
 	var hour: float = global_sim.clock.hour()
 	var daylight: float = Conditions.daylight(hour)
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
@@ -263,14 +284,15 @@ func update_view() -> void:
 	sun.light_energy = lerpf(0.12,1.05,daylight)*attenuation
 	environment.ambient_light_energy = lerpf(0.22,0.72,daylight)*lerpf(0.8,1.0,attenuation)
 	environment.background_color = Conditions.sky(hour,weather)
-	if hud_clock<0.12 and not status.text.is_empty(): return
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	touch.loot_available = site!="" and health>0.0
-	if touch.enabled: touch.queue_redraw()
+	var can_loot: bool = site!="" and health>0.0
+	if touch.loot_available!=can_loot:
+		touch.loot_available = can_loot
+		if touch.enabled: touch.queue_redraw()
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
-	status.text = "Día %d · %02d:00 · Vida %d" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health)] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
+	status.text = "Día %d · %02d:00 · Vida %d · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return

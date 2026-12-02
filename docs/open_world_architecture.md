@@ -145,3 +145,6 @@ Se mantienen los sorteos de los cuatro lotes originales y se añaden candidatos 
 
 ## AV08
 QualityProfile usa ventanas de 2s con histéresis, sin cambios de resolución ni IA. Reaplica LOD a nodos recuperados de caché. NPC combat independiente: impacto al completar preparación y confirmar objetivo/rango; pendientes transitorios se descartan al descargar, morir o interrumpir. Simulación remota usa tasa aproximada coherente. El modo hordas no se modifica. FPS y compilación de las revisiones AV requieren ejecución real.
+
+## PERF01
+No se reduce población ni radio lógico. La simulación activa pasa a intervalo de 50 ms con acumulador; movimiento del jugador no cambia. El perfil bajo reduce solo el búfer 3D, no CanvasLayer. UI reporta FPS reales. LOD de detalle y sombras evita pasos gráficos redundantes. Las pruebas añadidas aún no han sido ejecutadas en CI; es una corrección dirigida, no una garantía de FPS.

@@ -7,9 +7,12 @@ static var unit_box: BoxMesh
 static var roof_mesh: PrismMesh
 static var wall_detail: ImageTexture
 var details: Array[MeshInstance3D] = []
+var detail_batches: Array[MultiMeshInstance3D] = []
+var facade_batches: Array[MultiMeshInstance3D] = []
 
 func set_detail(enabled: bool) -> void:
 	for item in details: item.visible = enabled
+	for batch in detail_batches: batch.visible = enabled
 
 static func material_for(tint: Color) -> StandardMaterial3D:
 	if not materials.has(tint):
@@ -133,3 +136,36 @@ func setup(data: Dictionary) -> void:
 		var d: float = size.x*0.5 if absf(other.x)>0.5 else size.y*0.5
 		var w: float = size.y if absf(other.x)>0.5 else size.x
 		facade(other,d+0.02,0,0.13,w,0.26,0.045,Color("#77796b"))
+
+	batch_facade()
+
+func batch_facade() -> void:
+	# Preserve shell, foundation and roof; group smaller repeated boxes.
+	var groups: Dictionary = {}
+	for child in get_children():
+		var node = child as MeshInstance3D
+		if node==null or node.mesh!=unit_box or node==get_child(0) or node==get_child(1): continue
+		var key: Array = [node.material_override,details.has(node)]
+		if not groups.has(key): groups[key] = []
+		groups[key].append(node)
+	for key in groups:
+		var nodes: Array = groups[key]
+		if nodes.size()<2: continue
+		var mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = unit_box
+		mm.instance_count = nodes.size()
+		for i in range(nodes.size()): mm.set_instance_transform(i,nodes[i].transform)
+		var batch = MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.material_override = key[0]
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+		if key[1]: detail_batches.append(batch)
+		else: facade_batches.append(batch)
+		for node in nodes:
+			details.erase(node)
+			remove_child(node)
+			node.free()
+	# Thin decoration should not be rendered a second time in the shadow pass.
+	for node in details: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

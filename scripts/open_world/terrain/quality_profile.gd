@@ -1,5 +1,5 @@
 extends RefCounted
-## Visual quality only; viewport resolution and gameplay remain unchanged.
+## Visual quality only; UI resolution and gameplay remain unchanged.
 enum Level { LOW, BALANCED, HIGH }
 var level: int = Level.HIGH
 var automatic: bool = true
@@ -46,3 +46,6 @@ func particle_fraction() -> float:
 	return [0.35,0.70,1.0][level]
 func build_usec(mobile: bool) -> int:
 	return [1300,2000,2500][level] if mobile else [1800,3000,4000][level]
+
+func render_scale(mobile: bool) -> float:
+	return [0.65,0.85,1.0][level] if mobile else [0.72,0.90,1.0][level]

@@ -106,3 +106,6 @@ Clima audiovisual reproducible por semilla y reloj guardado: despejado, viento, 
 
 ### AV08 — calidad adaptable y balance NPC
 Perfiles automático/bajo/equilibrado/alto desde mochila. Densidad, partículas, sombras y presupuesto de construcción ajustables; resolución, radio de streaming y colisiones conservados. NPC del mundo abierto: golpe 10–16 HP, preparación 0.32s, recuperación 1.45s, alcance 1.55m. Daño una vez por golpe y cancelación si pierde el objetivo; simulación remota ajustada. Pruebas añadidas; CI no confirmado para las últimas revisiones.
+
+### PERF01 — hotfix tras reporte de ~10 FPS
+Render 3D dinámico (móvil 65/85/100%, PC 72/90/100%), HUD nativo, MSAA solo alto, sombras apagadas en bajo. IA y navegación a 20 Hz con delta acumulado, jugador mantiene física normal. Búsquedas de colisión sin asignaciones de esquinas, omisión de streaming si el vecindario está completo, agrupación de fachadas por material, menos sombras de vegetación. FPS en HUD. Sin medición real; perfiles requieren probar en dispositivo, IA visual a 20 Hz puede mostrar menor fluidez. Modo hordas conserva escala y MSAA al salir.

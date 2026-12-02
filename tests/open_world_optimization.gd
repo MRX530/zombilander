@@ -25,6 +25,9 @@ func run() -> void:
 	profile.choose(Quality.Level.HIGH)
 	for i in range(150): profile.sample(0.05)
 	check(profile.level==Quality.Level.HIGH and not profile.automatic,"manual override stable")
+	check(profile.render_scale(true)==1.0,"high profile uses full 3D resolution")
+	profile.choose(Quality.Level.LOW)
+	check(is_equal_approx(profile.render_scale(true),0.65),"low mobile reduces only 3D buffer")
 	var queue = BuildQueue.new()
 	var built: Array[Vector2i] = []
 	queue.refresh({Vector2i(2,0):{},Vector2i.ZERO:{},Vector2i(1,0):{}},{},Vector2i.ZERO)
@@ -60,6 +63,9 @@ func run() -> void:
 	presenter.setup(world)
 	var start = Vector2(16,16)
 	presenter.sync_at(start,9)
+	var built_count: int = presenter.queue.total_built
+	presenter.sync_at(start,2)
+	check(presenter.queue.last_built==0 and presenter.queue.total_built==built_count,"steady-state streaming skips rebuild")
 	var saved: Node3D = presenter.presented[Vector2i.ZERO]
 	var before: Node3D = presenter.presented[Vector2i(-1,0)]
 	presenter.sync_at(Vector2(48,16),3)

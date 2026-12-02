@@ -69,9 +69,15 @@ func run() -> void:
 		var local: Vector2 = sample.position-Vector2(sample.cell)*32.0
 		check(node.position.is_equal_approx(Vector3(local.x,sample.floor_y,local.y)),"chunk-local building position")
 		check(node.get_child_count()>=12 and node.get_child(0) is MeshInstance3D,"detailed exterior geometry")
-		check(not node.details.is_empty(),"near detail present")
+		check(not node.detail_batches.is_empty() or not node.details.is_empty(),"near detail present")
 		node.set_detail(false)
-		check(not node.details[0].visible,"detail LOD hides trim")
+		var hidden: bool = true
+		for batch in node.detail_batches:
+			if batch.visible: hidden = false
+		for detail in node.details:
+			if detail.visible: hidden = false
+		check(hidden,"detail LOD hides trim")
+		check(not node.facade_batches.is_empty(),"facade geometry batched")
 		node.queue_free()
 		await process_frame
 	else:

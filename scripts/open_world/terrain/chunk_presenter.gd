@@ -36,6 +36,7 @@ var crown_mesh: SphereMesh
 var trunk_mat: StandardMaterial3D
 var crown_mats: Array[StandardMaterial3D] = []
 var quality_level: int = 2
+var last_center: Vector2i = Vector2i(2147483647,2147483647)
 
 func setup(model: WorldModel) -> void:
 	assert(world==null)
@@ -72,6 +73,13 @@ func setup(model: WorldModel) -> void:
 		crown_mats.append(BuildingVisual.material_for(tint))
 
 func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
+	var center: Vector2i = Grid.cell_at(position_2d)
+	var expected: int = (world.radius*2+1)*(world.radius*2+1)
+	if center==last_center and presented.size()==expected and world.active.size()==expected:
+		queue.last_built = 0
+		queue.last_usec = 0
+		return
+	last_center = center
 	var started: int = Time.get_ticks_usec()
 	world.stream(position_2d,budget)
 	for cell in presented.keys():
@@ -80,7 +88,6 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 			remove_child(node)
 			cache.store(cell,node)
 			presented.erase(cell)
-	var center: Vector2i = Grid.cell_at(position_2d)
 	queue.refresh(world.active,presented,center)
 	queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 		present_cell(cell,world.active[cell]))
@@ -116,7 +123,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 		elif child.has_meta("tree_crown"):
 			var crown: MeshInstance3D = child.get_meta("tree_crown")
 			crown.mesh = crown_mesh if tier==DetailPolicy.NEAR and quality_level>0 else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
-			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier!=DetailPolicy.FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for lobe in child.get_meta("tree_lobes",[]): lobe.visible = tier==DetailPolicy.NEAR and quality_level>0
 
 func _exit_tree() -> void:
@@ -183,6 +190,7 @@ func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	var trunk = MeshInstance3D.new()
 	trunk.mesh = trunk_mesh
 	trunk.material_override = trunk_mat
+	trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	trunk.scale.y = trunk_height
 	trunk.position.y = trunk_height*0.5
 	tree.add_child(trunk)
