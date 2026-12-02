@@ -35,6 +35,7 @@ var weapon_clips: Array[StringName] = [&"", &"", &""]
 var active_attack_clip: StringName
 var asset_path: String = ""
 var native_rig: bool = false
+var animation_debt: float = 0.0
 var imported_weapon: Node3D
 
 func configure(is_zombie: bool,variant_id: int = 0) -> bool:
@@ -334,3 +335,24 @@ func set_weapon(kind: int) -> void:
 		prop_box(weapon_prop,Vector3(0.13,0.13,0.70),Vector3(0,0,0.1),Color("#76543a"))
 		prop_box(weapon_prop,Vector3(0.78,0.07,0.10),Vector3(0,0,0.33),Color("#737d81"))
 		prop_box(weapon_prop,Vector3(0.44,0.025,0.025),Vector3(0,0,-0.02),Color("#d0c5a3"))
+
+## Called only by open-world NPC adapters; combat and close models stay full-rate.
+func apply_animation_lod(distance_sq: float,delta: float,combat: bool = false) -> void:
+	if animator==null: return
+	var reduced: bool = distance_sq>225.0 and not combat and attack_timer<=0.0
+	if reduced:
+		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		animation_debt += delta
+		if animation_debt>=0.10:
+			animator.advance(animation_debt)
+			animation_debt = 0.0
+	else:
+		if animator.callback_mode_process==AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			animator.advance(animation_debt)
+			animation_debt = 0.0
+			animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+func reset_animation_lod() -> void:
+	animation_debt = 0.0
+	if animator!=null:
+		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE

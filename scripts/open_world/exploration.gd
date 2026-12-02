@@ -235,7 +235,7 @@ func _process(delta: float) -> void:
 func start_diagnostic() -> void:
 	if capture.active: return
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-streaming-ai"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-tree-animation"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -257,6 +257,7 @@ func sample_diagnostic() -> void:
 			"video_memory_mb":snappedf(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))/1048576.0,0.1),
 			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
 			"prediction_hits":presenter.prediction.hits,"prediction_ready":presenter.prediction.ready.size(),"prediction_jobs":presenter.prediction.completed,
+			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
 			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),

@@ -62,6 +62,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 			node.hide()
 			node.process_mode = Node.PROCESS_MODE_DISABLED
 			node.visual.cancel_strike()
+			node.visual.reset_animation_lod()
 			node.visual.set_frozen(true)
 			pool.append(node)
 			actors.erase(id)
@@ -86,4 +87,4 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		var p: Vector2 = data.position
 		var local: Vector2 = terrain.origin.to_local(p)
 		var height: float = terrain.field.height_at(p.x,p.y)
-		actors[id].display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id))
+		actors[id].display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p))

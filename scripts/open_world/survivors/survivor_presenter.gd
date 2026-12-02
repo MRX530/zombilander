@@ -31,6 +31,7 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 			node.hide()
 			node.process_mode = Node.PROCESS_MODE_DISABLED
 			node.get_child(0).cancel_strike()
+			node.get_child(0).reset_animation_lod()
 			node.get_child(0).set_frozen(true)
 			pool.append(node)
 			actors.erase(id)
@@ -74,3 +75,4 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		var visual: Visual = body.get_child(0)
 		if population.attacks.has(id): visual.strike(0,0.10,0.22)
 		visual.animate(moving,delta,1.0)
+		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))

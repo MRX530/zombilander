@@ -108,13 +108,19 @@ func run() -> void:
 	for cell in presenter.presented:
 		var chunk: Node3D = presenter.presented[cell]
 		for node in chunk.get_children():
-			if node.has_meta("tree_crown"):
-				var crown: MeshInstance3D = node.get_meta("tree_crown")
+			if node.has_meta("tree_crowns_batch"):
+				var crown: MultiMeshInstance3D = node
 				presenter.apply_lod(cell,0)
-				var near_mesh: Mesh = crown.mesh
+				var near_mesh: Mesh = crown.multimesh.mesh
 				presenter.apply_lod(cell,2)
-				check(crown.mesh!=near_mesh and crown.mesh==presenter.crown_far,"tree mesh LOD actually changes")
-				check(node.get_child(2) is StaticBody3D,"LOD preserves physical tree")
+				check(crown.multimesh.mesh!=near_mesh and crown.multimesh.mesh==presenter.crown_far,"instanced tree mesh LOD changes")
+				var bodies: int = 0
+				var batches: int = 0
+				for child in chunk.get_children():
+					if child.has_meta("tree_collision") and child.get_child(0) is StaticBody3D: bodies += 1
+					if child.has_meta("tree_crowns_batch") or child.has_meta("tree_lobes_batch") or child.has_meta("tree_trunks_batch"): batches += 1
+				check(bodies==chunk.get_meta("trees").size(),"LOD preserves every tree collision")
+				check(batches<=7,"at most seven tree draw batches per chunk")
 				found = true
 				break
 		if found: break
