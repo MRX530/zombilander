@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   alpha:
     runs-on: ubuntu-latest
@@ -14,18 +14,6 @@ jobs:
       GODOT_VERSION: "4.7.2"
     steps:
       - uses: actions/checkout@v4
-      - name: Bundle pinned CC0 apocalypse assets
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/godot-alpha'
-        run: |
-          set -euo pipefail
-          python3 tools/fetch_apocalypse.py
-          git add assets/models/apocalypse/*.gltf
-          if ! git diff --cached --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Bundle verified CC0 apocalypse models"
-            git push origin HEAD:feat/godot-alpha
-          fi
       - name: Verify apocalypse models offline
         run: python3 tools/fetch_apocalypse.py --verify-only
       - name: Require bundled CC0 characters
