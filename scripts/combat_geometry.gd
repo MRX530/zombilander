@@ -5,12 +5,13 @@ const Navigation = preload("res://scripts/navigation.gd")
 static func flat(value: Vector3) -> Vector3:
 	return Vector3(value.x,0,value.z)
 
-static func melee_targets(origin: Vector3, facing: Vector3, positions: Array[Vector3], reach: float, arc: float, limit: int) -> Array[int]:
+static func melee_targets(origin: Vector3, facing: Vector3, positions: Array[Vector3], reach: float, arc: float, limit: int,extra: Array = [],radii: Array[float] = []) -> Array[int]:
 	var candidates: Array[Dictionary] = []
 	for i in range(positions.size()):
 		var difference = flat(positions[i]-origin)
 		var distance = difference.length()
-		if distance>reach or (distance>0.01 and facing.dot(difference/distance)<arc) or Navigation.blocked(origin,positions[i]):
+		var radius = radii[i] if i<radii.size() else 0.0
+		if distance>reach+radius or (distance>0.01 and facing.dot(difference/distance)<arc) or Navigation.blocked(origin,positions[i],extra):
 			continue
 		candidates.append({"index":i,"distance":distance})
 	candidates.sort_custom(func(x,y): return x.distance<y.distance if not is_equal_approx(x.distance,y.distance) else x.index<y.index)

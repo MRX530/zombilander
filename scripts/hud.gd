@@ -291,7 +291,7 @@ func show_menu(best: int) -> void:
 	set_game_hud(false)
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("MVP 1.1 · Diez niveles",17)
+	heading("MVP 1.2 · Diez niveles",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Sobrevive diez noches y protege tu hogar.",15)
 	if game.mobile_mode:

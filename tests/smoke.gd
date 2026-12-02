@@ -212,6 +212,7 @@ func run() -> void:
 		enemy["hp"] = 1
 		game.attack_clock = 0
 		game.attack()
+		game.tick_melee(0.2)
 		check(game.enemies.is_empty(),"bat combat and removal")
 	game.spawn_enemy()
 	if game.enemies.size()==1:

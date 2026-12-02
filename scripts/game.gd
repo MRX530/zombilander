@@ -21,6 +21,10 @@ const Armory = preload("res://scripts/armory.gd")
 const PlayerMotion = preload("res://scripts/player_motion.gd")
 const PlayerView = preload("res://scripts/player_view.gd")
 const CombatGeometry = preload("res://scripts/combat_geometry.gd")
+const Pattern = preload("res://scripts/attack_pattern.gd")
+var melee_clock: float = 0.0
+var melee_weapon: int = -1
+var melee_direction: Vector3 = Vector3.FORWARD
 const AINavigation = preload("res://scripts/ai_navigation.gd")
 const EnemyBrain = preload("res://scripts/enemy_brain.gd")
 const Survival = preload("res://scripts/survival.gd")
@@ -382,6 +386,7 @@ func _physics_process(delta: float) -> void:
 	update_camera(delta)
 	update_aim()
 	attack_clock = maxf(0.0,attack_clock-delta)
+	tick_melee(delta)
 	var holding_attack = touch_controls.wants_fire() if mobile_mode else desktop_attack_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if build_kind>=0:
 		holding_attack = false
@@ -438,6 +443,10 @@ func touch_aim_direction(input_vector: Vector2) -> Vector3:
 	return PlayerView.touch_direction(camera,player.position,input_vector)
 
 func update_aim() -> void:
+	if melee_clock>0.0:
+		player.look_at(player.position+melee_direction)
+		aim_marker.position = player.position+melee_direction*2.0+Vector3(0,0.07,0)
+		return
 	if mobile_mode:
 		if touch_controls.aiming().length_squared()>0.01:
 			aim_direction = touch_aim_direction(touch_controls.aiming())
@@ -479,7 +488,7 @@ func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
 		stamina = Rules.stamina_after(stamina,sprinting,delta)
 	if stamina<=0.0:
 		exhausted = true
-	player.velocity = motion.step(direction,sprinting,delta)
+	player.velocity = motion.step(direction*(0.72 if melee_clock>0.0 else 1.0),sprinting,delta)
 	player.velocity.y = -2.0
 	var previous_position = player.position
 	player.move_and_slide()
@@ -501,13 +510,14 @@ func try_dodge(direction: Vector3) -> bool:
 	if not motion.start_dodge(direction if direction.length_squared()>0.01 else -player.global_basis.z,stamina):
 		return false
 	stamina -= PlayerMotion.DODGE_COST
+	cancel_melee()
 	attack_buffer = 0.0
 	visual.react_dodge()
 	audio_feedback.play_effect("dodge")
 	return true
 
 func attack() -> void:
-	if attack_clock>0 or paused or motion.dodge_time>0.0 or (phase!=Phase.DAY and phase!=Phase.NIGHT):
+	if attack_clock>0 or melee_clock>0.0 or paused or motion.dodge_time>0.0 or (phase!=Phase.DAY and phase!=Phase.NIGHT):
 		return
 	if build_kind>=0:
 		return
@@ -523,22 +533,41 @@ func attack() -> void:
 		ranged_attack()
 		return
 	attack_clock = armory.interval(bat_level)
+	melee_clock = armory.windup()
+	melee_weapon = armory.selected
+	melee_direction = CombatGeometry.flat(-player.global_basis.z).normalized()
 	visual.strike()
 	audio_feedback.play_effect("swing")
-	var facing = -player.global_basis.z
+
+func cancel_melee() -> void:
+	melee_clock = 0.0
+	melee_weapon = -1
+
+func tick_melee(delta: float) -> void:
+	if melee_clock<=0.0 or paused: return
+	if melee_weapon!=armory.selected or motion.dodge_time>0.0 or build_kind>=0:
+		cancel_melee()
+		return
+	melee_clock = maxf(0.0,melee_clock-delta)
+	if melee_clock>0.0: return
+	var facing = melee_direction
+	var axe = melee_weapon==Armory.AXE
+	melee_weapon = -1
 	var positions: Array[Vector3] = []
+	var radii: Array[float] = []
 	for enemy in enemies:
-		positions.append(enemy["node"].position)
-	var axe = armory.selected==Armory.AXE
-	var targets = CombatGeometry.melee_targets(player.position,facing,positions,2.05 if axe else 2.25,0.55 if axe else 0.28,2 if axe else 3)
-	# Removal is indexed back-to-front; nearest selection happens in the geometry module.
+		positions.append(enemy.node.position)
+		radii.append(0.25 if enemy.kind==3 else 0.12)
+	var targets = CombatGeometry.melee_targets(player.position,facing,positions,armory.melee_reach(),0.55 if axe else 0.28,2 if axe else 3,ai_navigation.all_rects(),radii)
+	# Preserve the nearest target's full damage even when removing indices in reverse.
+	var primary = targets[0] if not targets.is_empty() else -1
 	targets.sort()
 	targets.reverse()
 	for index in targets:
-		var direction = CombatGeometry.flat(enemies[index]["node"].position-player.position).normalized()
-		if defenses.blocking(player.position,enemies[index]["node"].position)<0 and not district.blocked(player.position,enemies[index]["node"].position):
-			damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*(1.7 if axe else 1.15))
-			survival.gain("combat",1)
+		var direction = CombatGeometry.flat(enemies[index].node.position-player.position).normalized()
+		var falloff = 1.0 if index==primary else (0.70 if axe else 0.80)
+		damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035)*falloff,direction*(1.35 if axe else 1.05))
+		survival.gain("combat",1)
 
 func ranged_attack() -> void:
 	var direction = CombatGeometry.flat(-player.global_basis.z).normalized()
@@ -595,6 +624,7 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 			notify("¡Coloso derrotado! +3 madera, +3 metal.")
 		if kills%2==0:
 			add_pickup(node.position,kills%4==0,true)
+		e.warning.hide()
 		combat_fx.fallen(node,e["visual"])
 		enemies.remove_at(index)
 		return
@@ -602,8 +632,12 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 	if not heavy or float(e["windup"])<=0.0:
 		e["stagger"] = 0.08 if heavy else 0.20
 		e["windup"] = 0.0
+		e["pattern"] = Pattern.NONE
+		e["barrier_id"] = -1
+		e.warning.hide()
 		e["cooldown"] = maxf(e["cooldown"],0.20 if heavy else 0.35)
-	var knocked = CombatGeometry.knockback(node.position,impulse*(0.35 if heavy else 1.0))
+	var resistance = 0.0 if heavy and e.windup>0.0 else (0.20 if e.kind==3 else (0.40 if heavy else 1.0))
+	var knocked = CombatGeometry.knockback(node.position,impulse*resistance)
 	if not Navigation.blocked(node.position,knocked,ai_navigation.all_rects()):
 		node.position = knocked
 	refresh_enemy_label(e)
@@ -615,7 +649,7 @@ func refresh_enemy_label(e: Dictionary) -> void:
 	label.text = (String(e.kind_name)+"\n" if e.kind!=0 else "")+"■".repeat(filled)+"□".repeat(8-filled)
 	label.visible = e["kind"] in [3,5,6] or ratio<0.999 or float(e["windup"])>0.0
 	if float(e["windup"]) > 0.0:
-		label.text += "\n¡ATAQUE!"
+		label.text += "\n"+Pattern.name_for(e.get("pattern",Pattern.CLAW))
 		label.modulate = Color("#ffb245")
 	else:
 		label.modulate = Color("#dbebc4") if ratio > 0.5 else Color("#ff9c7e")
@@ -717,10 +751,15 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 		var faction = int(raids[slot]) if slot<raids.size() else -1
 		if faction>=0 and faction<Factions.NAMES.size():
 			kind_name = "SAQUEADOR · "+Factions.NAMES[faction]
-	var enemy = {"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
+	var warning = Pattern.make_warning(node)
+	var enemy = {"pattern":Pattern.NONE,"sequence":0,"barrier_id":-1,"warning":warning,"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
 	if not restored.is_empty():
 		for key in ["hp","max_hp","cooldown","stagger","windup","attack_player","attack_ally","memory_clock","last_seen","kind_name"]:
 			enemy[key] = restored[key]
+		for key in ["pattern","sequence","barrier_id"]:
+			if restored.has(key): enemy[key] = restored[key]
+		if enemy.windup>0.0 and enemy.pattern!=Pattern.NONE:
+			Pattern.show_warning(warning,enemy.pattern,enemy.kind==3 and enemy.hp<=enemy.max_hp*0.5)
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
@@ -744,27 +783,30 @@ func update_enemies(delta: float) -> void:
 			v.animate(false,delta)
 			if e["windup"] <= 0.0:
 				resolve_enemy_attack(e)
+				e.warning.hide()
+				e.pattern = Pattern.NONE
+				e.barrier_id = -1
 				refresh_enemy_label(e)
 			continue
 		var decision = EnemyBrain.choose(self,e,p,delta)
 		var actor = int(decision.actor)
 		var target: Vector3 = decision.target
 		var barrier = defenses.blocking(p,target)
-		if barrier>=0 and p.distance_to(defenses.entries[barrier].p)<2.0:
+		if barrier>=0 and p.distance_to(defenses.entries[barrier].p)<=Pattern.reach(Pattern.select(e.kind,e.sequence)):
 			v.animate(false,delta)
 			if e["cooldown"]<=0.0:
-				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
-				v.strike()
-				defenses.hurt(barrier,8.0*Rules.kind_damage(e["kind"]))
+				start_enemy_attack(e,-2,defenses.entries[barrier].p,defenses.entries[barrier].id)
 			continue
 		var d = target-p
 		d.y = 0.0
-		var reach = 1.20 if actor>=-1 else 0.30
-		var frenzy = 1.0
+		var pattern = Pattern.select(e.kind,e.sequence)
+		var reach = minf(Pattern.reach(pattern)-0.30,2.15) if actor>=-1 else 0.30
+		var enraged = e.kind==3 and e.hp<=e.max_hp*0.5
+		var frenzy = 1.22 if enraged else 1.0
 		if int(e["kind"])!=5:
 			for screamer in screamers:
 				if screamer.distance_to(p)<5.0:
-					frenzy = 1.18
+					frenzy *= 1.18
 					break
 		if d.length()>reach or actor==-3:
 			var sep = EnemyBrain.separation(enemies,cells,i,p)
@@ -782,14 +824,7 @@ func update_enemies(delta: float) -> void:
 		else:
 			v.animate(false,delta)
 			if e["cooldown"]<=0.0 and decision.visible:
-				if d.length_squared()>0.001:
-					node.look_at(node.position+d)
-				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
-				e["windup"] = Rules.enemy_windup(e["kind"])
-				e["attack_player"] = actor==-1
-				e["attack_ally"] = actor if actor>=0 else -1
-				v.strike()
-				refresh_enemy_label(e)
+				start_enemy_attack(e,actor,target)
 
 func inside_bench(p: Vector3) -> bool:
 	var q = p-Arena.BENCH
@@ -804,30 +839,61 @@ func crosses_bench(a: Vector3,b: Vector3) -> bool:
 func bench_waypoint(p: Vector3,target: Vector3) -> Vector3:
 	return Navigation.waypoint(p,target)
 
+func start_enemy_attack(e: Dictionary,actor: int,target: Vector3,barrier_id: int = -1) -> void:
+	var node: Node3D = e.node
+	var direction = CombatGeometry.flat(target-node.position)
+	if direction.length_squared()>0.001: node.look_at(node.position+direction)
+	var pattern = Pattern.select(e.kind,e.sequence)
+	var enraged = e.kind==3 and e.hp<=e.max_hp*0.5
+	e.sequence = (e.sequence+1)%1000000
+	e.pattern = pattern
+	e.barrier_id = barrier_id
+	e.attack_player = actor==-1
+	e.attack_ally = actor if actor>=0 else -1
+	e.windup = Pattern.windup(e.kind,pattern,enraged)
+	e.cooldown = e.windup+Pattern.recovery(e.kind,pattern,enraged)
+	Pattern.show_warning(e.warning,pattern,enraged)
+	refresh_enemy_label(e)
+
+func enemy_can_hit(e: Dictionary,target: Vector3) -> bool:
+	var node: Node3D = e.node
+	return Pattern.contains(node.position,-node.global_basis.z,target,e.get("pattern",Pattern.NONE)) and not Navigation.blocked(node.position,target,ai_navigation.all_rects())
+
+func hurt_player_from(e: Dictionary,amount: float) -> void:
+	if player_invulnerability>0.0 or motion.dodge_time>0.0 or not enemy_can_hit(e,player.position): return
+	player_hp = maxf(0.0,player_hp-survival.hurt(amount,e.kind!=4))
+	if e.kind==6: survival.infection = minf(100.0,survival.infection+7.0)
+	cancel_melee()
+	player_invulnerability = 0.45
+	visual.react_hit()
+	audio_feedback.play_effect("hurt")
+
 func resolve_enemy_attack(e: Dictionary) -> void:
-	var node = e["node"] as Node3D
-	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
-	if int(e["attack_ally"])>=0:
-		var index = int(e["attack_ally"])
-		if index>=companions.members.size() or companions.members[index]["hp"]<=0.0:
-			return
-		var ally_position: Vector3 = companions.members[index]["node"].position
-		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position) and defenses.blocking(node.position,ally_position)<0 and not district.blocked(node.position,ally_position):
-			companions.hurt(index,8*factor)
-			audio_feedback.play_effect("hurt")
-	elif e["attack_player"]:
-		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position) and defenses.blocking(node.position,player.position)<0 and not district.blocked(node.position,player.position):
-			player_hp = maxf(0,player_hp-survival.hurt(8*factor,e["kind"]!=4))
-			if e["kind"]==6:
-				survival.infection = minf(100.0,survival.infection+7.0)
-			player_invulnerability = 0.45
-			visual.react_hit()
-			audio_feedback.play_effect("hurt")
-	else:
-		if node.position.distance_to(house_contact(node.position))<=0.55:
-			house_hp = maxf(0,house_hp-5*factor)
-			combat_fx.burst(house_contact(node.position)+Vector3(0,0.65,0),Color("#a39477"),6)
-			audio_feedback.play_at("house",node.position)
+	var node: Node3D = e.node
+	var pattern = int(e.get("pattern",Pattern.NONE))
+	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e.kind)*Pattern.multiplier(pattern)
+	e.visual.strike()
+	var wide = pattern==Pattern.SLAM or pattern==Pattern.SWEEP
+	if wide:
+		combat_fx.burst(node.position+Vector3(0,0.12,0),Color("#a39477"),16)
+	if wide or e.attack_player:
+		hurt_player_from(e,8.0*factor)
+	for index in range(companions.members.size()):
+		if not wide and index!=e.attack_ally: continue
+		var ally = companions.members[index]
+		if ally.hp>0.0 and enemy_can_hit(e,ally.node.position):
+			companions.hurt(index,8.0*factor)
+			audio_feedback.play_at("hurt",ally.node.position)
+	if e.get("barrier_id",-1)>=0:
+		for index in range(defenses.entries.size()):
+			var entry = defenses.entries[index]
+			if entry.id==e.barrier_id and not entry.open and Pattern.contains(node.position,-node.global_basis.z,entry.p,pattern):
+				defenses.hurt(index,8.0*factor)
+				break
+	elif (wide or (not e.attack_player and e.attack_ally<0)) and node.position.distance_to(house_contact(node.position))<=0.55:
+		house_hp = maxf(0.0,house_hp-5.0*factor)
+		combat_fx.burst(house_contact(node.position)+Vector3(0,0.65,0),Color("#a39477"),6)
+		audio_feedback.play_at("house",node.position)
 
 func place_trap() -> bool:
 	if paused or phase != Phase.DAY:
@@ -1036,6 +1102,7 @@ func victory() -> void:
 	save_record()
 	Checkpoint.erase(checkpoint_path)
 	phase = Phase.VICTORY
+	cancel_melee()
 	attack_buffer = 0.0
 	dodge_requested = false
 	aim_marker.hide()
@@ -1085,6 +1152,8 @@ func defeat() -> void:
 		return
 	Checkpoint.erase(checkpoint_path)
 	phase = Phase.DEFEAT
+	cancel_melee()
+	for enemy in enemies: enemy.warning.hide()
 	audio_feedback.set_paused(true)
 	attack_buffer = 0.0
 	dodge_requested = false
@@ -1233,6 +1302,10 @@ func resume_game() -> bool:
 		spawn_slot = night.spawn_slot
 		spawn_clock = night.spawn_clock
 		attack_clock = night.attack_clock
+		melee_clock = night.get("melee_clock",0.0)
+		melee_weapon = night.get("melee_weapon",-1)
+		melee_direction = night.get("melee_direction",Vector3.FORWARD)
+		if melee_clock>0.0: visual.strike()
 		armory.reload_clock = night.reload_clock
 		player_invulnerability = night.invulnerability
 		for item in night.enemies:

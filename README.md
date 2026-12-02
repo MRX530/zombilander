@@ -26,3 +26,6 @@ HUD minimalista: tres barras sin marco, recursos separados, contador de fase, mi
 
 ### MVP 1.1: niveles de oleadas
 Diez niveles con composición predeterminada por proporciones y orden reproducible por semilla, grupos sucesivos y descansos de 3–4 segundos tras eliminar el grupo anterior. El Coloso aparece en el último grupo de los niveles 5 y 10. El panel de confirmación muestra composición y recompensas. Las mejoras no aumentan la dificultad adaptativa; una base dañada reduce moderadamente el número de enemigos. Las partidas nocturnas anteriores sin grupos conservan su plan original. El resto de sistemas queda sin ampliaciones.
+
+### MVP 1.2: combate
+Golpes de bate/hacha con preparación de 0.10/0.18 s y dirección fija hasta el impacto, cancelación por esquiva o daño, daño reducido a objetivos secundarios, colisiones dinámicas antes de elegir blancos. Los enemigos muestran sectores de peligro reales, con recuperación tras golpear. El Coloso alterna impacto circular y barrido amplio; bajo 50% de vida se mueve y ataca más rápido. La advertencia permanece incluso con efectos reducidos. Ataques pendientes y patrones se guardan durante la noche. Valores pendientes de balance humano.

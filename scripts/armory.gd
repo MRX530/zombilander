@@ -48,6 +48,7 @@ func cycle(game) -> void:
 	for i in range(1,4):
 		var next = (selected+i)%3
 		if owned[next]:
+			game.cancel_melee()
 			selected = next
 			reload_clock = 0.0
 			game.visual.set_weapon(selected)
@@ -77,10 +78,16 @@ func take_shot() -> bool:
 
 func damage(bat_level: int) -> float:
 	if selected==AXE:
-		return 62.0+4.0*mini(bat_level,8)
+		return 62.0+9.0*mini(bat_level,8)
 	if selected==CROSSBOW:
-		return 76.0+3.0*mini(bat_level,8)
+		return 76.0+11.0*mini(bat_level,8)
 	return Rules.bat_damage(bat_level)
+
+func windup() -> float:
+	return 0.18 if selected==AXE else (0.0 if selected==CROSSBOW else 0.10)
+
+func melee_reach() -> float:
+	return 2.05 if selected==AXE else 2.25
 
 func interval(bat_level: int) -> float:
 	if selected==AXE:
