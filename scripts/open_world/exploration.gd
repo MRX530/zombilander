@@ -19,6 +19,9 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var ambience: Ambient
+const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
+var visual_fx: VisualFX
+const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
@@ -123,6 +126,9 @@ func _ready() -> void:
 	ambience = Ambient.new()
 	add_child(ambience)
 	ambience.setup(world_seed,OS.has_feature("mobile"))
+	visual_fx = VisualFX.new()
+	add_child(visual_fx)
+	visual_fx.setup()
 	# Keep the physical capsule; replace its provisional visual only.
 	var capsule_visual = player.get_child(1) as Node3D
 	if capsule_visual!=null: capsule_visual.hide()
@@ -151,6 +157,9 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c3c9cb")
 	env.ambient_light_energy = 0.72
+	env.fog_enabled = true
+	env.fog_density = 0.003
+	env.fog_light_color = Color("#91a7b5")
 	env_node.environment = env
 	add_child(env_node)
 	environment = env
@@ -225,6 +234,7 @@ func select_quality(value: int) -> void:
 func apply_quality() -> void:
 	presenter.set_quality(quality.level)
 	ambience.set_quality(quality.particle_fraction())
+	visual_fx.set_quality(quality.particle_fraction())
 	var mobile: bool = OS.has_feature("mobile")
 	get_viewport().scaling_3d_scale = quality.render_scale(mobile)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if quality.level==Quality.Level.HIGH else Viewport.MSAA_DISABLED
@@ -265,7 +275,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX01-surface-lighting"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX02-10-art-pass"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -312,6 +322,7 @@ func _physics_process(delta: float) -> void:
 	var shift: Vector2 = presenter.recenter(local)
 	if shift!=Vector2.ZERO:
 		player.position -= Vector3(shift.x,0,shift.y)
+		visual_fx.recenter(shift)
 		local -= shift
 	var pos: Vector2 = presenter.origin.to_world(local)
 	var mobile: bool = OS.has_feature("mobile")
@@ -357,9 +368,14 @@ func _physics_process(delta: float) -> void:
 			if not mobile_controls:
 				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
-			var struck: String = ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage())
+			var hit_info: Dictionary = {}
+			var struck: String = ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage(),hit_info)
 			ambience.play_effect("swing")
-			if struck!="": ambience.play_effect("hit")
+			if struck!="":
+				ambience.play_effect("hit")
+				var at: Vector2 = hit_info.position
+				var local_hit: Vector2 = presenter.origin.to_local(at)
+				visual_fx.burst(Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y),true)
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65
 			player_visual.strike(0,0.2,0.35)
@@ -422,8 +438,10 @@ func _physics_process(delta: float) -> void:
 			return
 		ambience.play_encounters(world,humans,presenter,pos)
 		zombies.sync_visuals(pos,dt,world.simulation.attacks)
+		visual_fx.refresh_contacts(player,zombies.actors,human_visuals.actors,wildlife.visuals,presenter)
 		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
+	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
 	player_visual.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
@@ -445,6 +463,9 @@ func update_view() -> void:
 	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
 	environment.ambient_light_energy = lerpf(0.28,0.58,daylight)*lerpf(0.8,1.0,attenuation)
 	environment.background_color = Conditions.sky(hour,weather)
+	environment.fog_light_color = environment.background_color
+	environment.fog_density = Conditions.fog_density(hour,weather)
+	TerrainVisual.biome_material().set_shader_parameter("wetness",Conditions.wetness(weather))
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
@@ -470,6 +491,7 @@ func enter_death() -> void:
 	status.hide()
 	ambience.audio.set_paused(true)
 	player_visual.set_frozen(true)
+	visual_fx.freeze()
 	for adapter in [zombies,human_visuals,wildlife]:
 		adapter.process_mode = Node.PROCESS_MODE_DISABLED
 	var has_save: bool = not save_store.load_valid(living_save).is_empty()

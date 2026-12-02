@@ -193,12 +193,23 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_alpha.gd 2>&1 | tee /tmp/alpha-world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/alpha-world.log; then exit 1; fi
+      - name: Test open-world graphics assets and effects
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_graphics.gd 2>&1 | tee /tmp/ow-graphics.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ow-graphics.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/visual_capture.gd
+      - name: Capture open-world graphical evidence
+        continue-on-error: true
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/open_world_visual_capture.gd
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -7,6 +7,7 @@ uniform sampler2D soil_detail : source_color, filter_linear_mipmap, repeat_enabl
 uniform sampler2D asphalt_detail : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 asphalt_tint : source_color = vec4(0.30,0.31,0.30,1.0);
 uniform vec4 gravel_tint : source_color = vec4(0.50,0.46,0.38,1.0);
+uniform float wetness : hint_range(0.0,1.0) = 0.0;
 uniform vec4 paint_tint : source_color = vec4(0.80,0.77,0.62,1.0);
 
 void fragment() {
@@ -37,6 +38,6 @@ void fragment() {
 	float markings = max(max(center_v,center_h),max(border_v,border_h));
 	float wear = smoothstep(0.28,0.78,asphalt.r)*mix(0.60,1.0,patch);
 	tarmac = mix(tarmac,paint_tint.rgb,markings*mix(0.30,0.85,wear));
-	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved);
-	ROUGHNESS = mix(0.96,0.83,paved);
+	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved) * mix(1.0,0.76,wetness);
+	ROUGHNESS = mix(mix(0.96,0.83,paved),mix(0.86,0.45,paved),wetness);
 }

@@ -99,7 +99,8 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 			var original = piece.get_active_material(i)
 			if original is StandardMaterial3D:
 				var material = original.duplicate() as StandardMaterial3D
-				material.roughness = 0.88
+				material.roughness = 0.92 if zombie else 0.82
+				material.metallic = 0.0
 				piece.set_surface_override_material(i,material)
 				mesh_materials.append(material)
 				original_tints.append(material.albedo_color)
@@ -131,7 +132,7 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 
 func set_variant(index: int) -> void:
 	variant = index
-	var tints = [Color("#b8beb0"),Color("#a8b9aa"),Color("#c0ad90"),Color("#9eabb7"),Color("#9ca994"),Color("#b9b19a"),Color("#8ba59a"),Color("#9c9186")]
+	var tints = [Color("#c6c8bb"),Color("#b1c4b1"),Color("#c8b5a1"),Color("#a9b9c7"),Color("#a3b09b"),Color("#c0b2a0"),Color("#8eaaa1"),Color("#ae9a92")]
 	var tint: Color = tints[posmod(index,tints.size())]
 	for i in range(mesh_materials.size()):
 		mesh_materials[i].albedo_color = original_tints[i]*tint

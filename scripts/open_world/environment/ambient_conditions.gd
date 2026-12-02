@@ -26,3 +26,9 @@ static func sun_color(hour: float,weather: int) -> Color:
 static func ambient_color(hour: float,weather: int) -> Color:
 	var color: Color = Color("#849ab7").lerp(Color("#c4d3df"),daylight(hour))
 	return color.lerp(Color("#a3afbc"),0.45 if weather>=2 else 0.0)
+
+static func wetness(weather: int) -> float:
+	return [0.0,0.0,0.65,1.0][clampi(weather,0,3)]
+
+static func fog_density(hour: float,weather: int) -> float:
+	return [0.002,0.003,0.007,0.012][clampi(weather,0,3)] + 0.0015*(1.0-daylight(hour))
