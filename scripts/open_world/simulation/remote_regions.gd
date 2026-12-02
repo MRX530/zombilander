@@ -1,0 +1,179 @@
+extends RefCounted
+## Data-only evolution of previously loaded cells. No scene nodes or new populations.
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const Needs = preload("res://scripts/open_world/survivors/needs.gd")
+const Barter = preload("res://scripts/open_world/factions/barter.gd")
+const Conflict = preload("res://scripts/open_world/factions/conflict.gd")
+const Diplomacy = preload("res://scripts/open_world/factions/diplomacy.gd")
+const Journal = preload("res://scripts/open_world/simulation/event_journal.gd")
+const DIRECTIONS: Array[Vector2i] = [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
+const MAX_ELAPSED: float = 12.0
+var cursor: int = 0
+var processed: int = 0
+var last_processed: int = 0
+var last_scanned: int = 0
+
+func tick(world: WorldModel,humans: Humans,now: int,journal: Journal,budget: int = 4) -> void:
+	last_processed = 0
+	last_scanned = 0
+	var known: Array[Vector2i] = world.state.known_cells
+	var limit: int = mini(known.size(),maxi(0,budget)*4)
+	while last_scanned<limit and last_processed<budget:
+		if cursor>=known.size(): cursor = 0
+		var cell: Vector2i = known[cursor]
+		cursor += 1
+		last_scanned += 1
+		if world.active.has(cell) or not world.changed.has(cell): continue
+		var prior: float = float(world.state.remote_since.get(cell,float(now)-1.0))
+		var dt: float = clampf(float(now)-prior,0.0,MAX_ELAPSED)
+		if dt<=0.0: continue
+		world.state.remote_since[cell] = prior+dt
+		evolve(world,humans,cell,now,dt,journal)
+		last_processed += 1
+		processed += 1
+
+func stock_id(humans: Humans,cell: Vector2i,resource: String) -> String:
+	for i in range(4):
+		var key: String = "building:%d:%d:%d" % [cell.x,cell.y,i]
+		if humans.supplies.stores.has(key) and int(humans.supplies.stores[key].get(resource,0))>0: return key
+	return ""
+
+func neighbor(world: WorldModel,humans: Humans,cell: Vector2i,id: String,now: int,resource: String = "") -> Vector2i:
+	var first: int = posmod(hash([id,now/8]),4)
+	for i in range(4):
+		var candidate: Vector2i = cell+DIRECTIONS[(first+i)%4]
+		if world.active.has(candidate) or not world.changed.has(candidate): continue
+		if resource!="":
+			if not humans.visited.has(candidate) or stock_id(humans,candidate,resource)=="": continue
+			if humans.dormant.get(candidate,{}).size()>=12: continue
+		elif world.changed[candidate].size()>=24: continue
+		return candidate
+	return cell
+
+func relocate(p: Vector2,cell: Vector2i) -> Vector2:
+	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
+	return origin+Vector2(clampf(p.x-origin.x,2.0,30.0),clampf(p.y-origin.y,2.0,30.0))
+
+func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,journal: Journal) -> void:
+	var people: Dictionary = humans.dormant.get(cell,{})
+	var zombies: Dictionary = world.changed[cell]
+	var processed_people: Dictionary = {}
+	for id in people.keys():
+		var a: Dictionary = people[id]
+		if int(a.get("remote_tick",-1))==now: continue
+		a["remote_tick"] = now
+		var elapsed: float = minf(dt,maxf(0.0,float(now)-float(a.get("remote_at",now-dt))))
+		a["remote_at"] = float(a.get("remote_at",now-dt))+elapsed
+		if elapsed<=0.0: continue
+		processed_people[id] = true
+		a.clock += elapsed
+		a.cooldown = maxf(0.0,float(a.cooldown)-elapsed)
+		Needs.advance(a,elapsed)
+		Needs.consume(a)
+		if a.hp<=0.0:
+			people.erase(id)
+			humans.factions.remove(id)
+			journal.record(now,"survivor_death",cell,{"id":id,"cause":"needs"})
+			continue
+		if a.fatigue>=65.0 and zombies.is_empty():
+			a.task = "rest"
+			Needs.rest(a,elapsed)
+		else:
+			a.task = "scavenge"
+		var resource: String = "water" if a.thirst>=a.hunger else "food"
+		if a[resource]==0:
+			var site: String = stock_id(humans,cell,resource)
+			if site!="":
+				humans.supplies.stores[site][resource] -= 1
+				a[resource] += 1
+			else:
+				var target: Vector2i = neighbor(world,humans,cell,id,now,resource)
+				if target!=cell and elapsed>=1.0:
+					if not humans.dormant.has(target): humans.dormant[target] = {}
+					a.position = relocate(a.position,target)
+					humans.dormant[target][id] = a
+					people.erase(id)
+					processed_people.erase(id)
+					journal.record(now,"human_migration",cell,{"id":id,"to":target})
+	for id in zombies.keys():
+		var z: Dictionary = zombies[id]
+		if int(z.get("remote_tick",-1))==now: continue
+		z["remote_tick"] = now
+		var elapsed: float = minf(dt,maxf(0.0,float(now)-float(z.get("remote_at",now-dt))))
+		z["remote_at"] = float(z.get("remote_at",now-dt))+elapsed
+		if elapsed<=0.0: continue
+		z.memory = maxf(0.0,float(z.memory)-elapsed)
+		z["windup"] = 0.0
+		z["cooldown"] = 0.0
+		if not people.is_empty():
+			var victim: String = ""
+			var distance: float = 81.0
+			for human_id in people:
+				var d: float = z.position.distance_squared_to(people[human_id].position)
+				if d<distance:
+					distance = d
+					victim = human_id
+			if victim!="":
+				var a: Dictionary = people[victim]
+				var p: Vector2 = a.position
+				if distance>4.0:
+					z.position = z.position.move_toward(p,elapsed*1.4)
+				else:
+					a.hp = maxf(0.0,float(a.hp)-minf(elapsed,3.0)*3.0)
+					if a.courage>=0.55: z["hp"] = maxf(0.0,float(z.get("hp",60.0))-minf(elapsed,3.0)*5.0)
+					journal.record(now,"zombie_encounter",cell,{"human":victim,"zombie":id})
+					if a.hp<=0.0:
+						people.erase(victim)
+						humans.factions.remove(victim)
+						journal.record(now,"survivor_death",cell,{"id":victim,"cause":"zombie"})
+					if float(z.get("hp",60.0))<=0.0:
+						zombies.erase(id)
+						journal.record(now,"zombie_death",cell,{"id":id})
+						continue
+				continue
+		if posmod(hash([id,now]),8)==0:
+			var target: Vector2i = neighbor(world,humans,cell,id,now)
+			if target!=cell:
+				z.position = relocate(z.position,target)
+				z.target = z.position
+				world.changed[target][id] = z
+				zombies.erase(id)
+				journal.record(now,"zombie_migration",cell,{"id":id,"to":target})
+	# Pairwise interactions are limited to actual co-located individuals.
+	var ids: Array = people.keys()
+	var pressured: Dictionary = {}
+	var hits: Dictionary = {}
+	for i in range(ids.size()):
+		var a: Dictionary = people[ids[i]]
+		if not processed_people.has(ids[i]): continue
+		for j in range(i+1,ids.size()):
+			var b: Dictionary = people[ids[j]]
+			if not processed_people.has(ids[j]): continue
+			var af: String = a.get("faction","")
+			var bf: String = b.get("faction","")
+			var key: String = Diplomacy.pair(af,bf)
+			if not humans.factions.diplomacy.hostile(af,bf) and Barter.exchange(a,b):
+				humans.factions.trade_count += 1
+				humans.factions.diplomacy.adjust(af,bf,5.0)
+				journal.record(now,"trade",cell,{"a":a.id,"b":b.id})
+			if not pressured.has(key) and Conflict.pressure(a,b,humans.factions.territory)<0.0:
+				humans.factions.diplomacy.adjust(af,bf,-minf(dt,4.0)*2.0)
+				pressured[key] = true
+			if humans.factions.diplomacy.hostile(af,bf) and a.position.distance_to(b.position)<=3.0:
+				if a.courage>=0.55: hits[b.id] = float(hits.get(b.id,0.0))+minf(dt,3.0)*4.0
+				if b.courage>=0.55: hits[a.id] = float(hits.get(a.id,0.0))+minf(dt,3.0)*4.0
+				journal.record(now,"faction_conflict",cell,{"a":a.id,"b":b.id})
+	for id in hits:
+		people[id].hp = maxf(0.0,float(people[id].hp)-float(hits[id]))
+		humans.factions.conflict_hits += 1
+		if people[id].hp<=0.0:
+			people.erase(id)
+			humans.factions.remove(id)
+			journal.record(now,"survivor_death",cell,{"id":id,"cause":"faction"})
+	var owner_before: String = humans.factions.territory.owners.get(cell,"")
+	humans.factions.territory.update(people,dt,humans.factions.diplomacy.hostile,{cell:true})
+	var owner_after: String = humans.factions.territory.owners.get(cell,"")
+	if owner_before!=owner_after: journal.record(now,"territory_capture",cell,{"owner":owner_after})
+	if people.is_empty(): humans.dormant.erase(cell)

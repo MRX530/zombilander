@@ -10,7 +10,7 @@ func claim(cell: Vector2i,faction: String) -> bool:
 	owners[cell] = faction
 	return true
 
-func update(actors: Dictionary,dt: float,hostile: Callable) -> void:
+func update(actors: Dictionary,dt: float,hostile: Callable,scope: Dictionary = {}) -> void:
 	var presence: Dictionary = {}
 	for actor in actors.values():
 		var faction: String = actor.get("faction","")
@@ -19,7 +19,7 @@ func update(actors: Dictionary,dt: float,hostile: Callable) -> void:
 		if not presence.has(cell): presence[cell] = {}
 		presence[cell][faction] = int(presence[cell].get(faction,0))+1
 	for cell in contests.keys():
-		if not presence.has(cell): contests.erase(cell)
+		if (scope.is_empty() or scope.has(cell)) and not presence.has(cell): contests.erase(cell)
 	for cell in presence:
 		var owner: String = owners.get(cell,"")
 		if owner=="": continue

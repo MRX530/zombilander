@@ -6,12 +6,20 @@ var world_seed: int
 var active: Dictionary = {}
 var changed: Dictionary = {}
 var dirty: Dictionary = {}
+var known_cells: Array[Vector2i] = []
+var known: Dictionary = {}
+var remote_since: Dictionary = {}
+var simulation_time: float = 0.0
 
 func _init(seed_value: int = 1) -> void:
 	world_seed = seed_value
 
 func load_cell(cell: Vector2i) -> void:
 	if active.has(cell): return
+	if not known.has(cell):
+		known[cell] = true
+		known_cells.append(cell)
+	remote_since.erase(cell)
 	var data: Dictionary = Generator.generate(world_seed,cell)
 	if changed.has(cell):
 		data.zombies = changed[cell].duplicate(true)
@@ -19,8 +27,10 @@ func load_cell(cell: Vector2i) -> void:
 
 func unload_cell(cell: Vector2i) -> void:
 	if not active.has(cell): return
-	if dirty.has(cell):
-		changed[cell] = active[cell].zombies.duplicate(true)
+	# Retain the existing population, including empty cells, for remote simulation.
+	changed[cell] = active[cell].zombies.duplicate(true)
+	for actor in changed[cell].values(): actor["remote_at"] = simulation_time
+	remote_since[cell] = simulation_time
 		dirty.erase(cell)
 	active.erase(cell)
 
@@ -58,4 +68,11 @@ func restore(data: Dictionary) -> bool:
 	changed = data.populations.duplicate(true)
 	active.clear()
 	dirty.clear()
+	known.clear()
+	known_cells.clear()
+	remote_since.clear()
+	for cell in changed:
+		known[cell] = true
+		known_cells.append(cell)
+		remote_since[cell] = simulation_time
 	return true

@@ -39,8 +39,8 @@ func trade_goal(actor: Dictionary,actors: Dictionary) -> Dictionary:
 			result = {"task":"trade","goal":other.position}
 	return result
 
-func step(actors: Dictionary,dt: float) -> void:
-	territory.update(actors,dt,diplomacy.hostile)
+func step(actors: Dictionary,dt: float,scope: Dictionary = {}) -> void:
+	territory.update(actors,dt,diplomacy.hostile,scope)
 	clock += dt
 	if clock<4.0: return
 	clock = 0.0

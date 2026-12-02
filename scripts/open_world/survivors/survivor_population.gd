@@ -31,6 +31,7 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 		var cell: Vector2i = Grid.cell_at(active[id].position)
 		if not available.has(cell):
 			if not dormant.has(cell): dormant[cell] = {}
+			active[id]["remote_at"] = world.state.simulation_time
 			dormant[cell][id] = active[id]
 			active.erase(id)
 	for cell in cells:
@@ -153,7 +154,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			noisy[cell].fighting = bool(noisy[cell].fighting) or actor.task=="fight"
 	for id in human_hits:
 		hurt(id,float(human_hits[id]))
-	factions.step(active,dt)
+	factions.step(active,dt,available)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]
 		world.report_activity(event.sum/float(event.count),event.count,event.fighting)
