@@ -1,4 +1,5 @@
 extends SceneTree
+const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
 const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
@@ -22,6 +23,22 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var jobs = Jobs.new()
+	var worker: Dictionary = Traits.create(7,"worker_test",Vector2.ZERO,Vector2.ZERO,"team")
+	worker.hp = 100.0
+	worker.fatigue = 10.0
+	worker.hunger = 10.0
+	worker.thirst = 10.0
+	worker.food = 2
+	worker.water = 1
+	var depot = Supplies.new()
+	depot.active["home"] = {"position":Vector2.ZERO}
+	depot.stores["home"] = {"food":0,"water":4}
+	var work: Dictionary = jobs.choose(worker,{"job":"worker","building":"home"},depot,{},12.0)
+	check(work.task=="deliver" and jobs.deliver(worker,work,depot),"worker transfers surplus to home")
+	check(worker.food==1 and depot.stores.home.food==1,"delivery conserves goods")
+	check(not jobs.deliver(worker,work,depot),"personal reserve protected")
+	check(depot.nearest(Vector2.ZERO,"food","home")=="","source excludes destination")
 	var cooperation = Cooperation.new()
 	var team = Humans.new(7)
 	var witness: Dictionary = Traits.create(7,"witness",Vector2.ZERO,Vector2.ZERO,"team")

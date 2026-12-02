@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
 const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
@@ -19,6 +20,7 @@ var entity_index = EntityIndex.new()
 var scheduler = Scheduler.new()
 var perception = HumanSenses.new()
 var cooperation = Cooperation.new()
+var jobs = Jobs.new()
 var pending_strikes: Dictionary = {}
 var lod_debts: Dictionary = {}
 var lod_tick: int = 0
@@ -249,6 +251,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	var tactical: bool = bool(context.get("tactical_combat",false))
 	var cooperative: bool = bool(context.get("cooperative_ai",false))
 	if cooperative: cooperation.begin(active,step_dt)
+	var functional_jobs: bool = bool(context.get("functional_jobs",false))
+	if functional_jobs: jobs.prune(active)
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
@@ -302,6 +306,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if cooperative and old_plan.get("task","")=="assist":
 			var patient_id: String = old_plan.get("patient","")
 			urgent = urgent or not active.has(patient_id) or (active.has(patient_id) and float(active[patient_id].hp)>=75.0)
+		if functional_jobs and old_plan.get("task","")=="trade":
+			urgent = urgent or not active.has(old_plan.get("partner",""))
 		if stagger and not old_plan.is_empty():
 			var previous_task: String = old_plan.task
 			if previous_task=="scavenge":
@@ -345,6 +351,11 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
 				if not trade.is_empty(): decision = trade
 			if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
+			if functional_jobs and threat.is_empty() and not assignment.is_empty():
+				var job_trade: Dictionary = {}
+				if assignment.job=="merchant": job_trade = factions.trade_goal(actor,active,entity_index.query(p,10.0))
+				var work: Dictionary = jobs.choose(actor,assignment,supplies,job_trade,float(context.get("hour",12.0)))
+				if not work.is_empty(): decision = work
 			if cooperative and threat.is_empty() and str(assignment.get("job",actor.role))=="medic" and float(actor.cooldown)<=0.0:
 				var assistance: Dictionary = cooperation.patient(actor,active,entity_index,factions.diplomacy)
 				if not assistance.is_empty() and (float(actor.hunger)<90.0 and float(actor.thirst)<90.0): decision = assistance
@@ -356,6 +367,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				cooperation.claim(decision.patient,id)
 				decision.goal = active[decision.patient].position
 			else: cooperation.release(id)
+		if functional_jobs and decision.task=="trade" and active.has(decision.get("partner","")):
+			decision.goal = active[decision.partner].position
 		actor.task = decision.task
 		actor.goal = decision.goal
 		if actor.task!="fight": pending_strikes.erase(id)
@@ -364,6 +377,17 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				cooperation.treatments += 1
 				cooperation.release(id)
 				if stagger: scheduler.remove(id)
+		elif functional_jobs and actor.task=="deliver" and p.distance_squared_to(actor.goal)<1.0:
+			jobs.deliver(actor,decision,supplies)
+			if stagger: scheduler.remove(id)
+		elif functional_jobs and actor.task=="inspect" and p.distance_squared_to(actor.goal)<1.0:
+			jobs.inspect(actor)
+			if stagger: scheduler.remove(id)
+		elif functional_jobs and actor.task=="watch" and p.distance_squared_to(actor.goal)<0.49:
+			actor.facing = Vector2.from_angle(float(actor.clock)*0.6+float(posmod(hash(id),360)))
+		elif functional_jobs and actor.task=="trade" and active.has(decision.get("partner","")) and p.distance_squared_to(actor.goal)<=5.76 and (not line.is_valid() or bool(line.call(p,actor.goal))):
+			if factions.exchange_now(actor,active[decision.partner]): jobs.trades += 1
+			if stagger: scheduler.remove(id)
 		elif actor.task=="rest" and p.distance_to(actor.goal)<1.0:
 			Needs.rest(actor,dt)
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:

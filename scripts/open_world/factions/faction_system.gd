@@ -36,8 +36,14 @@ func trade_goal(actor: Dictionary,actors: Dictionary,candidates: Variant = null)
 		var distance: float = actor.position.distance_squared_to(other.position)
 		if distance<best:
 			best = distance
-			result = {"task":"trade","goal":other.position}
+			result = {"task":"trade","goal":other.position,"partner":id}
 	return result
+
+func exchange_now(a: Dictionary,b: Dictionary) -> bool:
+	if diplomacy.hostile(a.get("faction",""),b.get("faction","")) or not Barter.exchange(a,b): return false
+	trade_count += 1
+	diplomacy.adjust(a.get("faction",""),b.get("faction",""),5.0)
+	return true
 
 func step(actors: Dictionary,dt: float,scope: Dictionary = {}) -> void:
 	territory.update(actors,dt,diplomacy.hostile,scope)

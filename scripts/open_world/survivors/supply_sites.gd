@@ -23,11 +23,11 @@ static func entrance(building: Dictionary) -> Vector2:
 	var depth: float = footprint.x*0.5 if absf(front.x)>0.5 else footprint.y*0.5
 	return building.position+front*(depth+1.25)
 
-func nearest(position: Vector2,resource: String) -> String:
+func nearest(position: Vector2,resource: String,exclude: String = "") -> String:
 	var best: String = ""
 	var distance: float = INF
 	for id in active:
-		if int(stores[id].get(resource,0))<=0: continue
+		if id==exclude or int(stores[id].get(resource,0))<=0: continue
 		var p: Vector2 = active[id].position
 		var d: float = position.distance_squared_to(p)
 		if d<distance:
@@ -38,4 +38,9 @@ func nearest(position: Vector2,resource: String) -> String:
 func take(id: String,resource: String) -> bool:
 	if not active.has(id) or not stores.has(id) or int(stores[id].get(resource,0))<=0: return false
 	stores[id][resource] -= 1
+	return true
+
+func deposit(id: String,resource: String) -> bool:
+	if resource not in ["food","water"] or not active.has(id) or not stores.has(id): return false
+	stores[id][resource] = int(stores[id].get(resource,0))+1
 	return true
