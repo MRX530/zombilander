@@ -161,9 +161,15 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	if not number(inventory.get("capacity"),0.1,1000.0) or not inventory.get("items") is Dictionary: return {}
 	for item in inventory.items:
 		if not Inventory.WEIGHTS.has(item) or not nonnegative_int(inventory.items[item]): return {}
-	if int(inventory.items.get("reinforced_bat",0))>1 or survival.inventory.weight_of(inventory.items)>float(inventory.capacity)+0.0001: return {}
+	for weapon in ["reinforced_bat","axe","spear"]:
+		if int(inventory.items.get(weapon,0))>1: return {}
+	if survival.inventory.weight_of(inventory.items)>float(inventory.capacity)+0.0001: return {}
 	survival.inventory.capacity = inventory.capacity
 	survival.inventory.items = inventory.items.duplicate()
+	var equipped = p.get("equipped","reinforced_bat" if survival.inventory.count("reinforced_bat")>0 else "bat")
+	if not equipped is String or equipped not in ["bat","reinforced_bat","axe","spear"]: return {}
+	if equipped!="bat" and survival.inventory.count(equipped)<=0: return {}
+	survival.equipped = equipped
 	for key in ["hp","hunger","thirst","fatigue","stamina"]:
 		if not number(p.needs.get(key),0.0,100.0): return {}
 		survival.needs.set(key,p.needs[key])

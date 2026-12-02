@@ -136,6 +136,7 @@ func _ready() -> void:
 	player_visual = Visual.new()
 	player.add_child(player_visual)
 	player_visual.configure(false,0)
+	if int(survival.weapon_profile().kind)!=0: player_visual.set_weapon(int(survival.weapon_profile().kind))
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
 	zombies.setup(world,presenter)
@@ -276,7 +277,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"COMBAT01-contact"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"COMBAT02-weapons"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -377,8 +378,8 @@ func _physics_process(delta: float) -> void:
 			if not mobile_controls:
 				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
-			if melee.begin(aim,survival.melee_damage()):
-				player_visual.strike(0,PlayerMelee.WINDUP,PlayerMelee.RECOVERY)
+			if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
+				player_visual.strike(melee.style,melee.windup,melee.duration-melee.windup)
 				ambience.play_effect("swing")
 				world.report_activity(pos,1,true)
 				aim = melee.direction
@@ -399,9 +400,15 @@ func _physics_process(delta: float) -> void:
 		elif action=="load":
 			load_game()
 			if loading: return
-		elif survival.act(action,pos,humans.supplies) and action in ["loot","upgrade","craft_bat"]:
-			world.report_activity(pos,1,false)
-			if action=="loot": ambience.play_effect("pickup")
+		elif survival.act(action,pos,humans.supplies):
+			if action in ["loot","upgrade","craft_bat","craft_axe","craft_spear"]:
+				world.report_activity(pos,1,false)
+				if action=="loot": ambience.play_effect("pickup")
+			if action.begins_with("equip_") or action in ["craft_bat","craft_axe","craft_spear"]:
+				melee.cancel()
+				player_visual.cancel_strike()
+				var kind: int = survival.weapon_profile().kind
+				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
 	if health<=0.0:
@@ -451,7 +458,7 @@ func _physics_process(delta: float) -> void:
 	# Heading belongs to the physical root; visual owns its glTF facing correction.
 	player.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.6 if sprinting else 1.0)
-	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,PlayerMelee.WINDUP,PlayerMelee.DURATION)
+	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
 	hud_clock += delta
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
@@ -459,7 +466,7 @@ func _physics_process(delta: float) -> void:
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
-	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info)
+	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info,melee.reach)
 	if struck.is_empty(): return
 	ambience.play_effect("hit")
 	var at: Vector2 = hit_info.position

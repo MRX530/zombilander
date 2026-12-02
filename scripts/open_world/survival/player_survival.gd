@@ -5,6 +5,8 @@ const Gathering = preload("res://scripts/open_world/survival/resource_gathering.
 const Crafting = preload("res://scripts/open_world/survival/crafting.gd")
 const Refuge = preload("res://scripts/open_world/survival/refuge.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
+const Weapons = preload("res://scripts/open_world/survival/weapon_profiles.gd")
+var equipped: String = "bat"
 var inventory = Inventory.new()
 var needs = Needs.new()
 var gathering = Gathering.new()
@@ -27,6 +29,19 @@ func act(action: String,position: Vector2,supplies: Supplies) -> bool:
 			ok = Crafting.craft(inventory,"bandage")
 		"craft_bat":
 			ok = Crafting.craft(inventory,"reinforced_bat")
+			if ok: equipped = "reinforced_bat"
+		"craft_axe","craft_spear":
+			var weapon: String = action.trim_prefix("craft_")
+			ok = Crafting.craft(inventory,weapon)
+			if ok: equipped = weapon
+		"equip_bat","equip_axe","equip_spear":
+			var weapon: String = action.trim_prefix("equip_")
+			if weapon=="bat":
+				equipped = "reinforced_bat" if inventory.count("reinforced_bat")>0 else "bat"
+				ok = true
+			elif inventory.count(weapon)>0:
+				equipped = weapon
+				ok = true
 		"upgrade":
 			ok = refuge.upgrade(inventory,supplies,site,position)
 		"loot":
@@ -43,8 +58,11 @@ func step(delta: float,position: Vector2,supplies: Supplies,moving: bool,sprinti
 	needs.step(delta,moving,sprinting,rest_requested and not moving and safe and bonus>0.0,maxf(1.0,bonus))
 	feedback_time = maxf(0.0,feedback_time-delta)
 
+func weapon_profile() -> Dictionary:
+	return Weapons.get_profile(equipped)
+
 func melee_damage() -> float:
-	return 45.0 if inventory.count("reinforced_bat")>0 else 30.0
+	return float(weapon_profile().damage)
 
 func snapshot() -> Dictionary:
-	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot()}
+	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped}

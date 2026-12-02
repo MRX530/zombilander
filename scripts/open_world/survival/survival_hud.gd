@@ -85,7 +85,7 @@ func _ready() -> void:
 	diagnostic_report.custom_minimum_size = Vector2(280,120)
 	diagnostic_report.hide()
 	bag.add_child(diagnostic_report)
-	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
+	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 40
@@ -110,7 +110,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	if model.feedback_time>0.0: detail = model.feedback
 	context_label.text = detail
 	if bag.visible:
-		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nBate: %s" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),"reforzado" if inv.count("reinforced_bat")>0 else "básico"]
+		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nArma: %s | Hachas %d | Lanzas %d" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),model.weapon_profile().label,inv.count("axe"),inv.count("spear")]
 
 func set_quality_status(level: int,automatic: bool) -> void:
 	quality_label.text = "Gráficos: "+["Bajo","Equilibrado","Alto"][clampi(level,0,2)]

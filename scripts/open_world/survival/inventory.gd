@@ -1,8 +1,8 @@
 extends RefCounted
 ## Integer quantities and strict weight capacity. Transactions are all-or-nothing.
-const WEIGHTS: Dictionary = {"food":0.4,"water":0.5,"wood":0.8,"scrap":0.6,"cloth":0.15,"bandage":0.2,"reinforced_bat":1.8}
+const WEIGHTS: Dictionary = {"food":0.4,"water":0.5,"wood":0.8,"scrap":0.6,"cloth":0.15,"bandage":0.2,"reinforced_bat":1.8,"axe":2.2,"spear":1.6}
 var capacity: float = 15.0
-var items: Dictionary = {"food":2,"water":2,"wood":0,"scrap":0,"cloth":0,"bandage":1,"reinforced_bat":0}
+var items: Dictionary = {"food":2,"water":2,"wood":0,"scrap":0,"cloth":0,"bandage":1,"reinforced_bat":0,"axe":0,"spear":0}
 
 func count(item: String) -> int:
 	return int(items.get(item,0))

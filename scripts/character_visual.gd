@@ -212,6 +212,7 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 			0: twist = swing*0.42*alternate; roll += swing*0.10*alternate
 			1: lean += swing*0.30; twist = swing*0.12
 			2: lean -= swing*0.10
+			3: lean += swing*0.25; twist = swing*0.08
 	if hit_timer>0.0: lean -= sin(hit_timer/0.18*PI)*0.22
 	if dodge_timer>0.0:
 		lean += sin(dodge_timer/0.24*PI)*0.60
@@ -252,6 +253,9 @@ func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
 	attack_timer = attack_duration
 	active_attack_clip = attack_clip
 	if not zombie and style>=0 and style<weapon_clips.size() and weapon_clips[style]!=&"": active_attack_clip = weapon_clips[style]
+	if not zombie and style==3 and animator!=null:
+		var stab = find_clip(["stab"])
+		if stab!=&"": active_attack_clip = stab
 	if animator!=null and active_attack_clip!=&"":
 		animator.stop()
 		animator.speed_scale = 1.0
@@ -300,8 +304,8 @@ func set_weapon(kind: int) -> void:
 	if weapon_prop!=null:
 		weapon_prop.queue_free()
 		weapon_prop = null
-	if kind in [0,1]:
-		var path = "res://assets/models/apocalypse/"+("bat" if kind==0 else "axe")+".gltf"
+	if kind in [0,1,3]:
+		var path = "res://assets/models/apocalypse/"+({0:"bat",1:"axe",3:"spear"}[kind])+".gltf"
 		if ResourceLoader.exists(path):
 			var resource = load(path) as PackedScene
 			if resource!=null:
@@ -318,11 +322,11 @@ func set_weapon(kind: int) -> void:
 				if found:
 					var extent = maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
 					if extent>0.001:
-						prop.scale *= 0.82/extent
+						prop.scale *= (1.75 if kind==3 else 0.82)/extent
 						prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
 				imported_weapon.position = Vector3(-0.48,0.85,0.28)
 				bat.hide()
-	if kind==0:
+	if kind==0 or (kind==3 and is_instance_valid(imported_weapon)):
 		return
 	weapon_prop = Node3D.new()
 	add_child(weapon_prop)
@@ -332,6 +336,9 @@ func set_weapon(kind: int) -> void:
 		prop_box(weapon_prop,Vector3(0.32,0.25,0.11),Vector3(0.08,0.34,0),Color("#929b9d"))
 		weapon_prop.rotation.x = 0.55
 		if is_instance_valid(imported_weapon): weapon_prop.hide()
+	elif kind==3:
+		prop_box(weapon_prop,Vector3(0.055,1.55,0.055),Vector3(0,0.5,0),Color("#795837"))
+		prop_box(weapon_prop,Vector3(0.11,0.22,0.07),Vector3(0,1.30,0),Color("#929b9d"))
 	else:
 		prop_box(weapon_prop,Vector3(0.13,0.13,0.70),Vector3(0,0,0.1),Color("#76543a"))
 		prop_box(weapon_prop,Vector3(0.78,0.07,0.10),Vector3(0,0,0.33),Color("#737d81"))

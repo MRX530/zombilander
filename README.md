@@ -145,3 +145,6 @@ Reworked building silhouettes and Caribbean facade details (paint bands, awnings
 
 ### COMBAT01 — committed attack timing
 Open-world player windup 0.30 s, recovery 0.38 s, contact once after windup using the committed aim and current position, no damage at button press; movement slowed and sprint disabled during swing. Bag/death cancel pending impact. Actor root owns aiming, visual owns imported rig correction. Slash clip manually sampled against the attack clock, provisional contact fraction 0.45 (requires visual verification). Survivor strike timing now uses its actual 0.32 s windup. Zombie hit/death visual response and bounded retirement reuse existing nodes; combat damage unchanged. Regression checks authored, not executed here. Target budget ~100 MB exported content, not arbitrary source padding; source tree was 18.7 MB before this revision. No measured export size or iPhone timing claim.
+
+### COMBAT02 — craftable weapons
+Bat/reinforced bat, axe and spear profiles include damage, reach, contact and recovery timings. Craft/equip in backpack, explicit ownership, unique inventory items and old-save defaults. Axe and spear use bundled existing CC0 models; spear selects Stab. Existing horde weapon indices preserved. Export size not yet measured; no artificial assets added to approach 100 MB. New tests authored, execution pending.
