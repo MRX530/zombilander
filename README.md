@@ -100,3 +100,6 @@ Pickup, deportivo y camión importados del paquete existente; normalización a d
 
 ### AV06 — barrios y fachadas
 Relleno urbano adicional alrededor de intersecciones, hasta ocho lotes por chunk; los cuatro lotes originales conservan sus IDs, posiciones y sorteos. Fachadas de casas, colmados, farmacias, ferreterías y almacenes con ventanas en cuatro lados, marcos, puertas, techos de concreto o inclinados, letreros y envejecimiento. Nuevos lotes pueden aparecer en guardados existentes; no se migran NPC históricos ni se habilitan interiores. Recursos de los nuevos lotes se inicializan por su ID; simulación remota reconoce hasta ocho lotes. Pendiente validación CI y visual.
+
+### AV07 — ambiente audiovisual
+Clima audiovisual reproducible por semilla y reloj guardado: despejado, viento, lluvia y tormenta; iluminación adaptada, partículas de lluvia y hojas/polvo en pools acotados, sonidos de viento/lluvia, aves/insectos, crujidos, pasos y combates reales. Reutiliza audio procedural existente y posicionamiento espacial. No altera ruido de IA ni estado de supervivencia. Sin clima físico, truenos realistas ni grabaciones; pendiente verificación audiovisual en dispositivo.

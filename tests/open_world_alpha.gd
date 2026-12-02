@@ -1,6 +1,7 @@
 extends SceneTree
 const Touch = preload("res://scripts/open_world/exploration_touch.gd")
 const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
+const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var failures: int = 0
 func check(ok: bool,message: String) -> void:
 	if not ok:
@@ -18,6 +19,17 @@ func run() -> void:
 	root.add_child(scene)
 	scene.set_physics_process(false)
 	check(scene.player_visual!=null and scene.touch!=null,"player model and touch adapter")
+	check(scene.ambience.rain.multimesh.instance_count<=96 and scene.ambience.dust.multimesh.instance_count<=22,"bounded weather particle pools")
+	check(Conditions.daylight(12.0)>0.99 and Conditions.daylight(0.0)==0.0,"daylight profile")
+	var kinds: Dictionary = {}
+	for i in range(100):
+		var weather: int = Conditions.weather_at(194,i*150)
+		kinds[weather] = true
+		check(weather==Conditions.weather_at(194,i*150+149),"weather stable over period")
+	check(kinds.size()==4,"weather variety")
+	var before_noise: Array = scene.world.sounds.duplicate(true)
+	scene.ambience.step(0.1,scene.player.position,Vector2(16,16),scene.presenter,12.0,0,0.0,false)
+	check(scene.world.sounds==before_noise,"ambient audio does not emit gameplay noise")
 	var t: Touch = scene.touch
 	t.set_active(true)
 	check(t.begin(1,t.move_center),"move touch captured")

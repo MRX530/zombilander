@@ -16,6 +16,9 @@ const SaveStore = preload("res://scripts/open_world/persistence/save_store.gd")
 const Touch = preload("res://scripts/open_world/exploration_touch.gd")
 const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
 const Visual = preload("res://scripts/character_visual.gd")
+const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
+const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
+var ambience: Ambient
 var touch: Touch
 var player_visual: Visual
 var mobile_controls: bool = OS.has_feature("mobile") or "--touch-preview" in OS.get_cmdline_user_args()
@@ -76,6 +79,13 @@ func _ready() -> void:
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
 	player.position = Vector3(local_spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,local_spawn.y)
 	add_child(player)
+	var listener = AudioListener3D.new()
+	player.add_child(listener)
+	listener.position.y = 1.4
+	listener.make_current()
+	ambience = Ambient.new()
+	add_child(ambience)
+	ambience.setup(world_seed,OS.has_feature("mobile"))
 	# Keep the physical capsule; replace its provisional visual only.
 	player.get_child(1).hide()
 	player_visual = Visual.new()
@@ -152,7 +162,9 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	var sprinting: bool = (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
+	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta)
+	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	noise_clock = maxf(0.0,noise_clock-delta)
@@ -171,7 +183,9 @@ func _physics_process(delta: float) -> void:
 			if not mobile_controls:
 				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
-			ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage())
+			var struck: String = ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage())
+			ambience.play_effect("swing")
+			if struck!="": ambience.play_effect("hit")
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65
 			player_visual.strike(0,0.2,0.35)
@@ -193,6 +207,7 @@ func _physics_process(delta: float) -> void:
 			if loading: return
 		elif survival.act(action,pos,humans.supplies) and action in ["loot","upgrade","craft_bat"]:
 			world.report_activity(pos,1,false)
+			if action=="loot": ambience.play_effect("pickup")
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
 	camp_visuals.sync(survival,humans.supplies)
@@ -203,7 +218,10 @@ func _physics_process(delta: float) -> void:
 		humans.hurt(id,float(world.simulation.human_damage[id]))
 	global_sim.step(world,humans,delta)
 	human_visuals.sync_visuals(pos,delta)
+	if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
 	health = maxf(0.0,health-world.simulation.damage_dealt)
+	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
+	ambience.play_encounters(world,humans,presenter,pos)
 	zombies.sync_visuals(pos,delta,world.simulation.attacks)
 	player_visual.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
@@ -213,9 +231,13 @@ func _physics_process(delta: float) -> void:
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
-	var daylight: float = clampf(sin((global_sim.clock.hour()-6.0)*PI/12.0),0.0,1.0)
-	sun.light_energy = lerpf(0.12,1.05,daylight)
-	environment.ambient_light_energy = lerpf(0.22,0.72,daylight)
+	var hour: float = global_sim.clock.hour()
+	var daylight: float = Conditions.daylight(hour)
+	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
+	var attenuation: float = [1.0,0.82,0.60,0.42][weather]
+	sun.light_energy = lerpf(0.12,1.05,daylight)*attenuation
+	environment.ambient_light_energy = lerpf(0.22,0.72,daylight)*lerpf(0.8,1.0,attenuation)
+	environment.background_color = Conditions.sky(hour,weather)
 	if hud_clock<0.12 and not status.text.is_empty(): return
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))

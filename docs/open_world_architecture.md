@@ -139,3 +139,6 @@ Hierba, arbustos y flores pequeñas por bioma, distribución determinista en gru
 
 ## AV06 — asentamientos
 Se mantienen los sorteos de los cuatro lotes originales y se añaden candidatos 4–7 próximos a núcleos viales, con separación, pendiente y reserva de carretera. Las fachadas tienen materiales y mallas compartidos, variantes de techo, detalles visibles en elevaciones laterales y letreros comerciales; la geometría sólida sigue siendo la caja exterior original. Se amplía la búsqueda de suministros remotos a MAX_BUILDINGS. Los guardados v1 pueden encontrar edificios nuevos; las posiciones de actores históricos no se migran y se resuelven por navegación local. Sin interiores ni prueba de calidad gráfica en dispositivo.
+
+## AV07 — ambiente desacoplado
+`ambient_conditions.gd` calcula condiciones audiovisuales cada 150 segundos simulados a partir de semilla/reloj; no agrega campos al guardado. `ambient_world.gd` reutiliza SFX, escucha centrada en el jugador, máximo 96 gotas/22 hojas en escritorio y 48/10 en móvil; dos lotes y actualización a 20 Hz. Los sonidos de encuentros se limitan a tres eventos por paso, derivan de ataques reales. Ninguna llamada a report_activity desde ambiente; clima no modifica combate ni necesidades. Pendiente CI y prueba de sonido/imagen real.
