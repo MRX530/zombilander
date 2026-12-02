@@ -1,0 +1,20 @@
+extends RefCounted
+const Clock = preload("res://scripts/open_world/simulation/world_clock.gd")
+const Remote = preload("res://scripts/open_world/simulation/remote_regions.gd")
+const Journal = preload("res://scripts/open_world/simulation/event_journal.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+var clock = Clock.new()
+var remote = Remote.new()
+var journal = Journal.new()
+var budget: int = 4
+
+func step(world: WorldModel,humans: Humans,delta: float) -> void:
+	var count: int = clock.advance(delta)
+	for i in range(count):
+		var tick: int = clock.seconds-count+i+1
+		world.state.simulation_time = float(tick)
+		remote.tick(world,humans,tick,journal,budget)
+
+func snapshot() -> Dictionary:
+	return {"version":1,"seconds":clock.seconds,"debt":clock.debt,"cursor":remote.cursor,"events":journal.events.duplicate(true),"event_total":journal.total}

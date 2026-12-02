@@ -13,7 +13,7 @@ func advance(delta: float) -> int:
 	return count
 
 func day() -> int:
-	return 1+floori(float(seconds)/1200.0)
+	return 1+floori((400.0+float(seconds))/1200.0)
 
 func hour() -> float:
 	return fposmod(8.0+float(seconds)*24.0/1200.0,24.0)

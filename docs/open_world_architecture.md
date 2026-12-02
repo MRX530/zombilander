@@ -98,3 +98,11 @@ Estado: implementado, pendiente de CI. Los supervivientes descargados quedan dor
 - OW06.4 `factions/barter.gd`: trueque complementario de alimento/agua sin creación de recursos; búsqueda de contraparte y reservas pequeñas de recolectores.
 - OW06.5 `factions/conflict.gd` y `faction_system.gd`: escasez en territorio ajeno genera presión, hostilidad permite combate autónomo con daño diferido y ruido. El ruido atrae zombis existentes. Estado de facciones en snapshot y pruebas de integración.
 Estado: implementado, pendiente de CI. Facciones locales regionales, sin reclutamiento del jugador, negociación UI, rutas comerciales largas, producción, facciones remotas activas ni guardado en disco. La política regional es descriptiva por ahora. Modo hordas intacto.
+
+## OW07 — simulacion global
+- OW07.1 `simulation/world_clock.gd`: pasos fijos de un segundo, deuda de tiempo conservada, máximo cuatro pasos por actualización; día de juego de 20 minutos.
+- OW07.2 `remote_regions.gd`: simulación por turnos de chunks previamente conocidos y descargados, sin nodos gráficos. Necesidades, consumo, descanso, encuentros, trueque, rivalidades y captura territorial simplificados.
+- OW07.3 migración entre regiones conocidas, sin duplicar IDs, sin generar nuevas poblaciones; las existencias son finitas. El estado de chunks descargados incluye también poblaciones vacías. Activos excluidos de simulación remota.
+- OW07.4 `event_journal.gd`: registro circular de 64 eventos causales, encuentros, muertes, migraciones, comercio y captura. `global_simulation.gd` coordina reloj y presupuesto.
+- OW07.5 pruebas de reloj, conservación, streaming, recursos y presupuesto. PC 4 regiones/segundo, móvil 2; se escanea como máximo cuatro veces ese presupuesto por tick. Cada región recupera hasta 12 segundos de atraso por turno. Los datos históricos crecen con la exploración; la persistencia en disco y compactación quedan para OW09. No se simulan regiones jamás conocidas ni transcurso con la aplicación cerrada. Los resultados remotos son aproximados; no equivalen a navegación o combate detallado. No hay ciclo de luz diurna todavía.
+Estado: implementado, pendiente de CI.

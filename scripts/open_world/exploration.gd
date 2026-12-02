@@ -7,6 +7,8 @@ const ZombiePresenter = preload("res://scripts/open_world/population/zombie_pres
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
 const SurvivorPopulation = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const SurvivorPresenter = preload("res://scripts/open_world/survivors/survivor_presenter.gd")
+const GlobalSimulation = preload("res://scripts/open_world/simulation/global_simulation.gd")
+var global_sim = GlobalSimulation.new()
 var humans: SurvivorPopulation
 var human_visuals: SurvivorPresenter
 var zombies: ZombiePresenter
@@ -23,6 +25,7 @@ var status: Label
 
 func _ready() -> void:
 	var radius: int = 1 if OS.has_feature("mobile") else 2
+	global_sim.budget = 2 if OS.has_feature("mobile") else 4
 	world = WorldModel.new(world_seed,radius)
 	presenter = Presenter.new()
 	add_child(presenter)
@@ -113,6 +116,7 @@ func _physics_process(delta: float) -> void:
 	world.step(delta,context)
 	for id in world.simulation.human_damage:
 		humans.hurt(id,float(world.simulation.human_damage[id]))
+	global_sim.step(world,humans,delta)
 	human_visuals.sync_visuals(pos,delta)
 	health = maxf(0.0,health-world.simulation.damage_dealt)
 	zombies.sync_visuals(pos,delta,world.simulation.attacks)
@@ -122,4 +126,4 @@ func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	status.text = "Vida %d | Chunk %s | Zombis %d | NPC %d | Facciones %d | WASD / Shift / clic" % [int(health),str(cell),world.population(),humans.active.size(),humans.factions.membership.factions.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."
+	status.text = "Día %d %02d:00 | Vida %d | Chunk %s | Zombis %d | NPC %d | WASD / Shift / clic" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),str(cell),world.population(),humans.active.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."

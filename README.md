@@ -70,3 +70,6 @@ NPC autónomos con necesidades, suministros finitos, cooperación local y combat
 
 ### OW06 — facciones experimentales
 Afiliación territorial, confianza y hostilidad, trueque finito, reclamación y captura de chunks y conflictos de supervivientes que generan ruido. Solo en exploración. Simulación distante y guardado permanente pendientes.
+
+### OW07 — simulación global experimental
+Las regiones conocidas descargadas evolucionan mediante pasos acotados, con necesidades, migraciones y encuentros simplificados. El reloj y el registro de eventos forman parte del estado en memoria; guardado en disco pendiente.
