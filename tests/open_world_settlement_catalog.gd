@@ -28,6 +28,8 @@ func run() -> void:
 	var negative: bool = false
 	var varied: bool = false
 	var outlying: bool = false
+	var isolated: bool = false
+	var singleton: Dictionary = {}
 	for x in range(-6,7):
 		for y in range(-6,7):
 			var cell = Vector2i(x,y)
@@ -40,11 +42,15 @@ func run() -> void:
 				var id: String = catalog.id_for_building(building)
 				if index.get(building.id)!=id or observed.has(building.id): exhaustive = false
 				observed[building.id] = id
-				ids[id] = true
+				if id!="": ids[id] = true
+				else:
+					isolated = true
+					singleton = building
 				if cell.x<0 or cell.y<0: negative = true
 				if id.begins_with("settlement:paraje:"): outlying = true
 	check(unchanged,"existing lot descriptors and positions unchanged")
-	check(exhaustive and not observed.is_empty(),"every building has exactly one membership")
+	check(exhaustive and not observed.is_empty(),"every building has an index entry, empty or exactly one membership")
+	check(isolated and not singleton.is_empty() and catalog.describe(catalog.raw_id(singleton)).is_empty(),"isolated roadside lot is not a settlement")
 	check(negative and outlying,"negative and outlying cells covered")
 	var members: Dictionary = {}
 	var records: Dictionary = {}
@@ -56,10 +62,15 @@ func run() -> void:
 			valid = false
 			continue
 		records[id] = record
-		if record.size!=record.building_ids.size() or record.size>Catalog.MAX_BUILDINGS or record.size<=0: valid = false
+		if (id.begins_with("settlement:paraje:") and record.size<2) or record.size!=record.building_ids.size() or record.size>Catalog.MAX_BUILDINGS or record.size<=0: valid = false
 		if record.cells.size()>Catalog.MAX_JUNCTION_CELLS or record.counts.house+record.counts.shop+record.counts.warehouse!=record.size: valid = false
 		if record.id!=id or record.version!=Catalog.DESCRIPTOR_VERSION or record.name.is_empty() or not record.bounds.has_point(record.center): valid = false
 		if record.cells.size()>1: multi_cell = true
+		var expected_anchor: Vector2 = Vector2(record.anchor)*128.0+Vector2(16,16) if id.begins_with("settlement:junction:") else Vector2(record.anchor)*32.0+Vector2(16,16)
+		if record.anchor_position!=expected_anchor or record!=catalog.describe(id,false): valid = false
+		var rng = RandomNumberGenerator.new()
+		rng.seed = hash([194,id.get_slice(":",1),record.anchor.x,record.anchor.y,0x5e701])
+		if record.name!="%s %s" % [record.kind.capitalize(),Catalog.NAMES[rng.randi_range(0,Catalog.NAMES.size()-1)]]: valid = false
 		for cell in record.cells:
 			for building in layout.describe(cell):
 				if catalog.id_for_building(building)!=id: continue
@@ -74,10 +85,27 @@ func run() -> void:
 	for id in reversed:
 		if same.describe(id)!=records.get(id,{}): stable = false
 	for bid in observed:
-		if members.get(bid)!=observed[bid]: valid = false
+		if members.get(bid,"")!=observed[bid]: valid = false
 	check(valid,"complete descriptors, size, types, bounds and no duplicate memberships")
 	check(multi_cell,"at least one settlement spans chunk boundaries")
 	check(stable and varied,"order independence, seed stability and diversity")
+	# Real generated descriptors, no synthetic cache entries. Fill LRU beyond capacity.
+	var lru = Catalog.new(194)
+	var filled: Array[String] = []
+	for x in range(-20,21):
+		if filled.size()>Catalog.CACHE_LIMIT: break
+		for y in range(-20,21):
+			var id: String = "settlement:junction:%d:%d" % [x,y]
+			var record: Dictionary = lru.describe(id)
+			if record.is_empty(): continue
+			filled.append(id)
+			if filled.size()==Catalog.CACHE_LIMIT:
+				var keep: Dictionary = lru.describe(filled[0])
+				keep.building_ids.clear()
+				check(lru.describe(filled[0])==lru.describe(filled[0],false),"cache deep-copy isolation and uncached equality")
+			if filled.size()>Catalog.CACHE_LIMIT: break
+	check(filled.size()>Catalog.CACHE_LIMIT and lru.cache.size()==Catalog.CACHE_LIMIT and lru.cache.has(filled[0]) and not lru.cache.has(filled[1]),"LRU capacity and recently used entry retained")
+	check(lru.cache_hits>=2,"cache hit accounting")
 	check(Catalog.nucleus_at(Vector2(-112,-112))==Vector2i(-1,-1),"negative road nucleus")
 	for bad in ["","settlement:junction:0","settlement:bad:0:0","settlement:junction:+1:0","settlement:paraje:01:0","settlement:paraje:999999999999:0","settlement:paraje:0:no"]:
 		check(catalog.describe(bad).is_empty(),"reject malformed ID: "+bad)

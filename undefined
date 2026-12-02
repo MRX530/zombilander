@@ -1,3 +1,0 @@
-undefined
-## AV04 — vegetación por instancias
-`ground_cover_layout.gd` genera 256 candidatos de hierba, 36 de arbustos y 48 de flores por chunk; no muta estado lógico. `ground_cover_visual.gd` reutiliza tres mallas/materiales, tres MultiMesh como máximo, sin sombras ni colisión para vegetación baja. Cada arbusto usa tres lóbulos. Nivel medio mantiene 38% de hierba, sin flores; lejano oculta hierba/flores y reduce arbustos. Las copas de árboles conservan su collider original y agregan dos lóbulos visuales solo cerca. No se han medido FPS ni validado el aspecto en iPhone.

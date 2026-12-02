@@ -3,7 +3,12 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Layout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
-const DESCRIPTOR_VERSION: int = 1
+const DESCRIPTOR_VERSION: int = 2
+const CACHE_LIMIT: int = 64
+var cache: Dictionary = {}
+var lru: Array[String] = []
+var cache_hits: int = 0
+var cache_misses: int = 0
 const JUNCTION_CHUNKS: int = 4
 const JUNCTION_SCAN_RADIUS: int = 2
 const MAX_JUNCTION_CELLS: int = 25
@@ -21,8 +26,8 @@ static func nucleus_at(position: Vector2) -> Vector2i:
 	return Vector2i(roundi((position.x-Roads.OFFSET)/Roads.INTERVAL),roundi((position.y-Roads.OFFSET)/Roads.INTERVAL))
 
 ## Takes an unchanged building descriptor from Layout.describe().
-## Every building has exactly one ID, including isolated roadside lots.
-func id_for_building(building: Dictionary) -> String:
+## Raw spatial assignment; singleton parajes are filtered by memberships/describe.
+func raw_id(building: Dictionary) -> String:
 	var p: Vector2 = building.position
 	if layout.neighborhood_at(p)>0.0:
 		var nucleus: Vector2i = nucleus_at(p)
@@ -30,15 +35,41 @@ func id_for_building(building: Dictionary) -> String:
 	var cell: Vector2i = building.cell
 	return "settlement:paraje:%d:%d" % [cell.x,cell.y]
 
-## Cheap per-chunk reverse index. No neighboring chunk generation.
+func id_for_building(building: Dictionary) -> String:
+	var id: String = raw_id(building)
+	if id.begins_with("settlement:junction:"): return id
+	return id if not describe(id).is_empty() else ""
+
+## Complete original chunk lot list required. No neighboring generation.
 func memberships(buildings: Array[Dictionary]) -> Dictionary:
 	var result: Dictionary = {}
-	for building in buildings: result[building.id] = id_for_building(building)
+	var counts: Dictionary = {}
+	for building in buildings:
+		var id: String = raw_id(building)
+		result[building.id] = id
+		if id.begins_with("settlement:paraje:"): counts[id] = int(counts.get(id,0))+1
+	for bid in result:
+		var id: String = result[bid]
+		if counts.has(id) and counts[id]<2: result[bid] = ""
 	return result
 
-## Full descriptor is materialized on demand, never from the loaded chunk set.
-## Invalid/empty IDs return {}. No cache, no I/O and no simulation side effects.
-func describe(id: String) -> Dictionary:
+## Caller receives a deep copy, so mutable dictionaries cannot poison the cache.
+func describe(id: String,use_cache: bool = true) -> Dictionary:
+	if use_cache and cache.has(id):
+		cache_hits += 1
+		lru.erase(id)
+		lru.append(id)
+		return cache[id].duplicate(true)
+	cache_misses += 1
+	var result: Dictionary = build_descriptor(id)
+	if use_cache and not result.is_empty():
+		if lru.size()>=CACHE_LIMIT: cache.erase(lru.pop_front())
+		cache[id] = result.duplicate(true)
+		lru.append(id)
+	return result
+
+## Full descriptor independent of loaded chunks, no simulation side effects.
+func build_descriptor(id: String) -> Dictionary:
 	var parts: PackedStringArray = id.split(":")
 	if parts.size()!=4 or parts[0]!="settlement" or parts[1] not in ["junction","paraje"]: return {}
 	if not parts[2].is_valid_int() or not parts[3].is_valid_int(): return {}
@@ -61,7 +92,7 @@ func describe(id: String) -> Dictionary:
 			var cell = Vector2i(cx,cy)
 			var included: bool = false
 			for building in layout.describe(cell):
-				if id_for_building(building)!=id: continue
+				if raw_id(building)!=id: continue
 				var p: Vector2 = building.position
 				var footprint: Vector2 = building.footprint
 				var rect = Rect2(p-footprint*0.5,footprint)
@@ -71,7 +102,7 @@ func describe(id: String) -> Dictionary:
 				counts[building.kind] += 1
 				included = true
 			if included: cells.append(cell)
-	if building_ids.is_empty(): return {}
+	if building_ids.is_empty() or (parts[1]=="paraje" and building_ids.size()<2): return {}
 	var size: int = building_ids.size()
 	var kind: String = "paraje"
 	if parts[1]=="junction":
@@ -82,4 +113,5 @@ func describe(id: String) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash([world_seed,parts[1],anchor.x,anchor.y,0x5e701])
 	var name: String = "%s %s" % [kind.capitalize(),NAMES[rng.randi_range(0,NAMES.size()-1)]]
-	return {"version":DESCRIPTOR_VERSION,"id":id,"name":name,"kind":kind,"anchor":anchor,"center":sum/float(size),"bounds":bounds,"size":size,"building_ids":building_ids,"cells":cells,"counts":counts}
+	var anchor_position: Vector2 = Vector2(anchor)*Roads.INTERVAL+Vector2.ONE*Roads.OFFSET if parts[1]=="junction" else (Vector2(anchor)+Vector2(0.5,0.5))*Grid.CHUNK_SIZE
+	return {"version":DESCRIPTOR_VERSION,"id":id,"name":name,"kind":kind,"anchor":anchor,"anchor_position":anchor_position,"center":sum/float(size),"bounds":bounds,"size":size,"building_ids":building_ids,"cells":cells,"counts":counts}
