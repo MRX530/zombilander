@@ -4,12 +4,18 @@ config_version=5
 config/name="Zombilander"
 run/main_scene="res://scenes/arena.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
-config/version="0.7.0-alpha"
+config/version="0.8.0-alpha"
 
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[input_devices]
+pointing/emulate_mouse_from_touch=true
+pointing/emulate_touch_from_mouse=false
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

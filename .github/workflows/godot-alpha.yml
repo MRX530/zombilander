@@ -49,6 +49,11 @@ jobs:
           set -o pipefail
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/ai_integration.gd 2>&1 | tee /tmp/ai.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ai.log; then exit 1; fi
+      - name: Test touch control integration
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/touch_integration.gd 2>&1 | tee /tmp/touch.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/touch.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

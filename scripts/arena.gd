@@ -30,6 +30,8 @@ func build() -> void:
 	light = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-52, -32, 0)
 	light.shadow_enabled = true
+	if OS.has_feature("mobile"):
+		light.directional_shadow_max_distance = 24.0
 	add_child(light)
 	var ground = box(Vector3(0,-0.25,0),Vector3(64,0.5,64),Color("#48503b"))
 	ground.material_override = Terrain.material(Color("#333d2b"),Color("#66704c"))
@@ -96,7 +98,7 @@ func build() -> void:
 	porch_light.position = HOUSE+Vector3(0,2.65,3.1)
 	porch_light.light_color = Color("#ffc080")
 	porch_light.omni_range = 8.0
-	porch_light.shadow_enabled = true
+	porch_light.shadow_enabled = not OS.has_feature("mobile")
 	add_child(porch_light)
 	bench_light = OmniLight3D.new()
 	bench_light.position = BENCH+Vector3(0,2.5,0)

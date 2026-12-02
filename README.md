@@ -1,4 +1,4 @@
-# Zombilander · Godot alpha 0.7
+# Zombilander · Godot alpha 0.8
 
 Single-player isometric 3D zombie horde defense for Windows. Godot 4.5.1, GDScript, Compatibility renderer.
 
@@ -35,3 +35,5 @@ Playability integration tests exercise actual CharacterBody3D movement, braking 
 ZL07–13 AI pass: polygon navigation region with visibility fallback; cached enemy routes, spatial buckets, sight and last-seen memory; ally tactics, patrol/rally/retreat, personalities, fatigue, experience and loyalty; inter-faction trade and resource conflicts, population and persistent bilateral relations. V designates a defense point under the cursor. C cycles six policies. The current navigation mesh covers the flat district with house and workbench cutouts; camps and future construction require navigation updates.
 
 AI integration checks native NavigationServer3D paths, complete cached routes, NPC rally and patrol, retreat recovery, zombie memory expiration, companion combat and bilateral faction raids. Explicit defensive/patrol commands override routine daytime work; critically wounded allies still prioritize survival.
+
+Mobile phase ZL46–52: landscape iPhone touch input, independent finger ownership for movement/aim/fire, automatic fire while aiming past the dead zone, manual attack, sprint toggle, dodge, weapon cycle/reload, action drawer for all preparation and faction commands, safe-area positioning, mobile performance limits and iOS Xcode export preset. F10 or the main-menu toggle enables a single-mouse layout preview on PC. On iPhone both sticks work independently. Native install requires a Mac/Xcode, matching signing team and an actual signed build. iOS 16 is a provisional deployment target, not a verified device compatibility promise.

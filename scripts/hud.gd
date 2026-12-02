@@ -229,17 +229,23 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.7 · Defiende tu hogar",17)
+	heading("ALPHA 0.8 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
-	heading("WASD · Shift correr · Espacio esquivar",14)
-	heading("Tab: detalles · M: mapa · C: aliados",13)
+	if game.mobile_mode:
+		heading("Dos joysticks · acciones táctiles",14)
+	else:
+		heading("WASD · Shift correr · Espacio esquivar",14)
+		heading("Tab: detalles · M: mapa · C: aliados",13)
+	if not OS.has_feature("mobile"):
+		action("Controles táctiles: "+("activados" if game.mobile_mode else "desactivados"),func(): game.toggle_touch_preview())
 	if game.has_checkpoint():
 		action("Continuar partida guardada",func(): game.resume_game())
 	action("Nueva partida · Fácil",func(): game.start_game(0))
 	action("Nueva partida · Normal",func(): game.start_game(1))
 	action("Nueva partida · Difícil",func(): game.start_game(2))
-	action("Salir",func(): get_tree().quit())
+	if not OS.has_feature("ios"):
+		action("Salir",func(): get_tree().quit())
 
 func show_game() -> void:
 	menu.hide()
@@ -300,11 +306,19 @@ func refresh(state) -> void:
 	house.value = state.house_hp
 	resources.text = "Mad. %d   Met. %d   Bajas %d" % [state.wood,state.metal,state.kills]
 	attack_text.text = state.armory.status()
+	dodge_text.visible = not state.mobile_mode
 	dodge_text.text = "Espacio: esquiva" if state.motion.dodge_cooldown<=0.0 and state.stamina>=24.0 else "Esquiva no disponible"
-	social_text.text = "Aliados "+state.companions.summary()+" [C]"
+	social_text.text = "Aliados "+state.companions.summary()+("" if state.mobile_mode else " [C]")
+	if state.mobile_mode and state.touch_controls!=null:
+		var area: Rect2 = state.touch_controls.safe
+		panel.position = area.position
+		minimap.position = Vector2(area.end.x-minimap.size.x,area.position.y)
+	else:
+		panel.position = Vector2(12,12)
+		minimap.position = Vector2(get_viewport().get_visible_rect().size.x-minimap.size.x-12,12)
 	message.text = state.message if state.message_clock>0 else ""
 	var active = not state.paused and (state.phase==1 or state.phase==2)
-	context_panel.visible = active and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
+	context_panel.visible = active and not state.mobile_mode and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
 	if state.phase==1 and state.near_bench():
 		context_text.text = "E Reforzar   Q Mejorar armas   F Reparar\nB Fabricar arma   X Munición   G Reclutar   Tab: detalles"
 	elif state.phase==1 and state.near_faction()>=0:

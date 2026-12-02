@@ -66,7 +66,7 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	var grass_colors: Array[Color] = []
 	var rock_transforms: Array[Transform3D] = []
 	var rock_colors: Array[Color] = []
-	for i in range(2200):
+	for i in range(850 if OS.has_feature("mobile") else 2200):
 		var p = Vector3(rng.randf_range(-30,30),0.025,rng.randf_range(-30,30))
 		if not scatter_allowed(p,house,bench,camps):
 			continue

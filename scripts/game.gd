@@ -25,6 +25,9 @@ var player: CharacterBody3D
 var visual
 var camera: Camera3D
 var hud
+var touch_controls
+var mobile_mode: bool = OS.has_feature("ios") or OS.has_feature("android") or "--touch-preview" in OS.get_cmdline_user_args()
+const TouchControls = preload("res://scripts/touch_controls.gd")
 var phase = Phase.MENU
 var paused = false
 var wave: int = 1
@@ -118,6 +121,10 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(self)
+	touch_controls = TouchControls.new()
+	hud.add_child(touch_controls)
+	touch_controls.setup(self)
+	touch_controls.set_enabled(mobile_mode)
 	companions = Companions.new()
 	add_child(companions)
 	companions.setup(self)
@@ -131,6 +138,16 @@ func _ready() -> void:
 	else:
 		hud.show_menu(best)
 
+func toggle_touch_preview() -> void:
+	if OS.has_feature("mobile"):
+		return
+	mobile_mode = not mobile_mode
+	touch_controls.set_enabled(mobile_mode)
+	if phase==Phase.MENU:
+		hud.show_menu(best)
+	else:
+		hud.refresh(self)
+
 func start_game(level: int) -> void:
 	if phase != Phase.MENU or not models_ready:
 		return
@@ -141,6 +158,7 @@ func start_game(level: int) -> void:
 	if not save_checkpoint():
 		notify("No se pudo guardar el inicio de partida.")
 	hud.show_game()
+	touch_controls.update_visibility()
 
 func begin_day() -> void:
 	phase = Phase.DAY
@@ -186,7 +204,7 @@ func begin_night() -> void:
 	notify("¡La horda se acerca!")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
+	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
 		set_paused(true)
 
 func _input(event: InputEvent) -> void:
@@ -195,7 +213,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
+	if not mobile_mode and event is InputEventMouseButton and event.pressed and not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			camera_zoom = maxf(PlayerView.MIN_ZOOM,camera_zoom-1.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -204,6 +222,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			attack_buffer = 0.16
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_F10:
+				toggle_touch_preview()
 			KEY_SPACE:
 				if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
 					dodge_requested = true
@@ -271,9 +291,10 @@ func _physics_process(delta: float) -> void:
 	update_camera(delta)
 	update_aim()
 	attack_clock = maxf(0.0,attack_clock-delta)
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	var holding_attack = touch_controls.wants_fire() if mobile_mode else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if not holding_attack:
 		attack_release_required = false
-	if not attack_release_required and (attack_buffer>0.0 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) and attack_clock<=0.0 and aim_marker.visible and motion.dodge_time<=0.0:
+	if not attack_release_required and (attack_buffer>0.0 or holding_attack) and attack_clock<=0.0 and aim_marker.visible and motion.dodge_time<=0.0:
 		attack_buffer = 0.0
 		attack()
 	attack_buffer = maxf(0.0,attack_buffer-delta)
@@ -286,7 +307,7 @@ func _physics_process(delta: float) -> void:
 			begin_night()
 	elif phase == Phase.NIGHT:
 		spawn_clock -= delta
-		if pending > 0 and enemies.size() < Rules.MAX_ALIVE and spawn_clock <= 0:
+		if pending > 0 and enemies.size() < (24 if OS.has_feature("mobile") else Rules.MAX_ALIVE) and spawn_clock <= 0:
 			spawn_enemy()
 			if phase == Phase.ERROR:
 				return
@@ -315,6 +336,15 @@ func aim_at_screen(screen: Vector2) -> Vector3:
 	return PlayerView.aim(camera,screen,player.position)
 
 func update_aim() -> void:
+	if mobile_mode:
+		if touch_controls.aiming().length_squared()>0.01:
+			aim_direction = movement_direction(touch_controls.aiming()).normalized()
+		elif touch_controls.movement().length_squared()>0.01 and not touch_controls.wants_fire():
+			aim_direction = movement_direction(touch_controls.movement()).normalized()
+		player.look_at(player.position+aim_direction)
+		aim_marker.position = player.position+aim_direction*2.0+Vector3(0,0.07,0)
+		aim_marker.visible = not touch_controls.drawer and not touch_controls.rally_mode
+		return
 	var mouse = get_viewport().get_mouse_position()
 	var target = aim_at_screen(mouse)
 	var direction = PlayerView.horizontal_direction(player.position,target)
@@ -325,6 +355,9 @@ func update_aim() -> void:
 		player.look_at(player.position+aim_direction)
 
 func move_player(delta: float) -> void:
+	if mobile_mode:
+		move_with_input(touch_controls.movement(),touch_controls.sprint_latched,delta)
+		return
 	var x = float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
 	var y = float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
 	move_with_input(Vector2(x,y),Input.is_physical_key_pressed(KEY_SHIFT),delta)
@@ -788,6 +821,7 @@ func defeat() -> void:
 	faction_world.freeze(true)
 	for e in enemies:
 		e["visual"].set_frozen(true)
+	touch_controls.update_visibility()
 	hud.show_defeat(wave,kills)
 
 func notify(value: String) -> void:
@@ -811,6 +845,7 @@ func set_paused(value: bool) -> void:
 	faction_world.freeze(value)
 	for e in enemies:
 		e["visual"].set_frozen(value)
+	touch_controls.update_visibility()
 	hud.show_pause(value)
 
 func refresh_forecast() -> void:
@@ -894,6 +929,7 @@ func resume_game() -> bool:
 	attack_release_required = true
 	notify("Partida recuperada.")
 	hud.show_game()
+	touch_controls.update_visibility()
 	return true
 
 func restart() -> void:
