@@ -88,3 +88,6 @@ Mundo abierto: WASD, Shift, ratón, I, E, R, T, F2/F3. En móvil: stick izquierd
 
 ### Corrección de controles del mundo abierto
 Direcciones calculadas a partir de la cámara real, joysticks flotantes con zona muerta y respuesta progresiva, botón separado de ataque, memoria de apuntado y botones rápidos de correr/recoger. El modo hordas no cambia. Pruebas de proyección en seis direcciones y multitouch.
+
+### AV01–AV02: primera mejora visual
+Iconos SVG originales (mochila, correr, ataque, recoger, descanso, guardar/cargar), botones táctiles circulares, sprint mantenido y recoger contextual. MSAA 2x solo mundo abierto, alta densidad de pantalla habilitada, textura de microdetalle repetible con mipmaps y colores de bioma existentes. Sin alterar geometría, colisiones, semillas ni guardados. Objetivo Free Fire estándar, no equivalencia gráfica demostrada; rendimiento iPhone pendiente.

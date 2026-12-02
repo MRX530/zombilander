@@ -37,6 +37,10 @@ func run() -> void:
 		var projected: Vector2 = scene.camera.unproject_position(origin+world)-center
 		check(projected.normalized().dot(axis)>0.995,"camera projection matches "+str(axis))
 	check(absf(ScreenInput.world_direction(scene.camera,Vector2(0.3,0)).length()-0.3)<0.001,"analog magnitude preserved")
+	check(t.begin(4,t.run_zone.get_center()) and t.run_held,"hold sprint")
+	t.end(4)
+	check(not t.run_held,"release sprint")
+	check(scene.survival_hud.toggle.icon!=null,"backpack icon")
 	t.end(1)
 	check(t.move_axis==Vector2.ZERO and t.aim_axis.length()>0.9,"independent release")
 	t.set_active(false)

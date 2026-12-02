@@ -49,6 +49,7 @@ var camera: Camera3D
 var status: Label
 
 func _ready() -> void:
+	get_viewport().msaa_3d = Viewport.MSAA_2X
 	var radius: int = 1 if OS.has_feature("mobile") else 2
 	global_sim.budget = 2 if OS.has_feature("mobile") else 4
 	var restored: Dictionary = pending_session
@@ -116,6 +117,7 @@ func _ready() -> void:
 	status.position = Vector2(16,16)
 	overlay.add_child(status)
 	survival_hud = SurvivalHUD.new()
+	survival_hud.mobile_mode = mobile_controls
 	overlay.add_child(survival_hud)
 	touch = Touch.new()
 	overlay.add_child(touch)
@@ -149,7 +151,7 @@ func _physics_process(delta: float) -> void:
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var sprinting: bool = (run_requested if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
+	var sprinting: bool = (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	player.move_input(direction,sprinting,delta)
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
@@ -218,6 +220,8 @@ func update_view() -> void:
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
+	touch.loot_available = site!="" and health>0.0
+	if touch.enabled: touch.queue_redraw()
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
 	status.text = "Día %d · %02d:00 · Vida %d" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health)] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 

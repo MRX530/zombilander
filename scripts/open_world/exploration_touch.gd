@@ -19,6 +19,12 @@ var fire_held: bool = false
 var remembered_aim: Vector2 = Vector2.ZERO
 var run_zone: Rect2
 var loot_zone: Rect2
+var run_id: int = NONE
+var run_held: bool = false
+var loot_available: bool = false
+const RUN_ICON = preload("res://assets/ui/open_world/run.svg")
+const LOOT_ICON = preload("res://assets/ui/open_world/loot.svg")
+const ATTACK_ICON = preload("res://assets/ui/open_world/attack.svg")
 signal action_requested(action: String)
 
 func _ready() -> void:
@@ -42,9 +48,9 @@ func layout() -> void:
 	aim_origin = aim_center
 	move_zone = Rect2(safe.position.x,safe.end.y-radius*2.8,radius*3.1,radius*2.8)
 	aim_zone = Rect2(safe.end.x-radius*2.7,safe.end.y-radius*2.8,radius*2.7,radius*2.8)
-	fire_zone = Rect2(aim_center+Vector2(-radius*2.15,-radius*0.7),Vector2(radius*0.95,radius*0.95))
-	run_zone = Rect2(move_center+Vector2(-radius*0.6,-radius*2.0),Vector2(radius*1.2,radius*0.7))
-	loot_zone = Rect2(aim_center+Vector2(-radius*0.6,-radius*2.0),Vector2(radius*1.2,radius*0.7))
+	fire_zone = Rect2(aim_center+Vector2(-radius*2.15,-radius*0.7),Vector2(radius*1.05,radius*1.05))
+	run_zone = Rect2(move_center+Vector2(-radius*0.6,-radius*2.0),Vector2(radius*0.85,radius*0.85))
+	loot_zone = Rect2(aim_center+Vector2(-radius*0.6,-radius*2.0),Vector2(radius*0.85,radius*0.85))
 	queue_redraw()
 
 func axis_at(point: Vector2,center: Vector2) -> Vector2:
@@ -55,12 +61,15 @@ func axis_at(point: Vector2,center: Vector2) -> Vector2:
 
 func begin(index: int,point: Vector2) -> bool:
 	if not enabled: return false
-	if index==move_id or index==aim_id or index==fire_id: return true
+	if index==move_id or index==aim_id or index==fire_id or index==run_id: return true
 	if run_zone.has_point(point):
-		action_requested.emit("run")
+		if run_id==NONE:
+			run_id = index
+			run_held = true
+			queue_redraw()
 		return true
 	if loot_zone.has_point(point):
-		action_requested.emit("loot")
+		if loot_available: action_requested.emit("loot")
 		return true
 	if fire_zone.has_point(point) and fire_id==NONE:
 		fire_id = index
@@ -82,7 +91,7 @@ func drag(index: int,point: Vector2) -> bool:
 	elif index==aim_id:
 		aim_axis = axis_at(point,aim_origin)
 		if aim_axis.length()>0.12: remembered_aim = aim_axis.normalized()
-	elif index==fire_id: return true
+	elif index==fire_id or index==run_id: return true
 	else: return false
 	queue_redraw()
 	return true
@@ -96,6 +105,9 @@ func end(index: int) -> bool:
 		aim_id = NONE
 		aim_axis = Vector2.ZERO
 		aim_origin = aim_center
+	elif index==run_id:
+		run_id = NONE
+		run_held = false
 	elif index==fire_id:
 		fire_id = NONE
 		fire_held = false
@@ -108,6 +120,8 @@ func clear_input() -> void:
 	aim_id = NONE
 	fire_id = NONE
 	fire_held = false
+	run_id = NONE
+	run_held = false
 	move_axis = Vector2.ZERO
 	aim_axis = Vector2.ZERO
 	remembered_aim = Vector2.ZERO
@@ -140,9 +154,15 @@ func _draw() -> void:
 		draw_circle(center,radius,Color(0.04,0.06,0.05,0.35))
 		draw_arc(center,radius,0,TAU,48,Color(0.8,0.85,0.76,0.65),2.0)
 		draw_circle(center+axis*radius*0.75,radius*0.28,Color(0.8,0.85,0.76,0.65))
-		draw_string(ThemeDB.fallback_font,center+Vector2(-radius,radius+20), "Mover" if i==0 else "Apuntar",HORIZONTAL_ALIGNMENT_CENTER,radius*2,16)
+	icon_button(run_zone,RUN_ICON,run_held,true)
+	icon_button(loot_zone,LOOT_ICON,false,loot_available)
+	icon_button(fire_zone,ATTACK_ICON,fire_held,true)
 
-	for item in [[run_zone,"Correr"],[loot_zone,"Recoger"],[fire_zone,"Atacar"]]:
-		var rect: Rect2 = item[0]
-		draw_rect(rect,Color(0.06,0.10,0.08,0.65))
-		draw_string(ThemeDB.fallback_font,Vector2(rect.position.x,rect.get_center().y+6.0),item[1],HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,18)
+func icon_button(rect: Rect2,texture: Texture2D,pressed: bool,available: bool) -> void:
+	var center: Vector2 = rect.get_center()
+	var r: float = minf(rect.size.x,rect.size.y)*0.5
+	var tint = Color(0.34,0.48,0.30,0.88) if pressed else Color(0.05,0.08,0.07,0.68)
+	draw_circle(center,r,tint)
+	draw_arc(center,r,0,TAU,48,Color(0.86,0.89,0.80,0.65 if available else 0.22),1.5,true)
+	var size: Vector2 = Vector2.ONE*r*1.30
+	draw_texture_rect(texture,Rect2(center-size*0.5,size),false,Color(1,1,1,1.0 if available else 0.32))
