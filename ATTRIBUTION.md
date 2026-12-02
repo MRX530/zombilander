@@ -11,3 +11,5 @@ The source code is MIT. The bundled characters retain their respective CC0 licen
 - Apocalypse models and animations: Quaternius Zombie Apocalypse Kit, CC0 1.0, https://quaternius.com/packs/zombieapocalypsekit.html. Mirror https://github.com/agentkaerf/FreeModels pinned at db3df04d1e4714298a09510b26fb6de6645138a2. Exact Git blob hashes and embedded dependencies verified by tools/fetch_apocalypse.py.
 
 - Vehicles: Quaternius Zombie Apocalypse Kit pickup, sports car and truck, CC0, same pinned mirror and verified hashes. Original geometry and materials retained; world scale and color adjusted.
+
+- Wildlife: Quaternius CC0 models, dog (Zombie Apocalypse Kit), chicken and pig (Cube World). Self-contained glTF with embedded textures and animation clips. Source mirror https://github.com/agentkaerf/FreeModels; source blob IDs: dog 9d4d99c85af7de68465733d93554f90040ec6420, chicken bd923d570d4b6f974365754c3b85b8a17772154b, pig cfdb503b64f65674bee970ec94c7207e395e58e4.

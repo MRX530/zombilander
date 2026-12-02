@@ -30,6 +30,7 @@ func run() -> void:
 	var before_noise: Array = scene.world.sounds.duplicate(true)
 	scene.ambience.step(0.1,scene.player.position,Vector2(16,16),scene.presenter,12.0,0,0.0,false)
 	check(scene.world.sounds==before_noise,"ambient audio does not emit gameplay noise")
+	check(scene.wildlife.animals.size()<=12,"bounded wildlife population")
 	var t: Touch = scene.touch
 	t.set_active(true)
 	check(t.begin(1,t.move_center),"move touch captured")

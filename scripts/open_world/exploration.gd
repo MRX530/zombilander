@@ -19,6 +19,8 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var ambience: Ambient
+const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
+var wildlife: Wildlife
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 var capture = Capture.new()
@@ -107,6 +109,12 @@ func _ready() -> void:
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
 	zombies.setup(world,presenter)
+	wildlife = Wildlife.new()
+	add_child(wildlife)
+	wildlife.setup(world_seed)
+	wildlife.dead_ids = restored.get("wildlife_dead",{}).duplicate()
+	zombies.update_obstacles()
+	wildlife.sync(presenter,zombies.routes)
 	human_visuals = SurvivorPresenter.new()
 	add_child(human_visuals)
 	human_visuals.setup(humans,presenter)
@@ -211,6 +219,7 @@ func sample_diagnostic() -> void:
 			"nodes":get_tree().get_node_count(),
 			"static_memory_mb":snappedf(Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,0.1),
 			"video_memory_mb":snappedf(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))/1048576.0,0.1),
+			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
 			"quality":quality.level,"scale_3d":view.scaling_3d_scale,"shadows":sun.shadow_enabled,
@@ -316,10 +325,15 @@ func _physics_process(delta: float) -> void:
 		profile_mark = capture.mark("camp_visuals",profile_mark)
 		humans.step(world,presenter.presented,context,dt)
 		profile_mark = capture.mark("survivor_ai",profile_mark)
-		context["humans"] = humans.targets()
+		wildlife.step(dt,world,presenter,zombies.routes,pos,ambience)
+		profile_mark = capture.mark("wildlife_ai",profile_mark)
+		var targets: Array[Dictionary] = humans.targets()
+		targets.append_array(wildlife.targets())
+		context["humans"] = targets
 		world.step(dt,context)
 		for id in world.simulation.human_damage:
-			humans.hurt(id,float(world.simulation.human_damage[id]))
+			if wildlife.animals.has(id): wildlife.hurt(id,float(world.simulation.human_damage[id]))
+			else: humans.hurt(id,float(world.simulation.human_damage[id]))
 		profile_mark = capture.mark("zombie_ai",profile_mark)
 		global_sim.step(world,humans,dt)
 		profile_mark = capture.mark("remote_simulation",profile_mark)
@@ -419,6 +433,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func save_game(position_2d: Vector2) -> bool:
 	if dead or health<=0.0: return false
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
+	payload["wildlife_dead"] = wildlife.dead_ids.duplicate()
 	var ok: bool = save_store.write(payload,SessionSnapshot.validate)
 	survival.announce("Partida guardada" if ok else "No se pudo guardar. La copia anterior se conserva.")
 	return ok

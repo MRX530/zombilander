@@ -170,4 +170,8 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	for id in p.camps:
 		if not h.stores.has(id) or not p.camps[id] is int or p.camps[id]<1 or p.camps[id]>2: return {}
 	survival.refuge.camps = p.camps.duplicate()
-	return {"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position}
+	var animal_deaths = payload.get("wildlife_dead",{})
+	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
+	for id in animal_deaths:
+		if not id is String or not id.begins_with("animal:") or animal_deaths[id]!=true: return {}
+	return {"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position,"wildlife_dead":animal_deaths.duplicate()}
