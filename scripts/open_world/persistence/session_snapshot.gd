@@ -1,0 +1,170 @@
+extends RefCounted
+## Validates into new model instances; live session is untouched on failure.
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const GlobalSim = preload("res://scripts/open_world/simulation/global_simulation.gd")
+const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
+const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const MAX_CELLS: int = 100000
+const VERSION: int = 1
+
+static func number(value,low: float,high: float) -> bool:
+	return (value is float or value is int) and is_finite(float(value)) and float(value)>=low and float(value)<=high
+
+static func nonnegative_int(value) -> bool:
+	return value is int and value>=0
+
+static func vector(value) -> bool:
+	return value is Vector2 and value.is_finite() and absf(value.x)<100000000.0 and absf(value.y)<100000000.0
+
+static func capture(world: WorldModel,humans: Humans,simulation: GlobalSim,survival: Survival,position: Vector2) -> Dictionary:
+	var state: Dictionary = world.snapshot()
+	state["known"] = world.state.known_cells.duplicate()
+	state["remote_since"] = world.state.remote_since.duplicate()
+	return {"version":VERSION,"seed":world.world_seed,"position":position,"world":state,"humans":humans.snapshot(),"simulation":simulation.snapshot(),"survival":survival.snapshot()}
+
+static func validate(payload: Dictionary) -> bool:
+	return not stage(payload,1).is_empty()
+
+static func valid_actor(id,actor,cell: Vector2i) -> bool:
+	if not id is String or not actor is Dictionary or actor.get("id")!=id: return false
+	for key in ["position","home","goal","facing"]:
+		if not vector(actor.get(key)): return false
+	if Grid.cell_at(actor.position)!=cell: return false
+	for key in ["hunger","thirst","fatigue","hp"]:
+		if not number(actor.get(key),0.0,100.0): return false
+	if actor.hp<=0.0: return false
+	for key in ["courage","generosity","skill"]:
+		if not number(actor.get(key),0.0,1.0): return false
+	for key in ["food","water"]:
+		if not nonnegative_int(actor.get(key)): return false
+	for key in ["clock","cooldown"]:
+		if not number(actor.get(key),0.0,1.0e12): return false
+	for key in ["group","role","task","faction"]:
+		if not actor.get(key) is String: return false
+	for key in ["remote_at","remote_tick"]:
+		if actor.has(key) and not number(actor[key],0.0,1.0e12): return false
+	if actor.has("detour") and not vector(actor.detour): return false
+	return true
+
+static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
+	if payload.get("version")!=VERSION or not payload.get("seed") is int or not vector(payload.get("position")): return {}
+	for key in ["world","humans","simulation","survival"]:
+		if not payload.get(key) is Dictionary: return {}
+	var w: Dictionary = payload.world
+	var h: Dictionary = payload.humans
+	var s: Dictionary = payload.simulation
+	var p: Dictionary = payload.survival
+	if w.get("seed")!=payload.seed or h.get("seed")!=payload.seed or h.get("version")!=1 or s.get("version")!=1 or p.get("version")!=1: return {}
+	if not nonnegative_int(s.get("seconds")) or not nonnegative_int(s.get("cursor")) or not number(s.get("debt"),0.0,1.0e12): return {}
+	if not s.get("events") is Array or s.events.size()>64 or not nonnegative_int(s.get("event_total")): return {}
+	for event in s.events:
+		if not event is Dictionary or not event.get("kind") is String or not event.get("cell") is Vector2i or not nonnegative_int(event.get("tick")) or not nonnegative_int(event.get("sequence")) or not event.get("details") is Dictionary: return {}
+		if event.tick>s.seconds or event.sequence>s.event_total: return {}
+	if not w.get("populations") is Dictionary or w.populations.size()>MAX_CELLS: return {}
+	var world = WorldModel.new(payload.seed,radius)
+	world.state.simulation_time = float(s.seconds)
+	if not world.restore(w): return {}
+	var zombie_ids: Dictionary = {}
+	for cell in w.populations:
+		for id in w.populations[cell]:
+			if zombie_ids.has(id): return {}
+			zombie_ids[id] = true
+			var actor: Dictionary = w.populations[cell][id]
+			for key in ["facing","wander","detour"]:
+				if actor.has(key) and not vector(actor[key]): return {}
+			for key in ["windup","cooldown","remote_at","remote_tick","wander_index"]:
+				if actor.has(key) and not number(actor[key],0.0,1.0e12): return {}
+			if actor.has("attack_target") and not actor.attack_target is String: return {}
+			# Reset pending attacks on session restart, retaining health and memory.
+			world.changed[cell][id]["windup"] = 0.0
+			world.changed[cell][id]["cooldown"] = 0.0
+			if not world.changed[cell][id].has("remote_at"): world.changed[cell][id]["remote_at"] = float(s.seconds)
+	if not w.get("known") is Array or w.known.size()!=w.populations.size() or not w.get("remote_since") is Dictionary: return {}
+	var known: Dictionary = {}
+	for cell in w.known:
+		if not cell is Vector2i or known.has(cell) or not w.populations.has(cell): return {}
+		known[cell] = true
+	for cell in w.remote_since:
+		if not known.has(cell) or not number(w.remote_since[cell],0.0,float(s.seconds)): return {}
+	world.state.known_cells.assign(w.known)
+	world.state.known = known
+	for cell in w.remote_since: world.state.remote_since[cell] = w.remote_since[cell]
+	var humans = Humans.new(payload.seed)
+	for key in ["active","dormant","visited","stores","factions"]:
+		if not h.get(key) is Dictionary: return {}
+	for cell in h.visited:
+		if not cell is Vector2i or not known.has(cell) or h.visited[cell]!=true: return {}
+	humans.visited = h.visited.duplicate(true)
+	for id in h.stores:
+		if not id is String or not h.stores[id] is Dictionary: return {}
+		for key in ["food","water","wood","scrap","cloth"]:
+			if not nonnegative_int(h.stores[id].get(key,0)): return {}
+	humans.supplies.stores = h.stores.duplicate(true)
+	var seen: Dictionary = {}
+	for cell in h.dormant:
+		if not known.has(cell) or not h.dormant[cell] is Dictionary: return {}
+		for id in h.dormant[cell]:
+			if seen.has(id) or not valid_actor(id,h.dormant[cell][id],cell): return {}
+			seen[id] = h.dormant[cell][id].faction
+		humans.dormant[cell] = h.dormant[cell].duplicate(true)
+	for id in h.active:
+		var actor = h.active[id]
+		if not actor is Dictionary or not vector(actor.get("position")): return {}
+		var cell: Vector2i = Grid.cell_at(actor.position)
+		if seen.has(id) or not known.has(cell) or not valid_actor(id,actor,cell): return {}
+		seen[id] = actor.faction
+		if not humans.dormant.has(cell): humans.dormant[cell] = {}
+		var copy: Dictionary = actor.duplicate(true)
+		copy["remote_at"] = float(s.seconds)
+		humans.dormant[cell][id] = copy
+	var factions: Dictionary = h.factions
+	if factions.get("version")!=1: return {}
+	for key in ["factions","members","relations","owners","contests"]:
+		if not factions.get(key) is Dictionary: return {}
+	for id in factions.factions:
+		var record = factions.factions[id]
+		if not id is String or not record is Dictionary or record.get("id")!=id or not record.get("name") is String or not record.get("region") is Vector2i or not nonnegative_int(record.get("policy")): return {}
+	if factions.members!=seen: return {}
+	for id in seen:
+		if not factions.factions.has(seen[id]): return {}
+	for key in factions.relations:
+		if not key is String or not number(factions.relations[key],-100.0,100.0): return {}
+	for cell in factions.owners:
+		if not cell is Vector2i or not factions.factions.has(factions.owners[cell]): return {}
+	for cell in factions.contests:
+		var contest = factions.contests[cell]
+		if not factions.owners.has(cell) or not contest is Dictionary or not factions.factions.has(contest.get("faction")) or not number(contest.get("seconds"),0.0,15.0): return {}
+	if not nonnegative_int(factions.get("trades")) or not nonnegative_int(factions.get("conflict_hits")) or not number(factions.get("clock"),0.0,4.0): return {}
+	humans.factions.membership.factions = factions.factions.duplicate(true)
+	humans.factions.membership.members = factions.members.duplicate(true)
+	humans.factions.diplomacy.relations = factions.relations.duplicate(true)
+	humans.factions.territory.owners = factions.owners.duplicate(true)
+	humans.factions.territory.contests = factions.contests.duplicate(true)
+	humans.factions.trade_count = factions.trades
+	humans.factions.conflict_hits = factions.conflict_hits
+	humans.factions.clock = factions.clock
+	var simulation = GlobalSim.new()
+	simulation.clock.seconds = s.seconds
+	simulation.clock.debt = s.debt
+	simulation.remote.cursor = s.cursor
+	simulation.journal.events.assign(s.events.duplicate(true))
+	simulation.journal.total = s.event_total
+	var survival = Survival.new()
+	for key in ["inventory","needs","camps"]:
+		if not p.get(key) is Dictionary: return {}
+	var inventory: Dictionary = p.inventory
+	if not number(inventory.get("capacity"),0.1,1000.0) or not inventory.get("items") is Dictionary: return {}
+	for item in inventory.items:
+		if not Inventory.WEIGHTS.has(item) or not nonnegative_int(inventory.items[item]): return {}
+	if int(inventory.items.get("reinforced_bat",0))>1 or survival.inventory.weight_of(inventory.items)>float(inventory.capacity)+0.0001: return {}
+	survival.inventory.capacity = inventory.capacity
+	survival.inventory.items = inventory.items.duplicate()
+	for key in ["hp","hunger","thirst","fatigue","stamina"]:
+		if not number(p.needs.get(key),0.0,100.0): return {}
+		survival.needs.set(key,p.needs[key])
+	for id in p.camps:
+		if not h.stores.has(id) or not p.camps[id] is int or p.camps[id]<1 or p.camps[id]>2: return {}
+	survival.refuge.camps = p.camps.duplicate()
+	return {"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position}

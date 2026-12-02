@@ -31,7 +31,7 @@ func unload_cell(cell: Vector2i) -> void:
 	changed[cell] = active[cell].zombies.duplicate(true)
 	for actor in changed[cell].values(): actor["remote_at"] = simulation_time
 	remote_since[cell] = simulation_time
-		dirty.erase(cell)
+	dirty.erase(cell)
 	active.erase(cell)
 
 func population() -> int:
@@ -47,8 +47,8 @@ func kill(cell: Vector2i,id: String) -> bool:
 
 func snapshot() -> Dictionary:
 	var populations: Dictionary = changed.duplicate(true)
-	for cell in dirty:
-		if active.has(cell): populations[cell] = active[cell].zombies.duplicate(true)
+	for cell in active:
+		populations[cell] = active[cell].zombies.duplicate(true)
 	return {"version":1,"seed":world_seed,"populations":populations}
 
 func restore(data: Dictionary) -> bool:
