@@ -1,4 +1,5 @@
 extends SceneTree
+const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
@@ -21,6 +22,17 @@ func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
 	var subject: Dictionary = Traits.create(7,"utility",Vector2.ZERO,Vector2.ZERO,"group")
+	var foes: Array[Vector2] = [Vector2(2,0),Vector2(3,1),Vector2(3,-1)]
+	subject.hp = 100.0
+	subject.fatigue = 10.0
+	subject.courage = 0.9
+	subject.skill = 0.8
+	check(Tactics.choose(subject,foes[0],foes,0.0,Callable(),Callable()).task=="flee","outnumbered survivor retreats")
+	var single: Array[Vector2] = [foes[0]]
+	check(Tactics.choose(subject,foes[0],single,1.0,Callable(),Callable()).task=="fight","supported healthy survivor fights")
+	subject.hp = 20.0
+	check(Tactics.choose(subject,foes[0],single,3.0,Callable(),Callable()).task=="flee","severe injury forces retreat")
+	subject.hp = 100.0
 	var stock = Supplies.new()
 	stock.active["food_site"] = {"position":Vector2(2,0)}
 	stock.stores["food_site"] = {"food":2,"water":0}

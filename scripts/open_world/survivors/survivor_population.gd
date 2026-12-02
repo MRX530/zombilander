@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
@@ -179,6 +180,23 @@ func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable())
 					distance = d
 	return best
 
+func visible_enemies(world: WorldModel,actor: Dictionary,visible: Callable) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var p: Vector2 = actor.position
+	var first: Vector2i = Grid.cell_at(p-Vector2.ONE*9.0)
+	var last: Vector2i = Grid.cell_at(p+Vector2.ONE*9.0)
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			var cell = Vector2i(x,y)
+			if not world.active.has(cell): continue
+			for z in world.active[cell].zombies.values():
+				if p.distance_squared_to(z.position)<81.0 and (not visible.is_valid() or bool(visible.call(z.position))): result.append(z.position)
+	for id in entity_index.query(p,9.0):
+		if id==actor.id: continue
+		var other: Dictionary = active[id]
+		if factions.diplomacy.hostile(actor.faction,other.faction) and (not visible.is_valid() or bool(visible.call(other.position))): result.append(other.position)
+	return result
+
 func targets() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in active:
@@ -226,6 +244,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	if stagger: scheduler.begin(active.keys(),step_dt)
 	var realistic: bool = bool(context.get("human_perception",false))
 	var weighted: bool = bool(context.get("utility_decisions",false))
+	var tactical: bool = bool(context.get("tactical_combat",false))
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
@@ -270,6 +289,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if profiler!=null: timing = profiler.mark("ai.human.needs",timing)
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
 		var allies: int = 0
+		var support: float = 0.0
 		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
 		var assignment: Dictionary = resident_assignments.get(id,{})
 		var urgent: bool = threat_position.is_finite() or actor.task in ["fight","flee"] or pending_strikes.has(id)
@@ -290,6 +310,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			var other: Dictionary = active[other_id]
 			if (other.group==actor.group or factions.diplomacy.allied(actor.faction,other.faction)) and p.distance_to(other.position)<5.0:
 				allies += 1
+				if tactical and other.task!="flee" and float(other.hp)>35.0: support += Tactics.strength(other)
 				Decisions.share(actor,other)
 				Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
 		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
@@ -302,6 +323,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				decision = Utility.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)),old_plan,trade_option)
 			else:
 				decision = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+			if tactical and not threat.is_empty() and not bool(threat.get("remembered",false)):
+				var forces: Array[Vector2] = visible_enemies(world,actor,visible)
+				var can_escape: Callable = func(goal: Vector2) -> bool: return available.has(Grid.cell_at(goal))
+				decision = Tactics.choose(actor,threat_position,forces,support,line,can_escape)
 			# A remembered position is not a live target. Investigate or flee, never hit it.
 			if bool(threat.get("remembered",false)) and decision.task=="fight":
 				decision = {"task":"investigate","goal":threat_position}
