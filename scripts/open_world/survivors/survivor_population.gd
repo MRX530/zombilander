@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
@@ -11,6 +12,7 @@ const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
 const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 var entity_index = EntityIndex.new()
+var scheduler = Scheduler.new()
 var pending_strikes: Dictionary = {}
 var lod_debts: Dictionary = {}
 var lod_tick: int = 0
@@ -185,6 +187,7 @@ func hurt(id: String,damage: float) -> void:
 	active[id].hp = maxf(0.0,float(active[id].hp)-damage)
 	if active[id].hp<=0.0:
 		active.erase(id)
+		scheduler.remove(id)
 		entity_index.remove(id)
 		pending_strikes.erase(id)
 		lod_debts.erase(id)
@@ -215,6 +218,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	if profiler!=null: profiler.mark("ai.human.registration",timing)
 	if profiler!=null: timing = profiler.stamp()
 	entity_index.rebuild(active)
+	var stagger: bool = bool(context.get("stagger_decisions",false))
+	if stagger: scheduler.begin(active.keys(),step_dt)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
 		var actor: Dictionary = active[id]
@@ -239,6 +244,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		Needs.advance(actor,dt)
 		if actor.hp<=0.0:
 			active.erase(id)
+			scheduler.remove(id)
 			entity_index.remove(id)
 			pending_strikes.erase(id)
 			lod_debts.erase(id)
@@ -251,6 +257,18 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			threat = enemy
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
 		var allies: int = 0
+		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
+		var assignment: Dictionary = resident_assignments.get(id,{})
+		var urgent: bool = threat_position.is_finite() or actor.task in ["fight","flee"] or pending_strikes.has(id)
+		if stagger and not old_plan.is_empty():
+			var previous_task: String = old_plan.task
+			if previous_task=="scavenge":
+				var site: String = old_plan.site
+				urgent = urgent or not supplies.active.has(site) or int(supplies.stores.get(site,{}).get(old_plan.resource,0))<=0
+			urgent = urgent or (float(actor.fatigue)>85.0 and previous_task!="rest") or (previous_task=="rest" and float(actor.fatigue)<=20.0)
+			urgent = urgent or (previous_task=="patrol" and p.distance_squared_to(old_plan.goal)<0.49)
+		var replan: bool = not stagger or scheduler.should_plan(id,urgent)
+		# Cooperation and combat readiness remain live; only expensive routine/trade selection is cached.
 		for other_id in entity_index.query(p,5.0):
 			if other_id==id: continue
 			var other: Dictionary = active[other_id]
@@ -259,13 +277,17 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				Decisions.share(actor,other)
 				Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
 		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
-		var assignment: Dictionary = resident_assignments.get(id,{})
-		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
-		if profiler!=null: timing = profiler.mark("ai.human.decision_supply",timing)
-		if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
-			var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
-			if not trade.is_empty(): decision = trade
-		if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
+		var decision: Dictionary = old_plan
+		if replan:
+			decision = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+			if profiler!=null: timing = profiler.mark("ai.human.decision_supply",timing)
+			if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
+				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
+				if not trade.is_empty(): decision = trade
+			if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
+			if stagger: scheduler.remember(id,decision)
+		else:
+			if profiler!=null: timing = profiler.mark("ai.human.cached_decision",timing)
 		actor.task = decision.task
 		actor.goal = decision.goal
 		if actor.task!="fight": pending_strikes.erase(id)
@@ -274,6 +296,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
 			var resource: String = decision.resource
 			if supplies.take(decision.site,resource): actor[resource] += 1
+			if stagger: scheduler.invalidate(id)
 		elif actor.task=="fight" and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
 			if pending_strikes.has(id):
 				var strike: Dictionary = pending_strikes[id]

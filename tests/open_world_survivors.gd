@@ -1,4 +1,5 @@
 extends SceneTree
+const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
 const Needs = preload("res://scripts/open_world/survivors/needs.gd")
@@ -17,6 +18,26 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var scheduler = Scheduler.new()
+	var ids: Array = ["a","b","c","d","e","f","g","h","i","j"]
+	scheduler.begin(ids,0.05)
+	for id in ids:
+		check(scheduler.should_plan(id,false),"first plan immediate")
+		scheduler.remember(id,{"task":"patrol","goal":Vector2.ZERO})
+	scheduler.begin(ids,0.05)
+	check(not scheduler.should_plan("a",false),"routine plan cached")
+	check(scheduler.should_plan("a",true),"urgent plan bypasses budget")
+	var refreshed: Dictionary = {}
+	for tick in range(25):
+		scheduler.begin(ids,0.05)
+		for id in ids:
+			if scheduler.should_plan(id,false):
+				refreshed[id] = true
+				scheduler.remember(id,{"task":"patrol","goal":Vector2.ZERO})
+		check(scheduler.used<=scheduler.limit,"routine planning budget")
+	check(refreshed.size()==ids.size(),"all actors eventually refreshed")
+	scheduler.begin(["a"],0.05)
+	check(scheduler.plans.size()==1,"unloaded actor plans removed")
 	var index = EntityIndex.new()
 	index.put("far",Vector2(20,0))
 	index.put("first",Vector2(-1,0))
