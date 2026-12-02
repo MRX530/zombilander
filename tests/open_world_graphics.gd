@@ -3,6 +3,7 @@ const Palm = preload("res://scripts/open_world/terrain/palm_mesh.gd")
 const FX = preload("res://scripts/open_world/environment/visual_fx.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
+const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -11,6 +12,10 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var canopy: ArrayMesh = Illustrated.crown(712)
+	var colors: PackedColorArray = canopy.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	check(canopy.get_surface_count()==1 and colors.size()>100 and canopy.get_aabb().size.y>0.8,"sculpted colored canopy mesh")
+	check(canopy.surface_get_arrays(0)==Illustrated.crown(712).surface_get_arrays(0),"deterministic shared foliage")
 	var palm: ArrayMesh = Palm.build()
 	check(palm.get_surface_count()==1 and palm.get_aabb().size.x>0.8,"shared tropical foliage geometry")
 	for path in ["wildlife/shepherd","apocalypse/roadside_barrel","apocalypse/roadside_lamp","apocalypse/roadside_barrier"]:

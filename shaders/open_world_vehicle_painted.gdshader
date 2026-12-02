@@ -11,14 +11,15 @@ void vertex() {
 void fragment() {
 	vec3 paint = texture(base_atlas,UV).rgb;
 	vec3 grain = texture(wear_map,local_pos.xz*0.52+local_pos.yy*0.31+vec2(wear_phase,wear_phase*0.37)).rgb;
-	float abrasion = smoothstep(0.63,0.79,grain.r)*smoothstep(0.63,0.83,grain.g);
-	float grime = smoothstep(0.48,0.76,grain.r);
+	float lower_panel = 1.0-smoothstep(0.15,1.0,local_pos.y);
+	float abrasion = smoothstep(0.70,0.88,grain.r)*smoothstep(0.64,0.84,grain.g);
+	float grime = smoothstep(0.54,0.82,grain.r)*mix(0.18,0.85,lower_panel);
 	float luma = dot(paint,vec3(0.299,0.587,0.114));
 	vec3 base = mix(vec3(luma),paint,0.82)*paint_tone.rgb;
-	base *= mix(0.72,1.04,grain.g);
+	base *= mix(0.91,1.04,grain.g);
 	// Do not obscure dark windows, tires or other dark atlas areas with rust.
-	base = mix(base,vec3(0.24,0.16,0.095),abrasion*0.46*smoothstep(0.06,0.32,luma));
-	base *= mix(1.0,0.83,grime);
+	base = mix(base,vec3(0.24,0.16,0.095),abrasion*0.24*smoothstep(0.06,0.32,luma));
+	base *= mix(1.0,0.85,grime);
 	// A subtle drawn-looking rim, not a separate geometry pass.
 	float edge = pow(1.0-abs(dot(normalize(NORMAL),normalize(VIEW))),3.0);
 	ALBEDO = base * mix(1.0,0.70,edge);

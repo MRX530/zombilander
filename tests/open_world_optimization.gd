@@ -112,11 +112,12 @@ func run() -> void:
 				presenter.apply_lod(cell,0)
 				var grass: MultiMeshInstance3D = node.batches["grass"]
 				if grass.multimesh.instance_count==0: continue
-				check(node.get_child_count()==3 and grass.multimesh.visible_instance_count==grass.multimesh.instance_count,"three bounded cover batches")
+				check(node.get_child_count()==4 and grass.multimesh.visible_instance_count==grass.multimesh.instance_count,"four bounded cover batches including litter")
 				presenter.apply_lod(cell,1)
 				check(grass.multimesh.visible_instance_count<grass.multimesh.instance_count,"medium cover density reduced")
 				presenter.apply_lod(cell,2)
 				check(grass.multimesh.visible_instance_count==0 and not grass.visible,"far cover culled")
+				check(not node.batches.litter.visible,"far litter culled")
 				cover_found = true
 				break
 		if cover_found: break

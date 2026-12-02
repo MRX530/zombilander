@@ -9,6 +9,7 @@ static var roof_mesh: PrismMesh
 static var tank_mesh: CylinderMesh
 static var roof_materials: Dictionary = {}
 static var wood_materials: Dictionary = {}
+static var vine_material: StandardMaterial3D
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
 var facade_batches: Array[MultiMeshInstance3D] = []
@@ -179,7 +180,49 @@ func setup(data: Dictionary) -> void:
 		add_child(tank)
 		details.append(tank)
 		block(Vector3(size.x*0.23,h+0.25,size.y*0.18),Vector3(1.10,0.20,1.10),Color("#6e746d"),true)
+	if data.kind=="house": add_vines(size,h,front,style)
 	batch_facade()
+
+## Leaf geometry hugs only the two side facades near their corners. Keep doors,
+## windows and walkable approach clear; one detail mesh per house.
+func add_vines(size: Vector2,h: float,front: Vector2,style: int) -> void:
+	if vine_material==null:
+		vine_material = StandardMaterial3D.new()
+		vine_material.vertex_color_use_as_albedo = true
+		vine_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		vine_material.roughness = 1.0
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash([position,style,741])
+	for face in [Vector2(-front.y,front.x),Vector2(front.y,-front.x)]:
+		var depth: float = size.x*0.5 if absf(face.x)>0.5 else size.y*0.5
+		var width: float = size.y if absf(face.x)>0.5 else size.x
+		var side = Vector3(-face.y,0,face.x)
+		var normal = Vector3(face.x,0,face.y)
+		for trail in range(3):
+			var sign_value: float = -1.0 if trail%2==0 else 1.0
+			var offset: float = sign_value*maxf(0.65,width*0.5-0.40-0.13*trail)
+			for step in range(18):
+				var y: float = 0.25+float(step)*minf(0.12,(h-0.35)/18.0)
+				var center: Vector3 = normal*(depth+0.075)+side*(offset+sin(float(step)*0.47+trail)*0.14)+Vector3.UP*y
+				var radius: float = rng.randf_range(0.09,0.16)
+				var tint: Color = [Color("#34482d"),Color("#536a36"),Color("#758449")][rng.randi_range(0,2)]
+				var a: Vector3 = center-side*radius
+				var b: Vector3 = center+Vector3.UP*radius
+				var c: Vector3 = center+side*radius
+				var d: Vector3 = center-Vector3.UP*radius
+				for vertex in [a,b,c,a,c,d]:
+					st.set_color(tint)
+					st.add_vertex(vertex)
+	st.generate_normals()
+	var vines = MeshInstance3D.new()
+	vines.name = "WallCreepers"
+	vines.mesh = st.commit()
+	vines.material_override = vine_material
+	vines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(vines)
+	details.append(vines)
 
 func batch_facade() -> void:
 	# Preserve shell, foundation and roof; group smaller repeated boxes.

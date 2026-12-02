@@ -37,7 +37,7 @@ static func tile(kind: String) -> ImageTexture:
 				"asphalt":
 					var repair: float = smoothstep(0.62,0.81,broad)*smoothstep(0.23,0.52,fine)
 					value = clampf(value-0.17*repair+0.20*(grain-0.5),0.0,1.0)
-					color = Color(value,value,value*0.98)
+					color = Color(value,repair,1.0)
 				"plaster":
 					var streak: float = noise(u,0.0,17,seed_value+3)*noise(u,v,5,seed_value+5)
 					var chip: float = smoothstep(0.60,0.85,fine)*0.35
@@ -74,7 +74,7 @@ static func tile(kind: String) -> ImageTexture:
 static func paint_cracks(image: Image) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 38291
-	for i in range(10):
+	for i in range(4):
 		var p = Vector2(rng.randf_range(0,SIZE),rng.randf_range(0,SIZE))
 		var angle: float = rng.randf_range(0,TAU)
 		for j in range(rng.randi_range(4,9)):
@@ -93,9 +93,10 @@ static func crack_line(image: Image,a: Vector2,b: Vector2,darkness: float) -> vo
 		var x: int = posmod(p.x,SIZE)
 		var y: int = posmod(p.y,SIZE)
 		var c: Color = image.get_pixel(x,y)
-		image.set_pixel(x,y,c.darkened(darkness))
+		image.set_pixel(x,y,Color(c.r,c.g,minf(c.b,1.0-darkness)))
 		var neighbor: int = posmod(x+1,SIZE)
-		image.set_pixel(neighbor,y,image.get_pixel(neighbor,y).darkened(0.12))
+		var adjacent: Color = image.get_pixel(neighbor,y)
+		image.set_pixel(neighbor,y,Color(adjacent.r,adjacent.g,minf(adjacent.b,0.88)))
 
 static func material(kind: String,tint: Color) -> StandardMaterial3D:
 	var mat = StandardMaterial3D.new()

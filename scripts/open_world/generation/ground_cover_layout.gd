@@ -53,8 +53,8 @@ func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) ->
 			var weights: Vector3 = regions.weights_at(p.x,p.y)
 			var patch: float = smoothstep(-0.45,0.45,patches.get_noise_2d(p.x,p.y))
 			# Cluster in drifts, with bare gaps rather than uniformly scattered tufts.
-			var chance: float = weights.dot(Vector3(0.80,0.90,0.24))*(0.10+1.45*patch*patch)
-			if kind==0 and roads.distance_at(p.x,p.y)<5.4: chance = maxf(chance,0.60*patch+0.18)
+			var chance: float = clampf(weights.dot(Vector3(1.18,1.25,0.55))*(0.10+1.65*patch*patch),0.0,0.93)
+			if kind==0 and roads.distance_at(p.x,p.y)<5.4: chance = maxf(chance,0.75*patch+0.28)
 			if kind==1: chance = weights.dot(Vector3(0.28,0.66,0.07))*(0.65+patch*0.5)
 			elif kind==2: chance = weights.dot(Vector3(0.42,0.22,0.09))*patch
 			if rng.randf()>chance or not clear_at(p,buildings,trees,clearance): continue
@@ -66,6 +66,6 @@ func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) ->
 					break
 			if occupied: continue
 			var palette: Array[Color] = GRASS_COLORS if kind==0 else (SHRUB_COLORS if kind==1 else FLOWER_COLORS)
-			var factor: float = rng.randf_range(0.65,1.65) if kind==0 else rng.randf_range(0.70,1.50)
+			var factor: float = rng.randf_range(0.90,1.85) if kind==0 else rng.randf_range(0.70,1.50)
 			result[key].append({"position":p,"ground":heights.height_at(p.x,p.y),"scale":factor,"angle":rng.randf_range(0.0,TAU),"color":palette[rng.randi_range(0,palette.size()-1)]})
 	return result
