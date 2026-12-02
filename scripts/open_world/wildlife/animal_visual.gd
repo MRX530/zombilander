@@ -1,5 +1,5 @@
 extends Node3D
-const MODELS = {"dog":preload("res://assets/models/wildlife/dog.gltf"),"chicken":preload("res://assets/models/wildlife/chicken.gltf"),"pig":preload("res://assets/models/wildlife/pig.gltf")}
+const MODELS = {"dog":preload("res://assets/models/wildlife/shepherd.gltf"),"chicken":preload("res://assets/models/wildlife/chicken.gltf"),"pig":preload("res://assets/models/wildlife/pig.gltf")}
 var animator: AnimationPlayer
 var model: Node3D
 var kind: String
@@ -17,7 +17,7 @@ func setup(species: String) -> void:
 		found = true
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if found and bounds.size.y>0.001:
-		var height: float = {"dog":0.48,"chicken":0.34,"pig":0.75}[kind]
+		var height: float = {"dog":0.65,"chicken":0.34,"pig":0.75}[kind]
 		var factor: float = height/bounds.size.y
 		model.scale *= factor
 		model.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor

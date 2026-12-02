@@ -81,6 +81,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 				actor.process_mode = Node.PROCESS_MODE_INHERIT
 				actor.visual.set_frozen(false)
 				actor.show()
+			actor.visual.set_variant(4+posmod(hash(id),4))
 			actors[id] = actor
 			created += 1
 		var data: Dictionary = wanted[id]

@@ -6,6 +6,7 @@ const VEHICLES = {
 	"sports":preload("res://assets/models/apocalypse/sports.gltf"),
 	"truck":preload("res://assets/models/apocalypse/truck.gltf")
 }
+const FIXTURES = {"barrel":preload("res://assets/models/apocalypse/roadside_barrel.gltf"),"pole":preload("res://assets/models/apocalypse/roadside_lamp.gltf"),"fence":preload("res://assets/models/apocalypse/roadside_barrier.gltf")}
 static var unit_box: BoxMesh
 static var unit_cylinder: CylinderMesh
 static var muted_materials: Dictionary = {}
@@ -31,8 +32,8 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 	set_meta("roadside_prop",true)
 	var kind: String = data.kind
 	var dimensions: Vector3 = data.size
-	if VEHICLES.has(kind):
-		make_vehicle(kind,dimensions)
+	if VEHICLES.has(kind) or FIXTURES.has(kind):
+		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4))
 	else:
 		make_fixture(kind,dimensions)
 	if data.solid:
@@ -46,8 +47,9 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 		body.add_child(collision)
 		add_child(body)
 
-func make_vehicle(kind: String,size: Vector3) -> void:
-	var model: Node3D = VEHICLES[kind].instantiate()
+func make_vehicle(kind: String,size: Vector3,variant: int = 0) -> void:
+	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
+	var model: Node3D = packed.instantiate()
 	add_child(model)
 	var bounds = AABB()
 	var found: bool = false
@@ -65,18 +67,21 @@ func make_vehicle(kind: String,size: Vector3) -> void:
 		block(Vector3(0,size.y*0.5,0),size,Color("#777b72"))
 		return
 	var factor: Vector3 = size/bounds.size
+	if kind=="pole": factor = Vector3.ONE*(size.y/bounds.size.y)
 	model.scale *= factor
 	model.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
 	for part in render_parts:
 		for i in range(part.mesh.get_surface_count()):
 			var original = part.get_active_material(i)
 			if original is StandardMaterial3D:
-				if not muted_materials.has(original):
+				var tone: Color = [Color("#c9c5b9"),Color("#b4c1b6"),Color("#c3b5a6"),Color("#aab5bf")][variant]
+				var key: Array = [original,variant]
+				if not muted_materials.has(key):
 					var material = original.duplicate() as StandardMaterial3D
-					material.albedo_color *= Color("#b6b4a5")
-					material.roughness = maxf(material.roughness,0.82)
-					muted_materials[original] = material
-				part.set_surface_override_material(i,muted_materials[original])
+					material.albedo_color *= tone
+					material.roughness = maxf(material.roughness,0.74)
+					muted_materials[key] = material
+				part.set_surface_override_material(i,muted_materials[key])
 
 func make_fixture(kind: String,size: Vector3) -> void:
 	var metal = Color("#696b61")

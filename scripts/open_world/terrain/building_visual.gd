@@ -6,6 +6,7 @@ static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
 static var roof_mesh: PrismMesh
+static var tank_mesh: CylinderMesh
 static var roof_materials: Dictionary = {}
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
@@ -73,7 +74,7 @@ func setup(data: Dictionary) -> void:
 	var foundation: float = floor_y-float(data.foundation_y)
 	var variant: int = data.variant
 	var style: int = posmod(hash(data.id),6)
-	var tint: Color = [Color("#b6b09a"),Color("#a19d83"),Color("#85938b"),Color("#bcaa86"),Color("#9e8c78"),Color("#aab5a4")][style]
+	var tint: Color = [Color("#c4bda6"),Color("#b7ac86"),Color("#829f92"),Color("#c6ae8e"),Color("#b18e80"),Color("#9caab4")][style]
 	var front: Vector2 = data.facing
 	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
 	var width: float = size.y if absf(front.x)>0.5 else size.x
@@ -134,6 +135,31 @@ func setup(data: Dictionary) -> void:
 		var w: float = size.y if absf(other.x)>0.5 else size.x
 		facade(other,d+0.02,0,0.13,w,0.26,0.045,Color("#77796b"))
 
+	# Caribbean architecture: painted bands, iron grilles, awnings, water tanks.
+	for other in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		var d: float = size.x*0.5 if absf(other.x)>0.5 else size.y*0.5
+		var w: float = size.y if absf(other.x)>0.5 else size.x
+		facade(other,d+0.025,0,0.52,w,0.40,0.022,tint.darkened(0.28))
+	if data.kind=="house":
+		facade(front,depth+0.32,0,2.30,minf(width*0.82,3.4),0.10,0.64,Color("#777e78"),true)
+		for sign_value in [-1.0,1.0]:
+			for bar in [-0.24,0.0,0.24]:
+				facade(front,depth+0.16,sign_value*width*0.29+bar,1.52,0.035,0.90,0.04,Color("#555c58"),true)
+	if data.kind!="house" or style%3==0:
+		if tank_mesh==null:
+			tank_mesh = CylinderMesh.new()
+			tank_mesh.top_radius = 0.5
+			tank_mesh.bottom_radius = 0.5
+			tank_mesh.height = 1.0
+			tank_mesh.radial_segments = 10
+		var tank = MeshInstance3D.new()
+		tank.mesh = tank_mesh
+		tank.scale = Vector3(0.95,0.85,0.95)
+		tank.position = Vector3(size.x*0.23,h+0.70,size.y*0.18)
+		tank.material_override = material_for(Color("#343d3b"))
+		add_child(tank)
+		details.append(tank)
+		block(Vector3(size.x*0.23,h+0.25,size.y*0.18),Vector3(1.10,0.20,1.10),Color("#6e746d"),true)
 	batch_facade()
 
 func batch_facade() -> void:
