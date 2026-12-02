@@ -14,6 +14,7 @@ var context_label: Label
 var bag: VBoxContainer
 var bag_label: Label
 var storage_item: OptionButton
+var loot_item: OptionButton
 var camp_actions: VBoxContainer
 var mobile_mode: bool = false
 var toggle: Button
@@ -60,6 +61,17 @@ func _ready() -> void:
 	scroll.visible = false
 	bag_label = Label.new()
 	bag.add_child(bag_label)
+	loot_item = OptionButton.new()
+	var item_names = {"food":"Comida","water":"Agua","wood":"Madera","scrap":"Chatarra","cloth":"Tela","herbs":"Hierbas","antiseptic":"Desinfectante","dirty_water":"Agua sucia","seeds":"Semillas","fuel":"Combustible"}
+	for item in item_names:
+		loot_item.add_item(item_names[item])
+		loot_item.set_item_metadata(loot_item.item_count-1,item)
+	bag.add_child(loot_item)
+	var loot_selected = Button.new()
+	loot_selected.text = "Recoger recurso seleccionado"
+	loot_selected.custom_minimum_size.y = 40
+	loot_selected.pressed.connect(func(): action_requested.emit("loot_"+str(loot_item.get_selected_metadata())))
+	bag.add_child(loot_selected)
 	camp_actions = VBoxContainer.new()
 	bag.add_child(camp_actions)
 	var heading = Label.new()
@@ -74,7 +86,7 @@ func _ready() -> void:
 		btn.custom_minimum_size.y = 40
 		btn.pressed.connect(func(): action_requested.emit(mode+storage_item.get_item_text(storage_item.selected)))
 		camp_actions.add_child(btn)
-	for item in [["Construir almacén","build_storage"],["Construir banco de trabajo","build_workbench"],["Construir huerto","build_garden"],["Construir gallinero","build_coop"],["Construir recolector","build_collector"],["Construir generador","build_generator"],["Construir puesto médico","build_clinic"],["Sembrar","plant"],["Regar","water_crop"],["Cosechar","harvest"],["Domesticar gallina","tame_chicken"],["Alimentar gallinas","feed_chickens"],["Recoger huevos","collect_eggs"],["Abastecer generador","fuel_generator"],["Tratamiento médico","clinic_treatment"],["Reparar arma","repair_weapon"]]:
+	for item in [["Almacén: 3 madera, 1 chatarra","build_storage"],["Banco: 3 madera, 3 chatarra","build_workbench"],["Huerto: 2 madera, 1 chatarra","build_garden"],["Gallinero: 3 madera, 2 tela","build_coop"],["Recolector: 3 chatarra, 1 tela","build_collector"],["Generador: 6 chatarra, 2 madera","build_generator"],["Puesto médico: 2 madera, 3 tela, 2 chatarra","build_clinic"],["Sembrar","plant"],["Regar","water_crop"],["Cosechar","harvest"],["Domesticar gallina","tame_chicken"],["Alimentar gallinas","feed_chickens"],["Recoger huevos","collect_eggs"],["Abastecer generador","fuel_generator"],["Tratamiento médico","clinic_treatment"],["Reparar arma","repair_weapon"]]:
 		var btn = Button.new()
 		btn.text = item[0]
 		btn.custom_minimum_size.y = 40
@@ -142,6 +154,10 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	context_label.text = detail
 	if bag.visible:
 		camp_actions.visible = model.refuge.camps.has(site)
+		for i in range(loot_item.item_count):
+			var key: String = loot_item.get_item_metadata(i)
+			var label: String = loot_item.get_item_text(i).split(" (")[0]
+			loot_item.set_item_text(i,label+" (%d)" % int(stock.get(key,0)))
 		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nArma: %s | Hachas %d | Lanzas %d" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),model.weapon_profile().label,inv.count("axe"),inv.count("spear")]
 		bag_label.text += "\nHeridas %.0f | Infección %.0f | Malestar %.0f\nHumedad %.0f | Temperatura %.1f °C\nCarne cruda %d | Cocida %d | Agua sucia %d\nHierbas %d | Carbón %d | Desinfectante %d" % [n.bleeding,n.infection,n.sickness,n.wetness,n.temperature,inv.count("raw_meat"),inv.count("cooked_meat"),inv.count("dirty_water"),inv.count("herbs"),inv.count("charcoal"),inv.count("antiseptic")]
 		bag_label.text += "\nSemillas %d | Combustible %d | Arma %.0f%%\nCombate Nv.%d | Fabricación Nv.%d | Recolección Nv.%d" % [inv.count("seeds"),inv.count("fuel"),model.durability[model.equipped],model.level("combat"),model.level("crafting"),model.level("gathering")]

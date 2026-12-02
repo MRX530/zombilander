@@ -41,6 +41,15 @@ func run() -> void:
 	survival.needs.hp = 65.0
 	survival.needs.bleeding = 12.0
 	survival.needs.infection = 20.0
+	survival.inventory.add("wood",3)
+	survival.inventory.add("scrap",1)
+	survival.campsystems.build("building:-1:2:0","storage",survival.inventory)
+	survival.campsystems.transfer("building:-1:2:0","water",survival.inventory,true)
+	survival.transport.owned = true
+	survival.transport.parked = position_2d+Vector2(6,0)
+	survival.transport.fuel = 42.0
+	survival.transport.condition = 83.0
+	survival.profession = "medic"
 	survival.nature.depleted["herb:-1:2:0"] = 1
 	survival.rain_collected["building:-1:2:0"] = 6.0
 	sim.clock.seconds = 19
@@ -69,6 +78,13 @@ func run() -> void:
 	check(staged.survival.inventory.count("scrap")==2 and staged.survival.needs.hp==65.0 and staged.survival.refuge.camps["building:-1:2:0"]==2,"inventory health and refuge")
 	check(staged.survival.needs.bleeding==12.0 and staged.survival.needs.infection==20.0 and staged.survival.rain_collected["building:-1:2:0"]==6.0,"persistent health and rain state")
 	check(staged.survival.nature.depleted.get("herb:-1:2:0")==1,"depleted natural resources persist")
+	check(staged.survival.campsystems.records["building:-1:2:0"].stock.water==1 and staged.survival.transport.fuel==42.0 and staged.survival.transport.owned and staged.survival.profession=="medic","camp and vehicle roundtrip")
+	var legacy: Dictionary = payload.duplicate(true)
+	for key in ["camp_systems","transport","profession","survival_time","durability","skills"]: legacy.survival.erase(key)
+	check(not Session.stage(legacy,1).is_empty(),"legacy save without new modules")
+	var broken_camp: Dictionary = payload.duplicate(true)
+	broken_camp.survival.camp_systems["building:-1:2:0"].stock.water = -3
+	check(Session.stage(broken_camp,1).is_empty(),"invalid camp stock rejected")
 	check(staged.simulation.clock.seconds==19 and staged.simulation.journal.total==1,"clock and events")
 	restored_world.load_cell(cell)
 	staged.humans.sync(restored_world,restored_world.active)

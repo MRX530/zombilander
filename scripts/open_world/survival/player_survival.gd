@@ -35,6 +35,12 @@ func act(action: String,position: Vector2,supplies: Supplies) -> bool:
 	if needs.hp<=0.0: return false
 	var site: String = gathering.nearby(supplies,position)
 	var ok: bool = false
+	if action.begins_with("loot_"):
+		var item: String = action.trim_prefix("loot_")
+		ok = site!="" and gathering.collect(inventory,supplies,position,site,item)
+		if ok: gain("gathering",1)
+		announce("Recurso recogido" if ok else "Agotado, mochila llena o fuera de alcance")
+		return ok
 	if action.begins_with("build_") or action.begins_with("store_") or action.begins_with("take_") or action in ["plant","water_crop","harvest","feed_chickens","collect_eggs","fuel_generator"]:
 		ok = refuge.camps.has(site) and campsystems.act(site,action,inventory,survival_time)
 		if ok:

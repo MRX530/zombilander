@@ -136,7 +136,6 @@ func _ready() -> void:
 	drive_shape.size = Transport.SIZE
 	transport_visual = TransportVisual.new()
 	add_child(transport_visual)
-	transport_visual.setup()
 	var listener = AudioListener3D.new()
 	player.add_child(listener)
 	listener.position.y = 1.4
@@ -301,7 +300,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV10-transport"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV12-integrated"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -364,7 +363,7 @@ func _physics_process(delta: float) -> void:
 	if survival_hud.bag.visible:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*1.0
+	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*(3.0 if driving else 1.0)
 	if not presenter.presented.has(WorldModel.cell_at(ahead)):
 		direction = Vector3.ZERO
 		player.motion.reset()
@@ -379,7 +378,10 @@ func _physics_process(delta: float) -> void:
 			var heading: float = atan2(-direction.x,-direction.z)
 			if vehicle_clear(player.position,heading): player.rotation.y = heading
 			else: direction = Vector3.ZERO
-		if survival.transport.speed_factor()<=0.0: direction = Vector3.ZERO
+		if survival.transport.speed_factor()<=0.0:
+			direction = Vector3.ZERO
+			player.motion.reset()
+	if driving and survival_hud.bag.visible: player.motion.reset()
 	var sprinting: bool = not driving and not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0)
@@ -544,14 +546,15 @@ func vehicle_clear(at: Vector3,heading: float,shape: Shape3D = null) -> bool:
 	var query = PhysicsShapeQueryParameters3D.new()
 	query.shape = drive_shape if shape==null else shape
 	query.transform = Transform3D(Basis(Vector3.UP,heading),at+Vector3(0,0.9,0))
-	query.exclude = [player.get_rid(),transport_visual.body.get_rid()]
+	var excluded: Array[RID] = [player.get_rid()]
+	if is_instance_valid(transport_visual.body): excluded.append(transport_visual.body.get_rid())
+	query.exclude = excluded
 	query.collision_mask = player.collision_mask
 	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 
 func sync_transport() -> void:
-	if not survival.transport.owned:
-		transport_visual.sync(Vector3.ZERO,0.0,false,false)
-		return
+	if not survival.transport.owned: return
+	if not is_instance_valid(transport_visual.body): transport_visual.setup()
 	var p: Vector2 = survival.transport.parked
 	var local: Vector2 = presenter.origin.to_local(p)
 	var shown: bool = presenter.presented.has(WorldModel.cell_at(p))
@@ -667,9 +670,9 @@ func step_interior(delta: float) -> void:
 			return
 		if action=="save" or action=="load":
 			survival.announce("Sal del edificio para guardar o cargar")
-		elif action=="loot":
+		elif action=="loot" or action.begins_with("loot_"):
 			if player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0:
-				survival.act("loot",pos,humans.supplies)
+				survival.act(action,pos,humans.supplies)
 			else: survival.announce("Acércate al estante")
 		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water"]:
 			survival.act(action,pos,humans.supplies)
