@@ -1,5 +1,5 @@
 extends Node3D
-## Four shared MultiMesh draw batches at most. Ground litter is non-solid.
+## Shared imported foliage, bounded MultiMeshes and non-solid litter.
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var shared_grass: ArrayMesh
 static var shared_flowers: ArrayMesh
@@ -7,6 +7,7 @@ static var shared_shrub: ArrayMesh
 static var shared_litter: ArrayMesh
 static var litter_material: StandardMaterial3D
 const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
+const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 static var foliage_material: ShaderMaterial
 static var shrub_material: StandardMaterial3D
 var batches: Dictionary = {}
@@ -91,15 +92,19 @@ static func make_litter() -> ArrayMesh:
 
 func setup(cell: Vector2i,layout: Dictionary) -> void:
 	prepare()
+	Nature.prepare()
 	set_meta("ground_cover",true)
+	set_meta("imported_nature",Nature.complete())
 	for kind in ["grass","shrubs","flowers"]:
 		var records: Array = layout[kind]
 		var mesh: Mesh = shared_grass if kind=="grass" else (shared_shrub if kind=="shrubs" else shared_flowers)
+		var authored: ArrayMesh = Nature.mesh_for("Grass_Common_Short" if kind=="grass" else "Bush_Common") if kind!="flowers" else null
+		if authored!=null: mesh = authored
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.mesh = mesh
-		var lobes: int = 3 if kind=="shrubs" else 1
+		var lobes: int = 3 if kind=="shrubs" and authored==null else 1
 		mm.instance_count = records.size()*lobes
 		var index: int = 0
 		for record in records:
@@ -108,18 +113,23 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 			for lobe in range(lobes):
 				var pos = Vector3(local.x,float(record.ground)-0.08,local.y)
 				var size = Vector3.ONE*scale_factor
-				if kind=="shrubs":
+				if authored!=null:
+					pos.y += 0.08
+					if kind=="grass": size *= Vector3(1.10,0.85,1.10)
+				elif kind=="shrubs":
 					var angle: float = float(record.angle)+lobe*TAU/3.0
 					pos += Vector3(cos(angle)*0.32,0.27+0.08*lobe,sin(angle)*0.32)*scale_factor
 					size = Vector3(0.78,0.58+0.10*lobe,0.78)*scale_factor
 				var basis = Basis(Vector3.UP,float(record.angle)).scaled(size)
 				mm.set_instance_transform(index,Transform3D(basis,pos))
-				mm.set_instance_color(index,record.color)
+				mm.set_instance_color(index,Color.WHITE.lerp(record.color,0.12) if authored!=null else record.color)
 				index += 1
 		var batch = MultiMeshInstance3D.new()
 		batch.name = kind.capitalize()
 		batch.multimesh = mm
-		batch.material_override = shrub_material if kind=="shrubs" else foliage_material
+		batch.material_override = null if authored!=null else (shrub_material if kind=="shrubs" else foliage_material)
+		batch.set_meta("imported",authored!=null)
+		batch.set_meta("lobes",lobes)
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 		batches[kind] = batch
@@ -141,6 +151,29 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	litter_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(litter_batch)
 	batches["litter"] = litter_batch
+	# Sparse authored accent plants: sample existing deterministic points.
+	add_accent("wispy", "Grass_Wispy_Short",grass,12,0.90,cell)
+	add_accent("ferns", "Fern_1",grass,18,0.90,cell)
+	add_accent("rocks", "Rock_Medium_1",grass,24,0.92,cell)
+
+func add_accent(key: String,asset: String,records: Array,stride: int,scale_value: float,cell: Vector2i) -> void:
+	var mesh: ArrayMesh = Nature.mesh_for(asset)
+	if mesh==null or records.is_empty(): return
+	var mm = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = ceili(float(records.size())/stride)
+	for i in range(mm.instance_count):
+		var record: Dictionary = records[i*stride]
+		var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
+		var yaw: float = float(record.angle)+PI*0.5
+		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),Vector3(local.x,float(record.ground),local.y)))
+	var batch = MultiMeshInstance3D.new()
+	batch.name = key.capitalize()
+	batch.multimesh = mm
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(batch)
+	batches[key] = batch
 
 func set_detail(tier: int,fraction: float = 1.0) -> void:
 	for kind in batches:
@@ -148,10 +181,10 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
-			visible_count = 0 if kind=="flowers" else (count if kind=="shrubs" else ceili(count*0.76))
+			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*(0.40 if batch.get_meta("imported",false) else 0.60)))
 		elif tier>=2:
-			visible_count = floori(float(count)/6.0)*3 if kind=="shrubs" else 0
+			visible_count = floori(float(count)*0.35) if kind=="shrubs" else 0
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))
-		if kind=="shrubs": visible_count = floori(float(visible_count)/3.0)*3
+		if kind=="shrubs" and int(batch.get_meta("lobes",1))==3: visible_count = floori(float(visible_count)/3.0)*3
 		batch.multimesh.visible_instance_count = visible_count
 		batch.visible = visible_count>0

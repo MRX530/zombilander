@@ -112,7 +112,7 @@ func run() -> void:
 				presenter.apply_lod(cell,0)
 				var grass: MultiMeshInstance3D = node.batches["grass"]
 				if grass.multimesh.instance_count==0: continue
-				check(node.get_child_count()==4 and grass.multimesh.visible_instance_count==grass.multimesh.instance_count,"four bounded cover batches including litter")
+				check(node.get_child_count()<=7 and node.get_child_count()>=4 and grass.multimesh.visible_instance_count==grass.multimesh.instance_count,"bounded cover batches with imported accents")
 				presenter.apply_lod(cell,1)
 				check(grass.multimesh.visible_instance_count<grass.multimesh.instance_count,"medium cover density reduced")
 				presenter.apply_lod(cell,2)

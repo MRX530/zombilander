@@ -4,6 +4,7 @@ const FX = preload("res://scripts/open_world/environment/visual_fx.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
+const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -12,6 +13,13 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	if OS.get_environment("REQUIRE_NATURE_ASSETS")=="1":
+		check(Nature.complete(),"all five CC0 assets import and normalize")
+	if Nature.complete():
+		for name in Nature.NAMES:
+			var mesh: ArrayMesh = Nature.mesh_for(name)
+			check(mesh!=null and mesh.get_surface_count()==1 and mesh.surface_get_material(0)!=null,"authored mesh/material "+name)
+			check(absf(mesh.get_aabb().position.y)<0.01 and mesh.get_aabb().size.y<1.0,"grounded normalized asset "+name)
 	var canopy: ArrayMesh = Illustrated.crown(712)
 	var colors: PackedColorArray = canopy.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	check(canopy.get_surface_count()==1 and colors.size()>100 and canopy.get_aabb().size.y>0.8,"sculpted colored canopy mesh")

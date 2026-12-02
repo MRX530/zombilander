@@ -5,7 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // macro ground stain in every 32m chunk. Geometry and UV2 roads are unchanged.
 uniform sampler2D soil_detail : filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_detail : filter_linear_mipmap, repeat_enable;
-uniform vec4 asphalt_tint : source_color = vec4(0.38,0.40,0.40,1.0);
+uniform vec4 asphalt_tint : source_color = vec4(0.28,0.30,0.31,1.0);
 uniform vec4 gravel_tint : source_color = vec4(0.47,0.43,0.34,1.0);
 uniform vec4 dry_earth : source_color = vec4(0.53,0.46,0.31,1.0);
 uniform vec4 paint_tint : source_color = vec4(0.84,0.81,0.68,1.0);
@@ -30,7 +30,7 @@ void fragment() {
 	float shoulder = (1.0-smoothstep(3.02,4.43+(macro.g-0.5)*0.65,distance_to_road))*0.73;
 	vec3 gravel = gravel_tint.rgb*mix(0.63,1.14,soil.r);
 	float crack = (1.0-asphalt.b)*smoothstep(0.38,0.70,macro.r);
-	vec3 tarmac = asphalt_tint.rgb*mix(0.70,1.12,soil.g)*mix(0.86,1.13,macro.r);
+	vec3 tarmac = asphalt_tint.rgb*mix(0.72,1.05,soil.g)*mix(0.86,1.10,macro.r);
 	tarmac *= 1.0-crack*0.60-asphalt.g*0.09;
 	// Dark wheel tracks and broken edge, but no road relocation.
 	float track = 1.0-smoothstep(0.13,0.48,abs(distance_to_road-1.60));
