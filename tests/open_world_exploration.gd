@@ -22,6 +22,8 @@ func run() -> void:
 	for i in range(10): presenter.sync_at(start,2)
 	var expected: int = (scene.world.radius*2+1)*(scene.world.radius*2+1)
 	check(presenter.presented.size()==expected and presenter.presented.size()==scene.world.active.size(),"physical window matches logical window")
+	check(scene.footprint_loaded(start,0.0,Vector3(1.65,1.45,3.70)),"vehicle fits in loaded neighborhood")
+	check(not scene.footprint_loaded(Vector2(10000,10000),0.0,Vector3(1.65,1.45,3.70)),"vehicle cannot occupy unloaded terrain")
 	var first_chunk: Node3D = presenter.presented[Vector2i.ZERO]
 	var vegetation = Vegetation.new(scene.world_seed)
 	var clear: bool = true

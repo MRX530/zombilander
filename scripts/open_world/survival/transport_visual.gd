@@ -13,7 +13,7 @@ func setup() -> void:
 	var shape = BoxShape3D.new()
 	shape.size = Transport.SIZE
 	collider.shape = shape
-	collider.position.y = Transport.SIZE.y*0.5+0.10
+	collider.position.y = Transport.COLLIDER_Y
 	body.add_child(collider)
 	add_child(body)
 	body.collision_layer = 0

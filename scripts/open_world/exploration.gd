@@ -306,7 +306,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST02-ai-stabilization","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST03-physical-stabilization","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -376,7 +376,7 @@ func _physics_process(delta: float) -> void:
 	if survival_hud.bag.visible:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*(3.0 if driving else 1.0)
+	var ahead: Vector2 = pos+Vector2(direction.x,direction.z).normalized()*(3.0 if driving else 1.0)
 	if not presenter.presented.has(WorldModel.cell_at(ahead)):
 		direction = Vector3.ZERO
 		player.motion.reset()
@@ -389,8 +389,11 @@ func _physics_process(delta: float) -> void:
 		# A vehicle needs clearance for its entire body before changing heading.
 		if direction.length_squared()>0.01:
 			var heading: float = atan2(-direction.x,-direction.z)
-			if vehicle_clear(player.position,heading): player.rotation.y = heading
-			else: direction = Vector3.ZERO
+			if vehicle_clear(player.position,heading) and footprint_loaded(ahead,heading,Transport.SIZE):
+				player.rotation.y = heading
+			else:
+				direction = Vector3.ZERO
+				player.motion.reset()
 		if survival.transport.speed_factor()<=0.0:
 			direction = Vector3.ZERO
 			player.motion.reset()
@@ -478,7 +481,7 @@ func _physics_process(delta: float) -> void:
 			var proposed: Vector3 = player.position+Vector3(4.0,0,0)
 			var point: Vector2 = presenter.origin.to_world(Vector2(proposed.x,proposed.z))
 			proposed.y = presenter.field.height_at(point.x,point.y)+0.10
-			if survival.campsystems.built(site,"workbench") and presenter.presented.has(WorldModel.cell_at(point)) and vehicle_clear(proposed,0.0) and survival.transport.restore_vehicle(survival.inventory,point):
+			if survival.campsystems.built(site,"workbench") and footprint_loaded(point,0.0,Transport.SIZE) and vehicle_clear(proposed,0.0) and survival.transport.restore_vehicle(survival.inventory,point):
 				survival.announce("Vehículo restaurado. Abastécelo y conduce.")
 			else: survival.announce("Necesitas banco, espacio y 10 chatarra, 2 madera, 2 tela")
 		elif action in ["drive_vehicle","refuel_vehicle","repair_vehicle"]:
@@ -584,10 +587,21 @@ func _physics_process(delta: float) -> void:
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
 
+func footprint_loaded(at: Vector2,heading: float,size: Vector3) -> bool:
+	var basis = Basis(Vector3.UP,heading)
+	var half: Vector3 = size*0.5
+	for x in [-half.x,half.x]:
+		for z in [-half.z,half.z]:
+			var corner: Vector3 = basis*Vector3(x,0,z)
+			if not presenter.presented.has(WorldModel.cell_at(at+Vector2(corner.x,corner.z))): return false
+	return presenter.presented.has(WorldModel.cell_at(at))
+
 func vehicle_clear(at: Vector3,heading: float,shape: Shape3D = null) -> bool:
 	var query = PhysicsShapeQueryParameters3D.new()
 	query.shape = drive_shape if shape==null else shape
-	query.transform = Transform3D(Basis(Vector3.UP,heading),at+Vector3(0,0.9,0))
+	var center_y: float = Transport.COLLIDER_Y if shape==null else 0.875
+	# Lift only the clearance query slightly to avoid treating floor contact as an obstacle.
+	query.transform = Transform3D(Basis(Vector3.UP,heading),at+Vector3(0,center_y+0.06,0))
 	var excluded: Array[RID] = [player.get_rid()]
 	if is_instance_valid(transport_visual.body): excluded.append(transport_visual.body.get_rid())
 	query.exclude = excluded
@@ -615,29 +629,37 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 			survival.announce("Vehículo reparado" if v.repair(survival.inventory) else "Requiere 2 chatarra y daño")
 		"drive_vehicle":
 			if driving:
-				var exit: Vector3 = player.position+player.transform.basis.x*1.8
-				var p: Vector2 = presenter.origin.to_world(Vector2(exit.x,exit.z))
-				exit.y = presenter.field.height_at(p.x,p.y)+0.10
-				if not presenter.presented.has(WorldModel.cell_at(p)) or not vehicle_clear(exit,0.0,walk_shape):
+				var exit: Vector3 = Vector3.INF
+				for offset in [player.transform.basis.x*1.8,-player.transform.basis.x*1.8,player.transform.basis.z*2.6,-player.transform.basis.z*2.6]:
+					var candidate: Vector3 = player.position+offset
+					var p: Vector2 = presenter.origin.to_world(Vector2(candidate.x,candidate.z))
+					candidate.y = presenter.field.height_at(p.x,p.y)+0.10
+					if presenter.presented.has(WorldModel.cell_at(p)) and vehicle_clear(candidate,0.0,walk_shape):
+						exit = candidate
+						break
+				if not exit.is_finite():
 					survival.announce("No hay espacio para bajar")
 					return
 				driving = false
 				player.get_child(0).shape = walk_shape
 				player.get_child(0).position.y = 0.875
 				player.position = exit
+				player.reset_physics_interpolation()
+				_clear_attack_input()
 				player_visual.show()
 				survival.announce("Vehículo estacionado")
 			else:
 				var local: Vector2 = presenter.origin.to_local(v.parked)
 				var at = Vector3(local.x,presenter.field.height_at(v.parked.x,v.parked.y)+0.10,local.y)
-				if not vehicle_clear(at,v.yaw):
+				if not footprint_loaded(v.parked,v.yaw,Transport.SIZE) or not vehicle_clear(at,v.yaw):
 					survival.announce("Vehículo bloqueado")
 					return
 				driving = true
 				player.position = at
 				player.rotation.y = v.yaw
+				player.reset_physics_interpolation()
 				player.get_child(0).shape = drive_shape
-				player.get_child(0).position.y = 0.9
+				player.get_child(0).position.y = Transport.COLLIDER_Y
 				player_visual.hide()
 				melee.cancel()
 				player_visual.cancel_strike()
@@ -662,6 +684,7 @@ func enter_interior(pos: Vector2) -> bool:
 	add_child(interior)
 	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z))
 	player.position = interior.position+Vector3(0,0.15,1.5)
+	player.reset_physics_interpolation()
 	player.motion.reset()
 	player.velocity = Vector3.ZERO
 	melee.cancel()
@@ -686,6 +709,7 @@ func leave_interior() -> void:
 	interior = null
 	interior_site = ""
 	player.position = exterior_position
+	player.reset_physics_interpolation()
 	player.velocity = Vector3.ZERO
 	player.motion.reset()
 	_clear_attack_input()
