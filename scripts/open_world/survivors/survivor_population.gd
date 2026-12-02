@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
@@ -224,6 +225,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	var stagger: bool = bool(context.get("stagger_decisions",false))
 	if stagger: scheduler.begin(active.keys(),step_dt)
 	var realistic: bool = bool(context.get("human_perception",false))
+	var weighted: bool = bool(context.get("utility_decisions",false))
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
@@ -277,7 +279,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				var site: String = old_plan.site
 				urgent = urgent or not supplies.active.has(site) or int(supplies.stores.get(site,{}).get(old_plan.resource,0))<=0
 			urgent = urgent or (float(actor.fatigue)>85.0 and previous_task!="rest") or (previous_task=="rest" and float(actor.fatigue)<=20.0)
-			urgent = urgent or (previous_task=="patrol" and p.distance_squared_to(old_plan.goal)<0.49)
+			urgent = urgent or (previous_task=="patrol" and p.distance_squared_to(old_plan.goal)<0.49 and assignment.is_empty())
+			if weighted:
+				urgent = urgent or (previous_task=="investigate" and threat.is_empty())
+				urgent = urgent or (previous_task!="scavenge" and ((actor.food==0 and actor.hunger>=90.0) or (actor.water==0 and actor.thirst>=90.0)))
 		var replan: bool = not stagger or scheduler.should_plan(id,urgent)
 		# Cooperation and combat readiness remain live; only expensive routine/trade selection is cached.
 		for other_id in entity_index.query(p,5.0):
@@ -290,12 +295,18 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
 		var decision: Dictionary = old_plan
 		if replan:
-			decision = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+			if weighted:
+				var trade_option: Dictionary = {}
+				if assignment.is_empty() and not threat_position.is_finite() and ((actor.water==0 and actor.food>=2) or (actor.food==0 and actor.water>=2)):
+					trade_option = factions.trade_goal(actor,active,entity_index.query(p,10.0))
+				decision = Utility.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)),old_plan,trade_option)
+			else:
+				decision = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
 			# A remembered position is not a live target. Investigate or flee, never hit it.
 			if bool(threat.get("remembered",false)) and decision.task=="fight":
 				decision = {"task":"investigate","goal":threat_position}
 			if profiler!=null: timing = profiler.mark("ai.human.decision_supply",timing)
-			if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
+			if not weighted and assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
 				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
 				if not trade.is_empty(): decision = trade
 			if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)

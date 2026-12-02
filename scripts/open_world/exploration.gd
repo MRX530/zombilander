@@ -300,7 +300,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"AI05-navigation","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"AI06-utility","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -507,6 +507,7 @@ func _physics_process(delta: float) -> void:
 		context["hour"] = global_sim.clock.hour()
 		zombies.routes.begin_tick()
 		context["advanced_steer"] = zombies.routes.advance
+		context["utility_decisions"] = true
 		context["human_perception"] = true
 		context["stagger_decisions"] = true
 		context["ai_capture"] = capture

@@ -1,4 +1,5 @@
 extends SceneTree
+const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
@@ -19,6 +20,25 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var subject: Dictionary = Traits.create(7,"utility",Vector2.ZERO,Vector2.ZERO,"group")
+	var stock = Supplies.new()
+	stock.active["food_site"] = {"position":Vector2(2,0)}
+	stock.stores["food_site"] = {"food":2,"water":0}
+	subject.food = 0
+	subject.water = 1
+	subject.hunger = 96.0
+	subject.thirst = 10.0
+	subject.fatigue = 20.0
+	check(Utility.choose(subject,Vector2.INF,0,stock,{},12.0,{}).task=="scavenge","urgent hunger outweighs routine")
+	subject.fatigue = 95.0
+	check(Utility.choose(subject,Vector2.INF,0,stock,{},12.0,{}).task=="rest","critical fatigue override")
+	subject.courage = 0.1
+	check(Utility.choose(subject,Vector2(1,0),0,stock,{},12.0,{}).task=="flee","live threat overrides routine utility")
+	var options: Array[Dictionary] = [{"task":"rest","utility":0.55},{"task":"patrol","utility":0.60}]
+	check(Utility.select(options,{"task":"rest"}).task=="rest","small score change retains intent")
+	stock.stores["food_site"].food = 0
+	subject.fatigue = 15.0
+	check(Utility.choose(subject,Vector2.INF,0,stock,{},12.0,{}).task!="scavenge","depleted supply excluded")
 	var senses = HumanSenses.new()
 	var open: Callable = func(_a: Vector2,_b: Vector2) -> bool: return true
 	var wall: Callable = func(_a: Vector2,_b: Vector2) -> bool: return false
