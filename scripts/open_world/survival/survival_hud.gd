@@ -103,7 +103,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	var n = model.needs
 	var inv = model.inventory
 	summary.text = "Hambre %d | Sed %d | Fatiga %d | Energía %d" % [int(n.hunger),int(n.thirst),int(n.fatigue),int(n.stamina)]
-	var detail: String = "Acércate a un edificio para recoger recursos."
+	var detail: String = "Busca recursos en edificios, árboles y plantas."
 	if site!="":
 		detail = "E: recoger | R: refugio | Comida %d Agua %d Madera %d Chatarra %d Tela %d" % [int(stock.get("food",0)),int(stock.get("water",0)),int(stock.get("wood",0)),int(stock.get("scrap",0)),int(stock.get("cloth",0))]
 	if rest_bonus>0.0: detail += " | Mantén T para descansar"

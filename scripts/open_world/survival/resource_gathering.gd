@@ -2,7 +2,7 @@ extends RefCounted
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const REACH: float = 2.4
-const ITEMS: Array[String] = ["food","water","wood","scrap","cloth"]
+const ITEMS: Array[String] = ["food","water","wood","scrap","cloth","herbs","antiseptic","dirty_water"]
 
 func nearby(supplies: Supplies,position: Vector2) -> String:
 	var selected: String = ""

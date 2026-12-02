@@ -21,6 +21,7 @@ const Conditions = preload("res://scripts/open_world/environment/ambient_conditi
 var ambience: Ambient
 const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
 var visual_fx: VisualFX
+var resource_marker: Label3D
 const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
@@ -130,6 +131,13 @@ func _ready() -> void:
 	visual_fx = VisualFX.new()
 	add_child(visual_fx)
 	visual_fx.setup()
+	resource_marker = Label3D.new()
+	resource_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	resource_marker.pixel_size = 0.008
+	resource_marker.font_size = 26
+	resource_marker.modulate = Color("#e8d5ab")
+	resource_marker.hide()
+	add_child(resource_marker)
 	# Keep the physical capsule; replace its provisional visual only.
 	var capsule_visual = player.get_child(1) as Node3D
 	if capsule_visual!=null: capsule_visual.hide()
@@ -277,7 +285,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV01-needs-and-treatment"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV02-hunting-foraging"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -401,6 +409,18 @@ func _physics_process(delta: float) -> void:
 		elif action=="load":
 			load_game()
 			if loading: return
+		elif action=="loot":
+			var record: Dictionary = survival.nature.nearby(presenter,pos,zombies.routes.clear_line)
+			var site: String = survival.gathering.nearby(humans.supplies,pos)
+			if not record.is_empty() and (record.kind=="carcass" or site==""):
+				if survival.nature.collect(survival.inventory,record):
+					survival.announce("Recogido: "+str({"raw_meat":"carne cruda","wood":"madera","herbs":"hierbas"}[record.item]))
+					ambience.play_effect("pickup")
+					world.report_activity(pos,1,false)
+				else: survival.announce("Mochila llena o recurso agotado")
+			elif survival.act(action,pos,humans.supplies):
+				world.report_activity(pos,1,false)
+				ambience.play_effect("pickup")
 		elif survival.act(action,pos,humans.supplies):
 			if action in ["loot","upgrade","craft_bat","craft_axe","craft_spear"]:
 				world.report_activity(pos,1,false)
@@ -468,12 +488,18 @@ func _physics_process(delta: float) -> void:
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
 	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info,melee.reach)
-	if struck.is_empty(): return
+	if struck.is_empty():
+		var hunted: Dictionary = wildlife.hunt(pos,melee.direction,melee.reach,melee.damage,zombies.routes.clear_line)
+		if hunted.is_empty(): return
+		if hunted.killed:
+			survival.nature.record_hunt(hunted.id,hunted.position,hunted.kind)
+			survival.announce("Presa abatida. Acércate para recoger carne.")
+		hit_info = hunted
 	ambience.play_effect("hit")
 	var at: Vector2 = hit_info.position
 	var local_hit: Vector2 = presenter.origin.to_local(at)
 	visual_fx.burst(Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y),true)
-	zombies.react_to_hit(struck,bool(hit_info.killed))
+	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed))
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
@@ -494,7 +520,15 @@ func update_view() -> void:
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	var can_loot: bool = site!="" and health>0.0
+	var resource: Dictionary = survival.nature.nearby(presenter,presenter.origin.to_world(Vector2(player.position.x,player.position.z)),zombies.routes.clear_line)
+	var natural_visible: bool = not resource.is_empty() and (site=="" or resource.kind=="carcass")
+	resource_marker.visible = natural_visible
+	if natural_visible:
+		var p: Vector2 = resource.position
+		var local_resource: Vector2 = presenter.origin.to_local(p)
+		resource_marker.position = Vector3(local_resource.x,presenter.field.height_at(p.x,p.y)+0.65,local_resource.y)
+		resource_marker.text = str({"raw_meat":"Carne","wood":"Madera","herbs":"Hierbas"}[resource.item])+" · "+str(resource.remaining)
+	var can_loot: bool = (site!="" or natural_visible) and health>0.0
 	if touch.loot_available!=can_loot:
 		touch.loot_available = can_loot
 		if touch.enabled: touch.queue_redraw()
@@ -514,6 +548,7 @@ func enter_death() -> void:
 	touch.set_active(false)
 	if capture.active: survival_hud.diagnostic_finished(capture.finish())
 	survival_hud.hide()
+	resource_marker.hide()
 	status.hide()
 	ambience.audio.set_paused(true)
 	player_visual.set_frozen(true)

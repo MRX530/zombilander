@@ -53,6 +53,24 @@ func hurt(id: String,damage: float) -> void:
 	animals[id].hp -= damage
 	if animals[id].hp<=0.0: remove_animal(id,true)
 
+func hunt(origin: Vector2,heading: Vector2,reach: float,damage: float,line_clear: Callable) -> Dictionary:
+	var selected: String = ""
+	var best: float = reach*reach
+	for id in animals:
+		var actor: Dictionary = animals[id]
+		if actor.kind not in ["pig","chicken"]: continue
+		var offset: Vector2 = actor.position-origin
+		var d: float = offset.length_squared()
+		if d>best or (d>0.001 and heading.dot(offset.normalized())<0.3): continue
+		if not line_clear.call(origin,actor.position): continue
+		selected = id
+		best = d
+	if selected.is_empty(): return {}
+	var target: Dictionary = animals[selected]
+	var result: Dictionary = {"id":selected,"position":target.position,"kind":target.kind,"killed":float(target.hp)<=damage}
+	hurt(selected,damage)
+	return result
+
 func targets() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in animals:

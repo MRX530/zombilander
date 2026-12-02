@@ -186,8 +186,27 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	for id in rain:
 		if not p.camps.has(id) or not number(rain[id],0.0,8.0): return {}
 	survival.rain_collected = rain.duplicate()
+	var natural = p.get("nature",{"depleted":{},"carcasses":{}})
+	if not natural is Dictionary or not natural.get("depleted") is Dictionary or not natural.get("carcasses") is Dictionary: return {}
+	if natural.depleted.size()>MAX_CELLS or natural.carcasses.size()>MAX_CELLS: return {}
+	for id in natural.depleted:
+		if not id is String or not (id.begins_with("tree:") or id.begins_with("herb:")): return {}
+		if not natural.depleted[id] is int or natural.depleted[id]<1 or natural.depleted[id]>(2 if id.begins_with("tree:") else 1): return {}
+	var corpse_ids: Dictionary = {}
+	for cell in natural.carcasses:
+		if not cell is Vector2i or not natural.carcasses[cell] is Dictionary or natural.carcasses[cell].size()>12: return {}
+		for id in natural.carcasses[cell]:
+			var corpse = natural.carcasses[cell][id]
+			if not id is String or not id.begins_with("animal:") or corpse_ids.has(id) or not corpse is Dictionary: return {}
+			if not vector(corpse.get("position")) or Grid.cell_at(corpse.position)!=cell: return {}
+			if not corpse.get("remaining") is int or corpse.remaining<1 or corpse.remaining>3: return {}
+			corpse_ids[id] = true
+	survival.nature.depleted = natural.depleted.duplicate()
+	survival.nature.carcasses = natural.carcasses.duplicate(true)
 	var animal_deaths = payload.get("wildlife_dead",{})
 	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
 	for id in animal_deaths:
 		if not id is String or not id.begins_with("animal:") or animal_deaths[id]!=true: return {}
+	for id in corpse_ids:
+		if not animal_deaths.has(id): return {}
 	return {"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position,"wildlife_dead":animal_deaths.duplicate()}

@@ -84,6 +84,14 @@ func run() -> void:
 	check(wounded.act("purify_water",p,supplies) and wounded.inventory.count("dirty_water")==0,"camp purifies water")
 	for i in range(40): wounded.step(0.25,p,supplies,false,false,true,true,3,2.0)
 	check(wounded.act("collect_rain",p,supplies) and not wounded.act("collect_rain",p,supplies),"rain collection needs refill time")
+	var nature = wounded.nature
+	var cell = Vector2i.ZERO
+	nature.record_hunt("animal:0:0:0",Vector2(4,4),"pig")
+	var carcass = {"id":"animal:0:0:0","cell":cell,"kind":"carcass","item":"raw_meat"}
+	for i in range(3): check(nature.collect(wounded.inventory,carcass),"harvest finite carcass")
+	check(not nature.collect(wounded.inventory,carcass),"carcass depleted")
+	var herb = {"id":"herb:0:0:0","cell":cell,"kind":"herb","item":"herbs"}
+	check(nature.collect(wounded.inventory,herb) and not nature.collect(wounded.inventory,herb),"herbs cannot be gathered twice")
 	var scene = load("res://scenes/open_world_exploration.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_physics_process(false)

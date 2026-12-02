@@ -10,6 +10,8 @@ var equipped: String = "bat"
 var inventory = Inventory.new()
 var needs = Needs.new()
 var gathering = Gathering.new()
+const Nature = preload("res://scripts/open_world/survival/natural_resources.gd")
+var nature = Nature.new()
 var refuge = Refuge.new()
 var feedback: String = ""
 var feedback_time: float = 0.0
@@ -89,4 +91,4 @@ func melee_damage() -> float:
 	return float(weapon_profile().damage)
 
 func snapshot() -> Dictionary:
-	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate()}
+	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot()}
