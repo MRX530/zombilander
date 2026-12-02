@@ -64,3 +64,6 @@ Presupuesto de construcción por actualización, caché LRU de chunks estáticos
 
 ### OW04 — zombis experimentales
 La escena de exploración incorpora zombis de población finita, visión y ruido, navegación local y combate básico (clic izquierdo). El modo hordas no cambia. Sin simulación remota ni armas de fuego en este modo todavía.
+
+### OW05 — supervivientes experimentales
+NPC autónomos con necesidades, suministros finitos, cooperación local y combate frente a zombis. La población se conserva en memoria al descargar chunks. Sin facciones hostiles ni simulación distante todavía.

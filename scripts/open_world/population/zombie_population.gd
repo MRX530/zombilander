@@ -6,12 +6,14 @@ const Senses = preload("res://scripts/open_world/perception/zombie_senses.gd")
 const Combat = preload("res://scripts/open_world/population/zombie_combat.gd")
 var attacks: Array[String] = []
 var damage_dealt: float = 0.0
+var human_damage: Dictionary = {}
 
 # Bounded simulation: only active zombies hear and move. Existing individuals
 # migrate between loaded cells; their original cell never generates replacements.
 func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) -> void:
 	attacks.clear()
 	damage_dealt = 0.0
+	human_damage.clear()
 	var dt: float = clampf(delta,0.0,0.25)
 	if dt<=0.0: return
 	var transfers: Array[Dictionary] = []
@@ -23,7 +25,10 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		for id in zombies.keys():
 			var z: Dictionary = zombies[id]
 			var p: Vector2 = z.position
-			var event: Dictionary = Senses.stimulus(z,noise.strongest_at(p),context)
+			var selected: Dictionary = Senses.select_target(z,context)
+			var actor_context: Dictionary = context.duplicate()
+			actor_context["target"] = selected.get("position",Vector2.INF)
+			var event: Dictionary = Senses.stimulus(z,noise.strongest_at(p),actor_context)
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
 				z.target = event.position
@@ -33,14 +38,19 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 				z.memory = maxf(0.0,old_memory-dt)
 			if not event.is_empty() or float(z.memory)!=old_memory:
 				state.dirty[cell] = true
-			var target: Vector2 = context.get("target",Vector2.INF)
+			var target: Vector2 = actor_context.get("target",Vector2.INF)
 			var line: Callable = context.get("line_clear",Callable())
 			if line.is_valid():
 				var old_windup: float = float(z.get("windup",0.0))
 				var old_cooldown: float = float(z.get("cooldown",0.0))
 				var combat: Dictionary = Combat.tick_attack(z,target,dt,line)
-				if combat.started: attacks.append(id)
-				damage_dealt += float(combat.damage)
+				if combat.started:
+					attacks.append(id)
+					z["attack_target"] = selected.get("id","player")
+				var victim: String = selected.get("id","player")
+				if float(combat.damage)>0.0 and victim==String(z.get("attack_target",victim)):
+					if victim=="player": damage_dealt += float(combat.damage)
+					else: human_damage[victim] = float(human_damage.get(victim,0.0))+float(combat.damage)
 				if old_windup!=float(z.windup) or old_cooldown!=float(z.cooldown): state.dirty[cell] = true
 				if combat.hold:
 					z["mode"] = "attack"

@@ -82,3 +82,11 @@ Estado: implementado, pendiente de CI. No se ha medido FPS, RAM ni latencia real
 - OW04.4: `zombie_combat.gd` salud, golpes con preparación/contacto/recuperación, daño condicionado por alcance y visión; ataque básico del jugador con clic y ruido; muerte elimina el registro. No hay todavía animación de ataque del jugador, armas de fuego ni cadáveres persistentes.
 - OW04.5: simulación conectada a escena, migración entre chunks presentados, salud y bajas en snapshots compatibles, representación se retira al morir o salir del radio. Pruebas en `tests/open_world_zombies.gd`.
 Estado: implementado, pendiente de CI. Sin oleadas infinitas; la población distante no se simula todavía, la navegación es local y los parámetros son provisionales. No se ha comprobado visualmente ni medido rendimiento real. Modo hordas intacto.
+
+## OW05 — supervivientes autónomos
+- OW05.1 `survivors/needs.gd`: hambre, sed, fatiga, salud, consumo y descanso.
+- OW05.2 `survivors/survivor_traits.gd`: rol, valor, generosidad y habilidad determinados por semilla e identidad.
+- OW05.3 `survivors/supply_sites.gd`, `survivor_decisions.gd`: recursos finitos, patrulla, búsqueda de suministros, descanso, huida o defensa; sitios accesibles en exteriores.
+- OW05.4 `survivors/survivor_population.gd`: grupos locales, compartir recursos y ayuda médica, defensa contra zombis, migración de registros, actividad sonora agrupada. Los zombis eligen objetivos humanos visibles, incluido el jugador; el daño se dirige a la víctima seleccionada.
+- `survivor_presenter.gd`: personajes importados, visuales acotados (10 PC/5 móvil), integración con exploración. `tests/open_world_survivors.gd` verifica necesidades, decisiones, recursos, cooperación, ruido, combate y streaming.
+Estado: implementado, pendiente de CI. Los supervivientes descargados quedan dormidos; no hay facciones hostiles, guerra entre humanos, economía global, interiores ni persistencia en disco. Roles de trabajador/recolector aún no tienen progresión de habilidades. La cooperación médica no consume botiquines todavía. El modo hordas no cambia.

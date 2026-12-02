@@ -14,7 +14,7 @@ func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
 	var nav = Routes.new()
-	nav.obstacles = [Rect2(4,-1,2,2)]
+	nav.obstacles.append(Rect2(4,-1,2,2))
 	check(not nav.clear_line(Vector2.ZERO,Vector2(10,0)),"obstacle occlusion")
 	check(not Senses.sees(Vector2.ZERO,Vector2(10,0),Vector2.RIGHT,nav.clear_line),"no vision through wall")
 	check(Senses.sees(Vector2.ZERO,Vector2(0,8),Vector2.DOWN,nav.clear_line),"visible target")

@@ -5,6 +5,10 @@ const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Explorer = preload("res://scripts/open_world/exploration_player.gd")
 const ZombiePresenter = preload("res://scripts/open_world/population/zombie_presenter.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
+const SurvivorPopulation = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const SurvivorPresenter = preload("res://scripts/open_world/survivors/survivor_presenter.gd")
+var humans: SurvivorPopulation
+var human_visuals: SurvivorPresenter
 var zombies: ZombiePresenter
 var health: float = 100.0
 var noise_clock: float = 0.0
@@ -32,6 +36,10 @@ func _ready() -> void:
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
 	zombies.setup(world,presenter)
+	humans = SurvivorPopulation.new(world_seed)
+	human_visuals = SurvivorPresenter.new()
+	add_child(human_visuals)
+	human_visuals.setup(humans,presenter)
 	var env_node = WorldEnvironment.new()
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -99,7 +107,13 @@ func _physics_process(delta: float) -> void:
 			ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line)
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65
+	humans.sync(world,presenter.presented)
+	humans.step(world,presenter.presented,context,delta)
+	context["humans"] = humans.targets()
 	world.step(delta,context)
+	for id in world.simulation.human_damage:
+		humans.hurt(id,float(world.simulation.human_damage[id]))
+	human_visuals.sync_visuals(pos,delta)
 	health = maxf(0.0,health-world.simulation.damage_dealt)
 	zombies.sync_visuals(pos,delta,world.simulation.attacks)
 	update_view()
@@ -108,4 +122,4 @@ func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	status.text = "Vida %d | Chunk %s | Zombis locales %d | WASD / Shift / clic" % [int(health),str(cell),world.population()] if health>0.0 else "Has muerto. Reinicia la escena con F6."
+	status.text = "Vida %d | Chunk %s | Zombis %d | Supervivientes %d | WASD / Shift / clic" % [int(health),str(cell),world.population(),humans.active.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."

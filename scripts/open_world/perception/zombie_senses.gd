@@ -14,3 +14,25 @@ static func stimulus(actor: Dictionary,noise: Dictionary,context: Dictionary) ->
 		return {"position":target,"memory":6.0,"mode":"chase"}
 	if not noise.is_empty(): return {"position":noise.position,"memory":5.0,"mode":"investigate"}
 	return {}
+
+# Choose the nearest visible human. An already prepared attack retains its victim
+# when still present, so switching targets cannot transfer a hit.
+static func select_target(actor: Dictionary,context: Dictionary) -> Dictionary:
+	var p: Vector2 = actor.position
+	var line: Callable = context.get("line_clear",Callable())
+	var candidates: Array = context.get("humans",[]).duplicate()
+	var player: Vector2 = context.get("target",Vector2.INF)
+	if player.is_finite(): candidates.append({"id":"player","position":player})
+	var selected: Dictionary = {}
+	var best: float = INF
+	for candidate in candidates:
+		var target: Vector2 = candidate.position
+		if float(actor.get("windup",0.0))>0.0:
+			if candidate.id==actor.get("attack_target","player"): return candidate
+			continue
+		if not line.is_valid() or not sees(p,target,actor.get("facing",Vector2.ZERO),line): continue
+		var distance: float = p.distance_squared_to(target)
+		if distance<best:
+			selected = candidate
+			best = distance
+	return selected

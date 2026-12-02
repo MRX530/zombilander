@@ -1,0 +1,96 @@
+extends SceneTree
+const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
+const Needs = preload("res://scripts/open_world/survivors/needs.gd")
+const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
+const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Routes = preload("res://scripts/open_world/navigation/local_routes.gd")
+var checks: int = 0
+var failures: int = 0
+func check(ok: bool,label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("FAIL: "+label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var a: Dictionary = Traits.create(7,"a",Vector2(3,3),Vector2(3,3),"g")
+	var b: Dictionary = Traits.create(7,"b",Vector2(4,3),Vector2(3,3),"g")
+	check(a==Traits.create(7,"a",Vector2(3,3),Vector2(3,3),"g") and a!=b,"seeded traits")
+	a.hunger = 60.0
+	a.thirst = 60.0
+	Needs.consume(a)
+	check(a.food==0 and a.water==0 and a.hunger==15.0 and a.thirst==15.0,"consumption")
+	Needs.advance(a,2.0)
+	check(a.hunger>15.0 and a.thirst>15.0,"needs increase")
+	a.fatigue = 80.0
+	var supplies = Supplies.new()
+	check(Decisions.choose(a,Vector2.INF,0,supplies).task=="rest","rest priority")
+	Needs.rest(a,2.0)
+	check(a.fatigue<80.0,"rest reduces fatigue")
+	a.fatigue = 10.0
+	a.courage = 0.1
+	check(Decisions.choose(a,Vector2(4,3),0,supplies).task=="flee","low courage flees")
+	a.courage = 0.8
+	check(Decisions.choose(a,Vector2(4,3),1,supplies).task=="fight","brave defender fights")
+	a.generosity = 0.8
+	a.water = 2
+	b.water = 0
+	check(Decisions.share(a,b) and a.water==1 and b.water==1,"conservative resource sharing")
+	a.role = "medic"
+	b.hp = 50.0
+	check(Decisions.aid(a,b) and b.hp>50.0,"medical aid")
+	supplies.stores["site"] = {"food":1,"water":0}
+	supplies.active["site"] = {"position":Vector2(3,3)}
+	a.food = 0
+	a.hunger = 90.0
+	a.thirst = 10.0
+	check(Decisions.choose(a,Vector2.INF,0,supplies).task=="scavenge","resource goal")
+	check(supplies.take("site","food") and not supplies.take("site","food"),"finite supply")
+	var world = WorldModel.new(194,1)
+	world.stream(Vector2.ZERO,9)
+	for cell in world.active:
+		world.active[cell].zombies.clear()
+		world.dirty[cell] = true
+	var humans = Humans.new(194)
+	humans.sync(world,world.active)
+	humans.active.clear()
+	a.position = Vector2(3,3)
+	a.home = a.position
+	a.hp = 100.0
+	a.task = "patrol"
+	a.goal = Vector2(6,3)
+	a.food = 1
+	a.water = 1
+	a.hunger = 10.0
+	a.cooldown = 0.0
+	humans.active["a"] = a
+	var routes = Routes.new()
+	var context: Dictionary = {"target":Vector2.INF,"line_clear":routes.clear_line,"steer":routes.advance}
+	humans.step(world,world.active,context,0.2)
+	check(a.position.x>3.0 and not world.sounds.is_empty(),"autonomous movement and activity noise")
+	var pos: Vector2 = a.position
+	var zombie: Dictionary = {"position":pos+Vector2(0.9,0),"target":pos,"memory":0.0,"hp":60.0}
+	world.active[Vector2i.ZERO].zombies["test"] = zombie
+	context["humans"] = humans.targets()
+	world.step(0.1,context)
+	for i in range(4): world.step(0.11,context)
+	check(world.simulation.human_damage.get("a",0.0)>0.0 and world.simulation.damage_dealt==0.0,"zombie attacks survivor without player")
+	humans.hurt("a",float(world.simulation.human_damage.get("a",0.0)))
+	check(a.hp<100.0,"survivor receives damage")
+	humans.step(world,world.active,context,0.2)
+	check(zombie.hp<60.0,"survivor defends against zombie")
+	var saved: Dictionary = humans.snapshot()
+	check(saved.active.has("a"),"survivor snapshot includes state")
+	humans.sync(world,{})
+	check(not humans.active.has("a"),"unloaded survivor sleeps")
+	humans.sync(world,world.active)
+	check(humans.active.has("a"),"survivor persists across streaming")
+	humans.hurt("a",1000.0)
+	humans.sync(world,{})
+	humans.sync(world,world.active)
+	check(not humans.active.has("a"),"dead survivor does not respawn")
+	print("Open world survivors: %d checks, %d failures" % [checks,failures])
+	quit(0 if failures==0 else 1)
