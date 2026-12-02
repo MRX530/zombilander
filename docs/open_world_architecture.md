@@ -59,3 +59,10 @@ Estado: aprobado en CI (commit f687aa9). Red inicial en cuadrícula con curvas s
 - El generador entrega descriptores de edificios sin cambiar el RNG de población. Las fachadas son decorativas y las cimentaciones aproximadas. No se crean ocupantes, inventarios, interiores transitables ni colisiones todavía.
 - Pruebas de semilla, distribución, IDs, separación, vías, datos y representación.
 Estado: implementado, pendiente de CI. El adaptador visual se conectará al streaming en OW02.5; no se modifica el modo hordas.
+
+## OW02.5 — escena de exploración experimental
+- `generation/vegetation_layout.gd`: árboles deterministas por parcela, excluyendo vías y construcciones.
+- `terrain/chunk_presenter.gd`: sincroniza nodos y cuerpos físicos con chunks activos; colisión de terreno, edificios exteriores y troncos. Materiales y mallas de árboles compartidos.
+- `exploration_player.gd` y `exploration.gd`: controlador físico y cámara isométrica, escena separada `scenes/open_world_exploration.tscn` (F6 desde el editor). WASD/flechas, Shift.
+- Pruebas de carga/descarga, vegetación, movimiento físico, colisión de edificios y modo hordas intacto.
+Estado: implementado, pendiente de CI. La escena no está en el menú, utiliza un jugador provisional, no tiene combate, zombis visuales, interiores ni controles táctiles. Sin origen flotante ni medición de FPS. La generación de nodos es síncrona; OW03 medirá y limitará su coste.

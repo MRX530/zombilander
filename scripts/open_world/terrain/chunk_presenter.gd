@@ -1,0 +1,108 @@
+extends Node3D
+## Converts the existing logical active window into scene nodes.
+## The world state is authoritative; this adapter never generates enemies.
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
+const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
+const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
+const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
+const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
+const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+var world: WorldModel
+var field: HeightField
+var regions: BiomeField
+var roads: RoadNetwork
+var vegetation: Vegetation
+var presented: Dictionary = {}
+var trunk_mesh: CylinderMesh
+var crown_mesh: SphereMesh
+var trunk_mat: StandardMaterial3D
+var crown_mats: Array[StandardMaterial3D] = []
+
+func setup(model: WorldModel) -> void:
+	assert(world==null)
+	world = model
+	field = HeightField.new(world.world_seed)
+	regions = BiomeField.new(world.world_seed)
+	roads = RoadNetwork.new(world.world_seed)
+	vegetation = Vegetation.new(world.world_seed)
+	trunk_mesh = CylinderMesh.new()
+	trunk_mesh.top_radius = 0.13
+	trunk_mesh.bottom_radius = 0.24
+	trunk_mesh.height = 1.0
+	trunk_mesh.radial_segments = 7
+	crown_mesh = SphereMesh.new()
+	crown_mesh.radius = 0.5
+	crown_mesh.height = 1.0
+	crown_mesh.radial_segments = 8
+	crown_mesh.rings = 4
+	trunk_mat = BuildingVisual.material_for(Color("#51473b"))
+	for tint in [Color("#4d6545"),Color("#65734a"),Color("#3e5941")]:
+		crown_mats.append(BuildingVisual.material_for(tint))
+
+func sync_at(position_2d: Vector2,budget: int = 2) -> void:
+	world.stream(position_2d,budget)
+	for cell in presented.keys():
+		if not world.active.has(cell):
+			var node: Node3D = presented[cell]
+			remove_child(node)
+			node.queue_free()
+			presented.erase(cell)
+	for cell in world.active:
+		if not presented.has(cell):
+			present_cell(cell,world.active[cell])
+
+func present_cell(cell: Vector2i,data: Dictionary) -> void:
+	var chunk = TerrainChunk.new()
+	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
+	add_child(chunk)
+	chunk.setup(Builder.build(field,cell,regions,roads))
+	presented[cell] = chunk
+	var buildings: Array = data.buildings
+	for descriptor in buildings:
+		var building = BuildingVisual.new()
+		chunk.add_child(building)
+		building.setup(descriptor)
+		building.set_meta("building_id",descriptor.id)
+		var footprint: Vector2 = descriptor.footprint
+		var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
+		var top: float = float(descriptor.height)
+		# Solid exterior until traversable interiors are implemented.
+		add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
+	var trees: Array[Dictionary] = vegetation.describe(cell,buildings)
+	chunk.set_meta("trees",trees)
+	for tree in trees: make_tree(chunk,cell,tree)
+
+func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
+	var body = StaticBody3D.new()
+	body.set_meta("kind",label)
+	body.position = center
+	var collision = CollisionShape3D.new()
+	var shape = BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	parent.add_child(body)
+
+func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
+	var local: Vector2 = data.position-Vector2(cell)*Grid.CHUNK_SIZE
+	var tree = Node3D.new()
+	tree.position = Vector3(local.x,float(data.ground)-0.15,local.y)
+	chunk.add_child(tree)
+	var height: float = data.height
+	var trunk_height: float = height*0.68
+	var trunk = MeshInstance3D.new()
+	trunk.mesh = trunk_mesh
+	trunk.material_override = trunk_mat
+	trunk.scale.y = trunk_height
+	trunk.position.y = trunk_height*0.5
+	tree.add_child(trunk)
+	var crown = MeshInstance3D.new()
+	crown.mesh = crown_mesh
+	crown.material_override = crown_mats[int(data.variant)]
+	crown.position.y = height*0.72
+	crown.scale = Vector3(height*0.58,height*0.65,height*0.58)
+	tree.add_child(crown)
+	add_solid(tree,Vector3(0,trunk_height*0.5,0),Vector3(0.45,trunk_height,0.45),"Tree")

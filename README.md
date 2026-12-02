@@ -55,3 +55,6 @@ Vegetación y piedras pequeñas excluyen los obstáculos registrados y el camino
 
 ### Arquitectura modular del mundo abierto
 Ver [plan de fases y contratos](docs/open_world_architecture.md). OW01 divide la simulación existente en módulos independientes; `chunk_world.gd` conserva la API de integración. La escena de hordas no depende del mundo abierto.
+
+### Mundo abierto — exploración experimental
+Abre `scenes/open_world_exploration.tscn` en el editor y pulsa F6. WASD o flechas, Shift para correr. Terreno, carreteras, edificios exteriores y árboles por chunks. El modo hordas sigue siendo la escena principal (F5). Sin combate abierto ni controles móviles todavía.
