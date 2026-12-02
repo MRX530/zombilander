@@ -110,7 +110,7 @@ static func capture(game) -> Dictionary:
 		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"],"supply":item.get("supply","")})
 	var result = {"version":VERSION,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
-		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
+		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":maxf(0.0,game.remaining),"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
 		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"district":game.district.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
 	if game.phase==2: result["night"] = capture_night(game)

@@ -234,6 +234,7 @@ func begin_night() -> void:
 	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
+	remaining = maxf(0.0,remaining)
 	build_kind = -1
 	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
 	faction_world.set_day(false)

@@ -31,7 +31,9 @@ func run() -> void:
 	Checkpoint.erase(game.checkpoint_path)
 	game.start_game(1)
 	await process_frame
+	game.remaining = -0.01
 	game.begin_night()
+	check(game.remaining==0.0,"automatic night transition clamps timer")
 	game.spawn_enemy()
 	game.pending -= 1
 	game.enemies[0].node.position = Vector3(10,0,11)
@@ -55,6 +57,11 @@ func run() -> void:
 	check(is_equal_approx(resumed.enemies[0].windup,0.2) and resumed.enemies[0].attack_player,"attack windup restored")
 	check(resumed.rng.state==game.rng.state,"random generator state restored")
 	check(resumed.save_checkpoint(true),"night re-save")
+	var separate_path = "user://beta-independent-test.cfg"
+	Checkpoint.erase(separate_path)
+	check(Checkpoint.write(saved,separate_path),"independent slot save")
+	Checkpoint.erase(separate_path)
+	check(not Checkpoint.read(game.checkpoint_path).is_empty(),"deleting independent slot preserves active save")
 	resumed.preferences.values.quality = 0
 	resumed.preferences.values.reduced_fx = true
 	resumed.preferences.apply(resumed)
