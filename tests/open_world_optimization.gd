@@ -164,6 +164,27 @@ func run() -> void:
 		if presenter.presented.has(stage_cell): break
 		presenter.advance_stage()
 	check(presenter.presented.has(stage_cell) and presenter.staged.is_empty(),"staged terrain publishes when complete")
+	var staged_chunk: Node3D = presenter.presented.get(stage_cell)
+	if staged_chunk!=null:
+		presenter.apply_lod(stage_cell,0)
+		for batch in staged_chunk.get_meta("building_cluster_batches",[]): check(not batch.visible,"near building originals remain enabled")
+		presenter.apply_lod(stage_cell,1)
+		for batch in staged_chunk.get_meta("building_cluster_batches",[]): check(batch.visible,"medium cluster batches enabled")
+		for original in staged_chunk.get_meta("building_cluster_originals",[]): check(not original.visible,"no duplicate rendering in cluster mode")
+	# Repeated relocation with real staged builds and a bounded data cache.
+	presenter.enable_prediction(true)
+	var bounded_stages: bool = true
+	for i in range(12):
+		var at = Vector2(16000+i*64,-16000)
+		presenter.sync_at(at,1,2000)
+		for j in range(4):
+			presenter.sync_at(at,1,2000)
+			await process_frame
+		if presenter.presented.size()>9 or presenter.cache.entries.size()>presenter.cache.capacity or presenter.prediction.ready.size()>4 or presenter.staged.size()>6:
+			bounded_stages = false
+			break
+	check(bounded_stages,"incremental streaming resource counts stay bounded")
+	presenter.prediction.stop()
 	presenter.queue_free()
 	await process_frame
 	print("Open world optimization: %d checks, %d failures" % [checks,failures])

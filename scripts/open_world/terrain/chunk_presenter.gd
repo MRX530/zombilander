@@ -273,6 +273,14 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
 	var top: float = float(descriptor.height)
 	add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
+	# Conservative solid occluder, opt-in only; compare CPU cost on target device.
+	if bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling",false)):
+		var shape = BoxOccluder3D.new()
+		shape.size = Vector3(maxf(0.1,footprint.x-0.30),maxf(0.1,top-0.30),maxf(0.1,footprint.y-0.30))
+		var occluder = OccluderInstance3D.new()
+		occluder.occluder = shape
+		occluder.position.y = top*0.5
+		building.add_child(occluder)
 
 func add_prop(chunk: Node3D,cell: Vector2i,descriptor: Dictionary) -> void:
 	var prop = RoadsideVisual.new()

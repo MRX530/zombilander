@@ -127,6 +127,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if actor.hp<=0.0:
 			active.erase(id)
 			pending_strikes.erase(id)
+			lod_debts.erase(id)
 			factions.remove(id)
 			continue
 		Needs.consume(actor)

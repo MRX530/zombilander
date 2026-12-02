@@ -190,11 +190,11 @@ func _ready() -> void:
 	if graphical:
 		loading_overlay.update_progress("Preparando personajes",78.0)
 		var no_attacks: Array[String] = []
-		for i in range(3):
+		for i in range(maxi(ceili(float(zombies.capacity)/2.0),maxi(human_visuals.capacity,6))):
 			zombies.sync_visuals(spawn,0.0,no_attacks)
 			human_visuals.sync_visuals(spawn,0.0)
+			wildlife.prepare_visuals(spawn,presenter)
 			await get_tree().process_frame
-		wildlife.prepare_visuals(spawn,presenter)
 		loading_overlay.update_progress("Preparando renderizado",94.0)
 		# The opaque overlay covers the camera, but the 3D viewport still renders.
 		await RenderingServer.frame_post_draw
@@ -265,7 +265,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-closeout"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-closeout-r2"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -467,6 +467,9 @@ func enter_death() -> void:
 	survival_hud.hide()
 	status.hide()
 	ambience.audio.set_paused(true)
+	player_visual.set_frozen(true)
+	for adapter in [zombies,human_visuals,wildlife]:
+		adapter.process_mode = Node.PROCESS_MODE_DISABLED
 	var has_save: bool = not save_store.load_valid(living_save).is_empty()
 	death_screen.load_button.set_meta("available",has_save)
 	death_screen.present(global_sim.clock.day(),int(global_sim.clock.hour()),has_save)
