@@ -53,5 +53,6 @@ static func melee(state: State,origin: Vector2,direction: Vector2,line_clear: Ca
 			selected_cell = cell
 	if selected!="":
 		hit_info["position"] = state.active[selected_cell].zombies[selected].position
+		hit_info["killed"] = float(state.active[selected_cell].zombies[selected].hp)<=amount
 		hurt(state,selected_cell,selected,amount)
 	return selected

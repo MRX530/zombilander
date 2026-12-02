@@ -193,6 +193,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_alpha.gd 2>&1 | tee /tmp/alpha-world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/alpha-world.log; then exit 1; fi
+      - name: Test open-world committed melee timing
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_melee.gd 2>&1 | tee /tmp/ow-melee.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ow-melee.log; then exit 1; fi
       - name: Test open-world graphics assets and effects
         run: |
           set -o pipefail

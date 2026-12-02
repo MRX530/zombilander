@@ -1,5 +1,6 @@
 extends Node3D
 const Visual = preload("res://scripts/character_visual.gd")
+const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 const Population = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const TerrainPresenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 var actors: Dictionary = {}
@@ -66,6 +67,8 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				visual.configure(false,variant)
 			body.position = at
 			body.set_meta("target_position",at)
+			body.set_meta("last_hp",float(actor.hp))
+			body.get_child(0).hit_timer = 0.0
 			actors[id] = body
 			created += 1
 		var body: Node3D = actors[id]
@@ -76,7 +79,9 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		body.set_meta("target_yaw",atan2(-facing.x,-facing.y))
 		if body.position.distance_to(at)>3.0: body.position = at
 		var visual: Visual = body.get_child(0)
-		if population.attacks.has(id): visual.strike(0,0.10,0.22)
+		if float(actor.hp)<float(body.get_meta("last_hp",actor.hp)): visual.react_hit()
+		body.set_meta("last_hp",float(actor.hp))
+		if population.attacks.has(id): visual.strike(0,Combat.WINDUP,0.40)
 		visual.animate(moving,delta,1.0)
 		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))
 

@@ -5,6 +5,7 @@ const TerrainPresenter = preload("res://scripts/open_world/terrain/chunk_present
 const Routes = preload("res://scripts/open_world/navigation/local_routes.gd")
 var actors: Dictionary = {}
 var pool: Array[Node3D] = []
+var dying: Dictionary = {}
 var routes = Routes.new()
 var last_cells: Array = []
 var model: WorldModel
@@ -42,6 +43,11 @@ func simulation_context(target: Vector2) -> Dictionary:
 	return {"target":target,"line_clear":routes.clear_line,"steer":routes.advance,"available":func(cell: Vector2i) -> bool: return terrain.presented.has(cell)}
 
 func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
+	for id in dying.keys():
+		dying[id].remaining -= delta
+		if dying[id].remaining<=0.0:
+			recycle(dying[id].node)
+			dying.erase(id)
 	var candidates: Array[Dictionary] = []
 	for cell in terrain.presented:
 		if not model.active.has(cell): continue
@@ -59,17 +65,21 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 	for id in actors.keys():
 		if not wanted.has(id):
 			var node: Node3D = actors[id]
-			node.hide()
-			node.process_mode = Node.PROCESS_MODE_DISABLED
-			node.visual.cancel_strike()
-			node.visual.reset_animation_lod()
-			node.visual.set_frozen(true)
-			pool.append(node)
 			actors.erase(id)
+			# If the last known chunk is still active, distinguish real death
+			# from the actor merely leaving the visible budget.
+			var old_cell: Vector2i = node.get_meta("cell",Vector2i(2147483647,2147483647))
+			var exists: bool = false
+			for cell in model.active:
+				if model.active[cell].zombies.has(id):
+					exists = true
+					break
+			if not exists and model.active.has(old_cell): retire(id,node)
+			else: recycle(node)
 	var created: int = 0
 	for id in wanted:
 		if not actors.has(id):
-			if created>=2: continue
+			if created>=2 or actors.size()+dying.size()>=capacity: continue
 			var actor: Node3D
 			if pool.is_empty():
 				actor = Actor.new()
@@ -82,10 +92,40 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 				actor.visual.set_frozen(false)
 				actor.show()
 			actor.visual.set_variant(4+posmod(hash(id),4))
+			actor.visual.hit_timer = 0.0
+			actor.remove_meta("last_hp")
 			actors[id] = actor
 			created += 1
 		var data: Dictionary = wanted[id]
 		var p: Vector2 = data.position
 		var local: Vector2 = terrain.origin.to_local(p)
 		var height: float = terrain.field.height_at(p.x,p.y)
-		actors[id].display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p))
+		var node: Node3D = actors[id]
+		var hp: float = float(data.get("hp",60.0))
+		if hp<float(node.get_meta("last_hp",hp)): node.visual.react_hit()
+		node.set_meta("last_hp",hp)
+		node.set_meta("cell",WorldModel.cell_at(p))
+		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p))
+
+func recycle(node: Node3D) -> void:
+	node.hide()
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	node.visual.cancel_strike()
+	node.visual.reset_animation_lod()
+	node.visual.set_frozen(true)
+	node.initialized = false
+	pool.append(node)
+
+func retire(id: String,node: Node3D) -> void:
+	node.initialized = false
+	node.visual.reset_animation_lod()
+	var animated: bool = node.visual.begin_death()
+	dying[id] = {"node":node,"remaining":1.15 if animated else 0.35}
+
+func react_to_hit(id: String,killed: bool) -> void:
+	if not actors.has(id): return
+	var node: Node3D = actors[id]
+	if killed:
+		actors.erase(id)
+		retire(id,node)
+	else: node.visual.react_hit()

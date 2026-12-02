@@ -67,7 +67,8 @@ var health: float:
 	get: return survival.needs.hp
 	set(value): survival.needs.hp = clampf(value,0.0,100.0)
 var noise_clock: float = 0.0
-var melee_clock: float = 0.0
+const PlayerMelee = preload("res://scripts/open_world/population/player_melee.gd")
+var melee = PlayerMelee.new()
 var aim: Vector2 = Vector2(0,1)
 @export var world_seed: int = 194
 var world: WorldModel
@@ -275,7 +276,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX02-10-art-pass"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"COMBAT01-contact"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -342,7 +343,8 @@ func _physics_process(delta: float) -> void:
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var sprinting: bool = direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
+	if melee.active(): direction *= 0.45
+	var sprinting: bool = not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta)
 	presenter.predict(pos,Vector2(direction.x,direction.z))
@@ -353,7 +355,7 @@ func _physics_process(delta: float) -> void:
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	noise_clock = maxf(0.0,noise_clock-delta)
-	melee_clock = maxf(0.0,melee_clock-delta)
+	var contact: bool = melee.advance(delta)
 	if health>0.0:
 		if direction.length_squared()>0.01:
 			aim = Vector2(direction.x,direction.z).normalized()
@@ -364,21 +366,22 @@ func _physics_process(delta: float) -> void:
 		var touch_aim: Vector3 = ScreenInput.world_direction(camera,aim_axis)
 		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
 		var attack_requested: bool = touch.fire_held if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null)
-		if attack_requested and melee_clock<=0.0 and not survival_hud.bag.visible:
+		if melee.active(): aim = melee.direction
+		if survival_hud.bag.visible and melee.active():
+			melee.cancel()
+			player_visual.cancel_strike()
+			contact = false
+		if contact and not survival_hud.bag.visible:
+			resolve_melee(pos)
+		if attack_requested and not melee.active() and not contact and not survival_hud.bag.visible:
 			if not mobile_controls:
 				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
-			var hit_info: Dictionary = {}
-			var struck: String = ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage(),hit_info)
-			ambience.play_effect("swing")
-			if struck!="":
-				ambience.play_effect("hit")
-				var at: Vector2 = hit_info.position
-				var local_hit: Vector2 = presenter.origin.to_local(at)
-				visual_fx.burst(Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y),true)
-			world.report_activity(pos,1,true)
-			melee_clock = 0.65
-			player_visual.strike(0,0.2,0.35)
+			if melee.begin(aim,survival.melee_damage()):
+				player_visual.strike(0,PlayerMelee.WINDUP,PlayerMelee.RECOVERY)
+				ambience.play_effect("swing")
+				world.report_activity(pos,1,true)
+				aim = melee.direction
 	profile_mark = capture.mark("player_input_combat",profile_mark)
 	humans.sync(world,presenter.presented)
 	if queued_action!="":
@@ -431,7 +434,9 @@ func _physics_process(delta: float) -> void:
 		global_sim.step(world,humans,dt)
 		profile_mark = capture.mark("remote_simulation",profile_mark)
 		human_visuals.sync_visuals(pos,dt)
-		if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
+		if world.simulation.damage_dealt>0.0:
+			ambience.play_effect("hurt")
+			player_visual.react_hit()
 		health = maxf(0.0,health-world.simulation.damage_dealt)
 		if health<=0.0:
 			enter_death()
@@ -443,12 +448,24 @@ func _physics_process(delta: float) -> void:
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
 	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
-	player_visual.rotation.y = atan2(-aim.x,-aim.y)
-	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
+	# Heading belongs to the physical root; visual owns its glTF facing correction.
+	player.rotation.y = atan2(-aim.x,-aim.y)
+	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.6 if sprinting else 1.0)
+	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,PlayerMelee.WINDUP,PlayerMelee.DURATION)
 	hud_clock += delta
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
+
+func resolve_melee(pos: Vector2) -> void:
+	var hit_info: Dictionary = {}
+	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info)
+	if struck.is_empty(): return
+	ambience.play_effect("hit")
+	var at: Vector2 = hit_info.position
+	var local_hit: Vector2 = presenter.origin.to_local(at)
+	visual_fx.burst(Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y),true)
+	zombies.react_to_hit(struck,bool(hit_info.killed))
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
@@ -482,6 +499,7 @@ func living_save(payload: Dictionary) -> bool:
 func enter_death() -> void:
 	if dead: return
 	dead = true
+	melee.cancel()
 	queued_action = ""
 	player.motion.reset()
 	player.velocity = Vector3.ZERO

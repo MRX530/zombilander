@@ -75,7 +75,9 @@ func run() -> void:
 	check(scene.zombies.actors.has("visible") and scene.zombies.actors["visible"].visual.model!=null,"real imported zombie model")
 	scene.world.kill(Vector2i.ZERO,"visible")
 	scene.zombies.sync_visuals(Vector2(16,16),0.016,attacks)
-	check(scene.zombies.actors.is_empty(),"presentation follows death")
+	check(scene.zombies.actors.is_empty() and scene.zombies.dying.has("visible"),"presentation follows death and retains bounded death animation")
+	scene.zombies.sync_visuals(Vector2(16,16),1.2,attacks)
+	check(scene.zombies.dying.is_empty() and scene.zombies.pool.size()==1,"death animation returns model to pool")
 	scene.queue_free()
 	await process_frame
 	print("Open world zombies: %d checks, %d failures" % [checks,failures])

@@ -88,7 +88,7 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 		reload_clip = find_clip(["reload"])
 		death_clip = find_clip(["death","die","dead"])
 		weapon_clips = [find_clip(["slash","bat","swing","melee"]),find_clip(["slash","axe","chop"]),find_clip(["shoot","fire","crossbow"])]
-		if native_rig and zombie: attack_clip = find_clip(["idle_attack","punch"])
+		if native_rig and zombie: attack_clip = find_clip(["punch","idle_attack"])
 		for clip_name in [idle_clip, walk_clip, run_clip]:
 			if clip_name != &"":
 				animator.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
@@ -357,3 +357,16 @@ func reset_animation_lod() -> void:
 	animation_debt = 0.0
 	if animator!=null:
 		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+## Explicit sampling for the open-world player. Preserve original animation
+## lengths, but map the authored strike midpoint onto the gameplay contact.
+## The midpoint is a provisional art tuning value; verify with visual capture.
+func sync_melee_phase(elapsed: float,windup: float,duration: float) -> void:
+	if animator==null or active_attack_clip==&"": return
+	var clip: Animation = animator.get_animation(active_attack_clip)
+	if clip==null: return
+	var contact_fraction: float = 0.45
+	var phase: float = lerpf(0.0,contact_fraction,clampf(elapsed/maxf(0.001,windup),0.0,1.0)) if elapsed<windup else lerpf(contact_fraction,1.0,clampf((elapsed-windup)/maxf(0.001,duration-windup),0.0,1.0))
+	if animator.current_animation!=active_attack_clip: animator.play(active_attack_clip,0.0)
+	animator.seek(phase*clip.length,true)
+	animator.speed_scale = 0.0
