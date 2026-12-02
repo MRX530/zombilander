@@ -127,3 +127,6 @@ Escena principal `main_menu.tscn`, selección de hordas, mundo abierto nuevo y c
 
 ## OW10.2–5 — integración alpha
 HUD compacto, mochila desplazable, jugador con modelo importado, orientación de cámara corregida, luz según reloj, controles dual-stick separados de hordas, limpieza de entrada al cerrar mochila, retorno desde menú de hordas. Prueba de lanzador y multitouch en CI; export Windows existente actualizado a 1.7.0. OW07–09 aprobadas en run 46924223537. OW10 pendiente de CI y pruebas manuales PC/iPhone; no se declara release estable ni export iOS firmado.
+
+## AV03 — materiales de superficie
+`chunk_mesh.gd` conserva topología, normales y colisiones; COLOR codifica bioma y UV2 distancias firmadas a los ejes de carretera dentro del chunk. `open_world_surface.gdshader` combina suelo, grava, asfalto y pintura antialias con desgaste. Dos texturas procedurales compartidas de 128x128 con mipmaps. La continuidad longitudinal usa periodicidad de 8m/32m; el eje ausente utiliza distancia 64m (fuera de la carretera). No se promete calidad equivalente a Free Fire ni rendimiento medido.

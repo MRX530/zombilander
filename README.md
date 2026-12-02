@@ -91,3 +91,6 @@ Direcciones calculadas a partir de la cámara real, joysticks flotantes con zona
 
 ### AV01–AV02: primera mejora visual
 Iconos SVG originales (mochila, correr, ataque, recoger, descanso, guardar/cargar), botones táctiles circulares, sprint mantenido y recoger contextual. MSAA 2x solo mundo abierto, alta densidad de pantalla habilitada, textura de microdetalle repetible con mipmaps y colores de bioma existentes. Sin alterar geometría, colisiones, semillas ni guardados. Objetivo Free Fire estándar, no equivalencia gráfica demostrada; rendimiento iPhone pendiente.
+
+### AV03 — superficies y carreteras
+Material espacial exclusivo del mundo abierto: texturas distintas de suelo y asfalto, manchas, gravilla, fisuras estilizadas, bordes de carretera definidos por distancia interpolada y pintura vial desgastada. UV local periódico para conservar continuidad con origen flotante. Misma malla de 512 triángulos y colisiones; sin cambios de semillas o población. Pruebas de continuidad y ausencia de carreteras falsas actualizadas. Pendiente CI y captura real.

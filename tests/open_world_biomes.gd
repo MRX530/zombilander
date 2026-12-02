@@ -66,7 +66,8 @@ func run() -> void:
 		if not colors[i*width+width-1].is_equal_approx(ec[i*width]) or not colors[(width-1)*width+i].is_equal_approx(sc[i]):
 			seams = false
 	check(seams,"continuous vertex colors on chunk boundaries")
-	check(TerrainChunk.biome_material().vertex_color_use_as_albedo,"terrain displays biome color")
+	var material: ShaderMaterial = TerrainChunk.biome_material()
+	check(material.shader!=null and material.get_shader_parameter("soil_detail") is Texture2D and material.get_shader_parameter("asphalt_detail") is Texture2D,"terrain shader has shared surface textures")
 	check(TerrainChunk.biome_material()==TerrainChunk.biome_material(),"shared terrain material")
 	print("Open world biomes: %d checks, %d failures" % [checks,failures])
 	quit(0 if failures==0 else 1)

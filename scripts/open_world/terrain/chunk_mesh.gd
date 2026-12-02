@@ -15,6 +15,11 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
 	var uv = PackedVector2Array()
+	var road_uv = PackedVector2Array()
+	var vertical: bool = posmod(cell.x,4)==0
+	var horizontal: bool = posmod(cell.y,4)==0
+	var vx: int = floori(float(cell.x)/4.0)
+	var hz: int = floori(float(cell.y)/4.0)
 	var indices = PackedInt32Array()
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	var width: int = SEGMENTS+1
@@ -26,7 +31,10 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 			var wz: float = origin.y+local_z
 			vertices.append(Vector3(local_x,field.height_at(wx,wz),local_z))
 			normals.append(field.normal_at(wx,wz))
-			colors.append(roads.color_at(wx,wz,regions.color_at(wx,wz)))
+			colors.append(regions.color_at(wx,wz))
+			# Signed transverse distances allow pixel-sharp road widths and markings.
+			# Non-road axes use a constant outside the shoulder to avoid false roads.
+			road_uv.append(Vector2(wx-roads.centerline(0,vx,wz) if vertical else 64.0,wz-roads.centerline(1,hz,wx) if horizontal else 64.0))
 			uv.append(Vector2(local_x,local_z)/Grid.CHUNK_SIZE)
 	for z in range(SEGMENTS):
 		for x in range(SEGMENTS):
@@ -42,6 +50,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = road_uv
 	arrays[Mesh.ARRAY_INDEX] = indices
 	return {"cell":cell,"origin":origin,"arrays":arrays}
 

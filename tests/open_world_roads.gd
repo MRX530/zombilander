@@ -62,16 +62,19 @@ func run() -> void:
 	var regions = BiomeField.new(194)
 	var a: Dictionary = Builder.build(field,cell,regions,roads)
 	var b: Dictionary = Builder.build(field,Vector2i(0,0),regions,roads)
-	var colors: PackedColorArray = a.arrays[Mesh.ARRAY_COLOR]
-	var other_colors: PackedColorArray = b.arrays[Mesh.ARRAY_COLOR]
+	var colors: PackedVector2Array = a.arrays[Mesh.ARRAY_TEX_UV2]
+	var other_colors: PackedVector2Array = b.arrays[Mesh.ARRAY_TEX_UV2]
 	var width: int = Builder.SEGMENTS+1
 	var seam: bool = true
 	var paved: bool = false
 	for i in range(width):
-		if not colors[(width-1)*width+i].is_equal_approx(other_colors[i]): seam = false
-	for tint in colors:
-		if tint.is_equal_approx(RoadNetwork.ROAD_COLOR): paved = true
-	check(seam and paved,"road visible and seamless on terrain mesh")
+		if not is_equal_approx(colors[(width-1)*width+i].x,other_colors[i].x): seam = false
+	for distance in colors:
+		if absf(distance.x)<RoadNetwork.HALF_WIDTH: paved = true
+	check(seam and paved,"signed road distance continuous across chunks")
+	var blank: Dictionary = Builder.build(field,Vector2i(1,1),regions,roads)
+	var clear_uv: PackedVector2Array = blank.arrays[Mesh.ARRAY_TEX_UV2]
+	check(clear_uv[0]==Vector2(64,64) and clear_uv[-1]==Vector2(64,64),"no false road in empty chunk")
 	check(a.arrays[Mesh.ARRAY_INDEX].size()==1536,"no extra triangles")
 	print("Open world roads: %d checks, %d failures" % [checks,failures])
 	quit(0 if failures==0 else 1)
