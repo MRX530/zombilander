@@ -65,6 +65,10 @@ static func move_safe(origin: Vector3,step: Vector3) -> Vector3:
 	var target = origin+step
 	target.x = clampf(target.x,-Arena.LIMIT,Arena.LIMIT)
 	target.z = clampf(target.z,-Arena.LIMIT,Arena.LIMIT)
+	# Recover actors already within the obstacle margin (e.g. a legacy save).
+	var free = Navigation.free_point(origin)
+	if free.distance_squared_to(origin)>0.001:
+		return origin.move_toward(free,step.length())
 	if not Navigation.blocked(origin,target):
 		return target
 	var x_only = Vector3(target.x,0,origin.z)

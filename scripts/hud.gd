@@ -317,6 +317,7 @@ func refresh(state) -> void:
 			"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
 		for i in range(3):
 			lines.append("%d %s (%d): %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)])
+			lines.append("  "+state.factions.diplomacy_summary(i))
 		lines.append(state.factions.last_event)
 		lines.append("")
 		lines.append("ALIADOS")

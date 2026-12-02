@@ -218,6 +218,9 @@ func resolve_diplomacy(day: int,rng: RandomNumberGenerator) -> void:
 		relations[index] = clampi(score+rng.randi_range(-5,5),-100,100)
 		last_event = "%s y %s mantienen una relación %s." % [NAMES[a],NAMES[b],"tensa" if relations[index]<0 else "estable"]
 
+func territory_radius(index: int) -> float:
+	return clampf(3.0+float(groups[index].influence)*0.06,3.0,9.0)
+
 func diplomacy_summary(index: int) -> String:
 	var parts: Array[String] = []
 	for other in range(3):

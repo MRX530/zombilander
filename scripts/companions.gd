@@ -7,6 +7,7 @@ const Traits = preload("res://scripts/npc_traits.gd")
 const NAMES = ["Mara", "Elías", "Noa", "Vera"]
 const POLICIES = ["Autónomo", "Defender", "Recolectar", "Seguir", "Patrullar", "Retirarse"]
 var rally: Vector3 = Vector3(0,0,2)
+var formation_forward: Vector3 = Vector3.FORWARD
 const ROLES = ["Vigilante","Constructor","Recolector","Médico"]
 var members: Array[Dictionary] = []
 var policy: int = 0
@@ -113,10 +114,11 @@ func pickup_by_id(id: int) -> int:
 	return -1
 
 func follow_position(index: int) -> Vector3:
-	var forward = game.motion.velocity.normalized()
-	if forward.length_squared()<0.01:
-		forward = Vector3(0,0,-1)
-	forward.y = 0.0
+	var velocity: Vector3 = game.motion.velocity
+	velocity.y = 0.0
+	if velocity.length_squared()>0.1:
+		formation_forward = velocity.normalized()
+	var forward = formation_forward
 	var side = Vector3(-forward.z,0,forward.x)
 	var lateral = -1.5 if index%2==0 else 1.5
 	return Navigation.free_point(game.player.position-forward*(2.0+float(floori(index/2.0))*1.1)+side*lateral)
@@ -152,14 +154,14 @@ func decide(m: Dictionary, index: int) -> void:
 	var chosen = "Seguir"
 	var target = follow_position(index)
 	var threshold = Traits.retreat_threshold(m["traits"],float(m["morale"]))
+	var danger = Traits.danger_score(p,game.enemies) if game.phase==2 else 0.0
+	threshold = minf(65.0,threshold+maxf(0.0,danger-1.0)*3.0+maxf(0.0,45.0-float(m["loyalty"]))*0.20)
 	if hp<maxf(30.0,threshold) or (m["recovering"] and hp<65.0) or policy==5 or (game.phase==2 and m["morale"]<18.0):
 		m["recovering"] = true
 		chosen = "Retirarse"
 		target = Arena.BENCH+Vector3(-1.8-float(index%2)*0.6,0,0.9+float(index/2)*0.9)
-		if game.phase==2 and enemy>=0:
-			var danger: Vector3 = game.enemies[enemy]["node"].position
-			if p.distance_to(danger)<5.5:
-				target = p+(p-danger).normalized()*6.0
+		if game.phase==2:
+			target = escape_target(p,target,index)
 	elif game.phase==2:
 		m["recovering"] = false
 		if policy==3 and p.distance_to(game.player.position)>3.2 and nearest_enemy(p,2.5)<0:
@@ -182,6 +184,12 @@ func decide(m: Dictionary, index: int) -> void:
 		m["enemy_id"] = 0
 		if policy==3 or (policy==0 and p.distance_to(game.player.position)>FOLLOW_RANGE and role==0):
 			chosen = "Seguir"
+		elif policy==1:
+			chosen = "Defender"
+			target = rally+Vector3(-1.5+index,0,1.0)
+		elif policy==4:
+			chosen = "Patrullar"
+			target = patrol_position(int(m.get("patrol",index)))
 		elif role==3 and m["cooldown"]<=0.0 and treatment_target(index)!=-2:
 			chosen = "Curar"
 			m["treatment"] = treatment_target(index)
@@ -189,12 +197,6 @@ func decide(m: Dictionary, index: int) -> void:
 		elif game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0.0 and (policy!=2 or role==1):
 			chosen = "Reparar"
 			target = Arena.BENCH+Vector3(-1.8,0,0.9)
-		elif policy==1:
-			chosen = "Defender"
-			target = rally+Vector3(-1.5+index,0,1.0)
-		elif policy==4:
-			chosen = "Patrullar"
-			target = patrol_position(int(m.get("patrol",index)))
 		else:
 			var pickup = pickup_by_id(m["pickup_id"])
 			if pickup<0:
@@ -216,6 +218,27 @@ func decide(m: Dictionary, index: int) -> void:
 		m["waypoint"] = game.ai_navigation.next_waypoint(p,target)
 	m["target"] = target
 	refresh_label(m)
+
+func escape_target(p: Vector3,preferred: Vector3,index: int) -> Vector3:
+	var options: Array[Vector3] = [preferred,Vector3(-8,0,8),Vector3(8,0,8),Vector3(-8,0,-10),Vector3(8,0,-10)]
+	for i in range(8):
+		var angle = TAU*float(i)/8.0
+		options.append(p+Vector3(cos(angle),0,sin(angle))*6.0)
+	var selected = Navigation.free_point(preferred)
+	var score = INF
+	for raw in options:
+		var point = Navigation.free_point(raw)
+		var risk = Traits.danger_score(point,game.enemies)*12.0
+		var cost = p.distance_to(point)*0.28+point.distance_to(preferred)*0.16+risk
+		if Navigation.blocked(p,point):
+			cost += 2.0
+		for i in range(members.size()):
+			if i!=index and members[i]["hp"]>0.0 and point.distance_to(members[i]["node"].position)<1.0:
+				cost += 2.0
+		if cost<score:
+			score = cost
+			selected = point
+	return selected
 
 func treatment_target(self_index: int) -> int:
 	var target = -1 if game.player_hp<75 else -2
@@ -294,7 +317,10 @@ func step(delta: float) -> void:
 				game.player_hp = minf(100.0,game.player_hp+15.0)
 			elif patient>=0 and members[patient]["hp"]>0.0:
 				members[patient]["hp"] = minf(100.0,float(members[patient]["hp"])+15.0)
+				members[patient]["morale"] = minf(100.0,float(members[patient]["morale"])+5.0)
+				members[patient]["loyalty"] = minf(100.0,float(members[patient]["loyalty"])+2.0)
 			m["cooldown"] = 20.0
+			m["experience"] = minf(100.0,float(m["experience"])+1.0)
 			game.notify("El médico atendió a un superviviente.")
 		var waypoint: Vector3 = m["waypoint"]
 		if p.distance_to(waypoint)<0.22 and p.distance_to(target)>0.85:
@@ -317,6 +343,8 @@ func step(delta: float) -> void:
 				var dist = diff.length()
 				if dist>0.01 and dist<0.9:
 					steering += diff.normalized()*(0.9-dist)*1.4
+				elif dist<=0.01:
+					steering += Vector3(0.5 if body.get_instance_id()<other["node"].get_instance_id() else -0.5,0,0)
 			speed *= 1.0-float(m["fatigue"])*0.0015
 			body.position = AINavigation.move_safe(p,steering.limit_length(1.0)*minf(speed*delta,direction.length()))
 			body.position.x = clampf(body.position.x,-Arena.LIMIT,Arena.LIMIT)
