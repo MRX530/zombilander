@@ -2,6 +2,7 @@ extends SceneTree
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
+const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -12,6 +13,9 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var soil: Texture2D = Surfaces.tile("soil")
+	check(soil.get_width()==256 and soil.get_height()==256 and soil==Surfaces.tile("soil"),"shared 256px material texture")
+	check(soil.get_image().has_mipmaps(),"terrain textures have mipmaps")
 	var field = HeightField.new(194)
 	var a: Dictionary = Builder.build(field,Vector2i(-1,-1))
 	var east: Dictionary = Builder.build(field,Vector2i(0,-1))

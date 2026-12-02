@@ -265,7 +265,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-closeout-r2"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX01-surface-lighting"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -440,8 +440,10 @@ func update_view() -> void:
 	var daylight: float = Conditions.daylight(hour)
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
 	var attenuation: float = [1.0,0.82,0.60,0.42][weather]
-	sun.light_energy = lerpf(0.12,1.05,daylight)*attenuation
-	environment.ambient_light_energy = lerpf(0.22,0.72,daylight)*lerpf(0.8,1.0,attenuation)
+	sun.light_energy = lerpf(0.10,1.18,daylight)*attenuation
+	sun.light_color = Conditions.sun_color(hour,weather)
+	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
+	environment.ambient_light_energy = lerpf(0.28,0.58,daylight)*lerpf(0.8,1.0,attenuation)
 	environment.background_color = Conditions.sky(hour,weather)
 	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))

@@ -14,5 +14,15 @@ static func wind(weather: int) -> float:
 
 static func sky(hour: float,weather: int) -> Color:
 	var light: float = daylight(hour)
-	var base: Color = Color("#17252d").lerp(Color("#83949a"),light)
+	var base: Color = Color("#17252d").lerp(Color("#91a7b5"),light)
 	return base.lerp(Color("#52616a"),0.25 if weather==1 else (0.56 if weather>=2 else 0.0))
+
+static func sun_color(hour: float,weather: int) -> Color:
+	var warmth: float = 1.0-smoothstep(0.08,0.65,daylight(hour))
+	var color: Color = Color("#fff2d9").lerp(Color("#ffc08a"),warmth)
+	if daylight(hour)<=0.0: color = Color("#859cbe")
+	return color.lerp(Color("#bec8d0"),0.60 if weather>=2 else 0.0)
+
+static func ambient_color(hour: float,weather: int) -> Color:
+	var color: Color = Color("#849ab7").lerp(Color("#c4d3df"),daylight(hour))
+	return color.lerp(Color("#a3afbc"),0.45 if weather>=2 else 0.0)

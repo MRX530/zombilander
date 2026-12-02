@@ -1,11 +1,12 @@
 extends Node3D
 ## Stable exterior shells with reusable material and mesh resources.
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
 static var roof_mesh: PrismMesh
-static var wall_detail: ImageTexture
+static var roof_materials: Dictionary = {}
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
 var facade_batches: Array[MultiMeshInstance3D] = []
@@ -23,23 +24,18 @@ static func material_for(tint: Color) -> StandardMaterial3D:
 	return materials[tint]
 
 static func wall_material(tint: Color) -> StandardMaterial3D:
-	if wall_detail==null:
-		var image = Image.create(64,64,false,Image.FORMAT_RGB8)
-		for y in range(64):
-			for x in range(64):
-				var n: float = float(posmod(hash([x,y,92]),256))/255.0
-				var weathering: float = 0.08*sin(x*TAU/64.0+sin(y*TAU/32.0))*sin(y*TAU/64.0)
-				var value: float = clampf(0.86+0.14*(n-0.5)+weathering,0.0,1.0)
-				image.set_pixel(x,y,Color(value,value,value))
-		image.generate_mipmaps()
-		wall_detail = ImageTexture.create_from_image(image)
 	if not walls.has(tint):
-		var mat = material_for(tint).duplicate() as StandardMaterial3D
-		mat.albedo_texture = wall_detail
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		mat.uv1_scale = Vector3(3,2,1)
+		var mat = Surfaces.material("plaster",tint)
+		mat.uv1_scale = Vector3(2,2,1)
 		walls[tint] = mat
 	return walls[tint]
+
+static func roof_material(tint: Color) -> StandardMaterial3D:
+	if not roof_materials.has(tint):
+		var mat = Surfaces.material("roof",tint)
+		mat.uv1_scale = Vector3(1.5,1.5,1)
+		roof_materials[tint] = mat
+	return roof_materials[tint]
 
 func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
 	if unit_box==null: unit_box = BoxMesh.new()
@@ -91,10 +87,11 @@ func setup(data: Dictionary) -> void:
 		roof.mesh = roof_mesh
 		roof.scale = Vector3(size.x+0.25,0.95,size.y+0.25)
 		roof.position = Vector3(0,h+0.475,0)
-		roof.material_override = wall_material(Color("#6e5144") if style%2==0 else Color("#525956"))
+		roof.material_override = roof_material(Color("#86594a") if style%2==0 else Color("#606a64"))
 		add_child(roof)
 	else:
-		block(Vector3(0,h+0.10,0),Vector3(size.x+0.22,0.20,size.y+0.22),Color("#777b72"))
+		var flat_roof = block(Vector3(0,h+0.10,0),Vector3(size.x+0.22,0.20,size.y+0.22),Color("#777b72"))
+		flat_roof.material_override = wall_material(Color("#777b72"))
 		for sign_value in [-1.0,1.0]:
 			block(Vector3(sign_value*(size.x*0.5-0.08),h+0.30,0),Vector3(0.14,0.40,size.y),Color("#8e9186"))
 			block(Vector3(0,h+0.30,sign_value*(size.y*0.5-0.08)),Vector3(size.x,0.40,0.14),Color("#8e9186"))

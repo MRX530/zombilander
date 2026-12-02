@@ -7,6 +7,7 @@ const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
+const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
@@ -75,9 +76,9 @@ func setup(model: WorldModel) -> void:
 	crown_far.height = 1.0
 	crown_far.radial_segments = 4
 	crown_far.rings = 2
-	trunk_mat = BuildingVisual.material_for(Color("#51473b"))
+	trunk_mat = Surfaces.material("bark",Color("#77634e"))
 	for tint in [Color("#4d6545"),Color("#65734a"),Color("#3e5941")]:
-		crown_mats.append(BuildingVisual.material_for(tint))
+		crown_mats.append(Surfaces.material("leaves",tint))
 
 func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	var center: Vector2i = Grid.cell_at(position_2d)

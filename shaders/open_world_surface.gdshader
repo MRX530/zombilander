@@ -19,9 +19,12 @@ void fragment() {
 	vec3 soil = texture(soil_detail,p/4.0).rgb;
 	vec3 asphalt = texture(asphalt_detail,p/4.0).rgb;
 	float patch = texture(soil_detail,p/16.0).r;
-	vec3 land = COLOR.rgb * soil * mix(0.78,1.05,patch);
-	vec3 gravel = gravel_tint.rgb * soil;
-	vec3 tarmac = asphalt_tint.rgb * asphalt * mix(0.78,1.08,patch);
+	// Macro variation, dry soil at exposed slopes and broken roadside edges.
+	vec3 land = COLOR.rgb * soil * mix(0.80,1.18,patch);
+	vec3 gravel = gravel_tint.rgb * soil * mix(0.85,1.15,patch);
+	vec3 tarmac = asphalt_tint.rgb * asphalt * mix(0.78,1.12,patch);
+	// No extra texture reads: vary shoulder erosion with the existing soil sample.
+	shoulder *= mix(0.78,1.0,smoothstep(0.30,0.75,soil.r));
 	// Suppress longitudinal lane paint within intersections.
 	float vertical_only = smoothstep(3.0,4.5,d.y);
 	float horizontal_only = smoothstep(3.0,4.5,d.x);
@@ -32,7 +35,7 @@ void fragment() {
 	float border_v = (1.0-smoothstep(0.045,0.10+edge,abs(d.x-2.65)))*vertical_only;
 	float border_h = (1.0-smoothstep(0.045,0.10+edge,abs(d.y-2.65)))*horizontal_only;
 	float markings = max(max(center_v,center_h),max(border_v,border_h));
-	float wear = smoothstep(0.35,0.75,asphalt.r);
+	float wear = smoothstep(0.28,0.78,asphalt.r)*mix(0.60,1.0,patch);
 	tarmac = mix(tarmac,paint_tint.rgb,markings*mix(0.30,0.85,wear));
 	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved);
 	ROUGHNESS = mix(0.96,0.83,paved);
