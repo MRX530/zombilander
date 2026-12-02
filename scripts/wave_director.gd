@@ -1,6 +1,6 @@
 extends RefCounted
 const Rules = preload("res://scripts/rules.gd")
-static func make_plan(wave: int, difficulty: int, seed_value: int, hostility: int = 0) -> Dictionary:
+static func make_plan(wave: int, difficulty: int, seed_value: int, hostility: int = 0, hostile_groups: Array = []) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var count = mini(100,Rules.wave_count(wave,difficulty)+hostility*2)
@@ -29,6 +29,10 @@ static func make_plan(wave: int, difficulty: int, seed_value: int, hostility: in
 		reward_metal = 2
 	var kinds: Array[int] = []
 	var sides: Array[int] = []
+	var raiders: Array[int] = []
+	var raid_count = mini(hostility*2,maxi(0,count-3))
+	if raid_count>0:
+		title += " + incursión"
 	var focus_side = rng.randi_range(0,3)
 	for i in range(count):
 		var kind = Rules.enemy_kind(wave,rng.randf())
@@ -42,8 +46,15 @@ static func make_plan(wave: int, difficulty: int, seed_value: int, hostility: in
 				kind = 2
 			if i%4 != 3:
 				side = focus_side
+		var raider_faction = -1
+		if i>=count-raid_count:
+			kind = 4
+			if not hostile_groups.is_empty():
+				raider_faction = int(hostile_groups[mini((i-(count-raid_count))/2,hostile_groups.size()-1)])
+				side = [0,1,3][clampi(raider_faction,0,2)]
 		kinds.append(kind)
 		sides.append(side)
-	return {"event":event,"title":title,"kinds":kinds,"sides":sides,
+		raiders.append(raider_faction)
+	return {"event":event,"title":title,"kinds":kinds,"sides":sides,"raiders":raiders,
 		"interval":maxf(0.35,Rules.spawn_interval(wave)*interval_factor),
 		"wood":reward_wood,"metal":reward_metal}

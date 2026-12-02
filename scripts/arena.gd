@@ -2,7 +2,8 @@ extends Node3D
 
 const HOUSE = Vector3(0, 0, -3)
 const BENCH = Vector3(-5, 0, 2)
-const LIMIT = 17.0
+const LIMIT = 30.0
+const OUTPOSTS = [Vector3(-24,0,6),Vector3(24,0,6),Vector3(0,0,24)]
 var light: DirectionalLight3D
 var environment: Environment
 var door: MeshInstance3D
@@ -29,8 +30,9 @@ func build() -> void:
 	light.rotation_degrees = Vector3(-52, -32, 0)
 	light.shadow_enabled = true
 	add_child(light)
-	box(Vector3(0,-0.25,0),Vector3(38,0.5,38),Color("#48503b"))
-	box(Vector3(0,0.015,6),Vector3(2.8,0.03,16),Color("#77705c"),false)
+	box(Vector3(0,-0.25,0),Vector3(64,0.5,64),Color("#48503b"))
+	box(Vector3(0,0.015,13),Vector3(2.8,0.03,29),Color("#77705c"),false)
+	box(Vector3(0,0.016,6),Vector3(52,0.03,2.4),Color("#77705c"),false)
 	var first_house_child = get_child_count()
 	# House exterior: separate timber siding, foundation, roof, door and windows.
 	box(HOUSE+Vector3(0,0.19,0),Vector3(6.25,0.38,5.25),Color("#585955"))
@@ -73,15 +75,19 @@ func build() -> void:
 	sign_label.pixel_size = 0.007
 	add_child(sign_label)
 	for i in range(-16,17,2):
+		if abs(i)<=2 or (i>=4 and i<=8):
+			continue
 		for z in [-18.0,18.0]:
 			box(Vector3(i,0.62,z),Vector3(0.18,1.24,0.18),Color("#544638"),false)
 		for x in [-18.0,18.0]:
 			box(Vector3(x,0.62,i),Vector3(0.18,1.24,0.18),Color("#544638"),false)
 	for h in [0.4,0.95]:
 		for z in [-18.0,18.0]:
-			box(Vector3(0,h,z),Vector3(36,0.14,0.12),Color("#685740"),false)
+			for center in [-10.5,13.5]:
+				box(Vector3(center,h,z),Vector3(15 if center<0 else 9,0.14,0.12),Color("#685740"),false)
 		for x in [-18.0,18.0]:
-			box(Vector3(x,h,0),Vector3(0.12,0.14,36),Color("#685740"),false)
+			for center in [-6.5,13.5]:
+				box(Vector3(x,h,center),Vector3(0.12,0.14,23 if center<0 else 9),Color("#685740"),false)
 	box(BENCH+Vector3(0,0.98,0),Vector3(1.8,0.18,0.85),Color("#755739"))
 	for x in [-0.72,0.72]:
 		for z in [-0.28,0.28]:

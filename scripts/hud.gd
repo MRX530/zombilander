@@ -19,6 +19,7 @@ var attack_text: Label
 var social_text: Label
 var damage_overlay: ColorRect
 const Rules = preload("res://scripts/rules.gd")
+const Factions = preload("res://scripts/factions.gd")
 
 func setup(controller) -> void:
 	game = controller
@@ -124,7 +125,7 @@ func show_menu(best: int) -> void:
 	panel.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.3 · Defiende tu hogar",17)
+	heading("ALPHA 0.4 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift · Clic · Rueda: zoom",14)
@@ -184,8 +185,17 @@ func refresh(state) -> void:
 	info.text = "Noche en %ds [Enter]" % ceili(state.remaining) if state.phase==1 else "Enemigos: %d" % (state.pending+state.enemies.size())
 	info.text += "\n"+String(state.wave_plan.get("title",""))
 	social_text.text = "Grupo: "+state.companions.summary()+" [C]"
-	if state.phase==1 and state.near_bench():
-		social_text.text += "\n1: Colonos 2 metal → 6 madera (%d)\n2: Chatarreros 4 madera → 3 metal (%d)\n3: Errantes 2 madera, 1 metal → cura (%d)\nG: reclutar (5 madera, 3 metal)" % state.factions.reputation
+	if state.phase==1:
+		var nearby = state.near_faction()
+		if state.near_bench():
+			for i in range(3):
+				social_text.text += "\n%d: %s (%d) · %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)]
+			social_text.text += "\nG: reclutar (5 madera, 3 metal)"
+		elif nearby>=0:
+			var stock = state.factions.groups[nearby]
+			social_text.text += "\n%s · %s · Rep. %d\nStock: Madera %d / Metal %d\n%d: %s" % [Factions.NAMES[nearby],stock.action,state.factions.reputation[nearby],stock.wood,stock.metal,nearby+1,state.factions.offer_text(nearby)]
+		else:
+			social_text.text += "\nExplora los 3 campamentos o usa la radio de la mesa."
 	message.text = state.message if state.message_clock>0 else ""
 	if state.phase == 1:
 		bench.text = "T: trampa (3 madera, 1 metal) · %d/8" % state.traps.size()

@@ -10,6 +10,7 @@ const Factions = preload("res://scripts/factions.gd")
 const Companions = preload("res://scripts/companions.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Navigation = preload("res://scripts/navigation.gd")
+const FactionWorld = preload("res://scripts/faction_world.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -35,6 +36,7 @@ var wave_plan: Dictionary = {}
 var wave_seed: int = 0
 var spawn_slot: int = 0
 var factions = Factions.new()
+var faction_world
 var companions
 var bosses_defeated: int = 0
 var checkpoint_path: String = Checkpoint.DEFAULT_PATH
@@ -102,6 +104,10 @@ func _ready() -> void:
 	companions = Companions.new()
 	add_child(companions)
 	companions.setup(self)
+	faction_world = FactionWorld.new()
+	add_child(faction_world)
+	if models_ready:
+		faction_world.setup(self)
 	if not models_ready:
 		phase = Phase.ERROR
 		hud.show_error("Faltan los modelos GLB. Ejecuta tools/fetch_assets.py o usa el build de GitHub Actions.")
@@ -121,7 +127,9 @@ func begin_day() -> void:
 	phase = Phase.DAY
 	remaining = Rules.day_duration(wave)
 	wave_seed = rng.randi()
-	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+	factions.advance_day(wave,wave_seed)
+	refresh_forecast()
+	faction_world.set_day(true)
 	spawn_slot = 0
 	pending = 0
 	stamina = 100.0
@@ -135,6 +143,10 @@ func begin_day() -> void:
 			pickups.remove_at(i)
 	for i in range(12):
 		var p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
+		if i>=8:
+			var camp: Vector3 = Arena.OUTPOSTS[i%3]
+			p = camp+Vector3(rng.randf_range(-4,4),0,5.0 if i%2==0 else -5.0)
+			p = Navigation.free_point(p)
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		add_pickup(p, i%3==0)
@@ -144,7 +156,8 @@ func begin_night() -> void:
 	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
-	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices())
+	faction_world.set_day(false)
 	pending = wave_plan["kinds"].size()
 	spawn_slot = 0
 	spawn_clock = 0
@@ -208,6 +221,7 @@ func _physics_process(delta: float) -> void:
 	collect()
 	if phase == Phase.DAY:
 		companions.step(delta)
+		faction_world.step(delta)
 		remaining -= delta
 		if remaining <= 0:
 			begin_night()
@@ -344,14 +358,14 @@ func spawn_enemy() -> void:
 	var slot = clampi(spawn_slot,0,maxi(0,sides.size()-1))
 	var side = int(sides[slot]) if not sides.is_empty() else rng.randi_range(0,3)
 	node.position = points[side]
+	var kind = int(kinds[slot]) if not kinds.is_empty() else Rules.enemy_kind(wave,rng.randf())
 	var model = Visual.new()
 	node.add_child(model)
-	if not model.configure(true):
+	if not model.configure(kind!=4):
 		node.queue_free()
 		phase = Phase.ERROR
 		hud.show_error("No se pudo cargar el zombi.")
 		return
-	var kind = int(kinds[slot]) if not kinds.is_empty() else Rules.enemy_kind(wave,rng.randf())
 	spawn_slot += 1
 	var hp = Rules.enemy_health(wave,difficulty)*Rules.kind_health(kind)
 	var label = Label3D.new()
@@ -369,7 +383,13 @@ func spawn_enemy() -> void:
 	elif kind == 3:
 		model.scale = Vector3(1.55,1.50,1.55)
 		label.position.y = 3.0
-	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
+	var kind_name = Rules.kind_name(kind)
+	if kind==4:
+		var raids: Array = wave_plan.get("raiders",[])
+		var faction = int(raids[slot]) if slot<raids.size() else -1
+		if faction>=0 and faction<Factions.NAMES.size():
+			kind_name = "SAQUEADOR · "+Factions.NAMES[faction]
+	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
@@ -556,6 +576,15 @@ func recruit_ally() -> bool:
 	notify("Un nuevo compañero se une al grupo.")
 	return true
 
+func near_faction() -> int:
+	for index in range(Arena.OUTPOSTS.size()):
+		if player.position.distance_to(Arena.OUTPOSTS[index])<4.0:
+			return index
+	return -1
+
+func can_trade(index: int) -> bool:
+	return near_bench() or near_faction()==index
+
 func near_bench() -> bool:
 	return player.position.distance_to(Arena.BENCH)<2.8
 
@@ -626,6 +655,7 @@ func defeat() -> void:
 	aim_marker.hide()
 	visual.set_frozen(true)
 	companions.freeze(true)
+	faction_world.freeze(true)
 	for e in enemies:
 		e["visual"].set_frozen(true)
 	hud.show_defeat(wave,kills)
@@ -639,13 +669,15 @@ func set_paused(value: bool) -> void:
 	aim_marker.visible = not value and (phase == Phase.DAY or phase == Phase.NIGHT)
 	visual.set_frozen(value)
 	companions.freeze(value)
+	faction_world.freeze(value)
 	for e in enemies:
 		e["visual"].set_frozen(value)
 	hud.show_pause(value)
 
 func refresh_forecast() -> void:
 	if phase == Phase.DAY:
-		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices())
+		faction_world.refresh()
 
 func has_checkpoint() -> bool:
 	return not Checkpoint.read(checkpoint_path).is_empty()
@@ -696,6 +728,10 @@ func resume_game() -> bool:
 	wave_seed = data.seed
 	factions.reputation.assign(data.reputation)
 	factions.traded_wave = data.traded
+	if data.has("faction_world"):
+		factions.restore(data.faction_world)
+	else:
+		factions.advance_day(wave,wave_seed)
 	companions.policy = data.policy
 	for level in range(1,mini(house_level,4)+1):
 		arena.reinforce(level)
@@ -706,6 +742,7 @@ func resume_game() -> bool:
 		add_pickup(item.p,item.metal,item.loot)
 	phase = Phase.DAY
 	refresh_forecast()
+	faction_world.set_day(true)
 	arena.set_night(false)
 	notify("Partida recuperada.")
 	hud.show_game()

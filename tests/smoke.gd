@@ -4,6 +4,8 @@ const Rules = preload("res://scripts/rules.gd")
 const Director = preload("res://scripts/wave_director.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Navigation = preload("res://scripts/navigation.gd")
+const Factions = preload("res://scripts/factions.gd")
+const Arena = preload("res://scripts/arena.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -43,6 +45,15 @@ func run() -> void:
 	check(Director.make_plan(3,1,123)["event"]=="rush","rush event")
 	check(Director.make_plan(4,1,123)["event"]=="siege","siege event")
 	check(Director.make_plan(5,1,123)==boss_plan,"deterministic wave plan")
+	var raid_plan = Director.make_plan(5,1,123,1,[1])
+	check(raid_plan.kinds.count(4)==2 and raid_plan.kinds.count(3)==1,"faction raid does not replace boss")
+	var sim = Factions.new()
+	sim.advance_day(1,123)
+	var faction_snapshot = sim.snapshot()
+	sim.advance_day(1,456)
+	check(sim.snapshot()==faction_snapshot,"faction day runs once")
+	var sim_copy = Factions.new()
+	check(sim_copy.restore(faction_snapshot) and sim_copy.snapshot()==faction_snapshot,"faction persistence")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -65,6 +76,7 @@ func run() -> void:
 	check(game.phase==1,"day starts")
 	check(game.pickups.size()==12,"resource budget")
 	check(game.companions.members.size()==1,"starting companion")
+	check(game.faction_world.actors.size()==3,"physical faction camps")
 	game.companions.members[0]["hp"] = 20.0
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Retirarse","injured ally retreats")
@@ -85,7 +97,10 @@ func run() -> void:
 	check(game.house_hp==85,"repair amount")
 	game.wood = 20
 	game.metal = 20
+	game.player.position = Arena.OUTPOSTS[0]
+	check(game.near_faction()==0 and game.can_trade(0),"trade at physical camp")
 	check(game.factions.trade(game,0),"faction trade")
+	game.player.position = Vector3(-5,0,2)
 	check(game.factions.reputation[0]==15 and game.factions.reputation[1]==-10,"trade affects rivals")
 	check(not game.factions.trade(game,1),"one deal per day")
 	game.factions.reputation[0] = 30

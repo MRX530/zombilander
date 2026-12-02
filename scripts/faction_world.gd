@@ -1,0 +1,85 @@
+extends Node3D
+const Arena = preload("res://scripts/arena.gd")
+const Visual = preload("res://scripts/character_visual.gd")
+const Factions = preload("res://scripts/factions.gd")
+const COLORS = [Color("#a6c18b"),Color("#d2ad72"),Color("#83b8d0")]
+var actors: Array[Dictionary] = []
+var game
+var clock: float = 0.0
+
+func setup(controller) -> void:
+	game = controller
+	for i in range(Arena.OUTPOSTS.size()):
+		var base: Vector3 = Arena.OUTPOSTS[i]
+		var color: Color = COLORS[i]
+		make_camp(base,color)
+		var body = Node3D.new()
+		add_child(body)
+		body.position = base
+		var visual = Visual.new()
+		body.add_child(visual)
+		if not visual.configure(false):
+			body.queue_free()
+			continue
+		if visual.bat != null:
+			visual.bat.hide()
+		var label = Label3D.new()
+		label.position.y = 2.15
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 34
+		label.pixel_size = 0.006
+		label.modulate = color.lightened(0.25)
+		body.add_child(label)
+		actors.append({"node":body,"visual":visual,"label":label,"base":base,"index":i})
+	refresh()
+
+func make_camp(base: Vector3,color: Color) -> void:
+	# Tents, supplies, pennant and a fire ring form visible faction outposts.
+	game.arena.box(base+Vector3(0,0.02,0),Vector3(7.0,0.04,6.0),Color("#67604c"),false)
+	for x in [-2.0,2.0]:
+		var p = base+Vector3(x,0,-2.1)
+		var left = game.arena.box(p+Vector3(-0.67,1.0,0),Vector3(1.8,0.10,2.4),color.darkened(0.30),false)
+		left.rotation.z = deg_to_rad(52)
+		var right = game.arena.box(p+Vector3(0.67,1.0,0),Vector3(1.8,0.10,2.4),color.darkened(0.30),false)
+		right.rotation.z = deg_to_rad(-52)
+		game.arena.box(p+Vector3(0,0.16,0),Vector3(2.5,0.22,2.5),Color("#6e5940"),false)
+	for j in range(3):
+		game.arena.box(base+Vector3(-2.5,0.28+j*0.42,1.7),Vector3(0.75,0.43,0.68),Color("#866a45").darkened(j*0.06),false)
+	game.arena.box(base+Vector3(2.8,1.45,1.2),Vector3(0.12,2.9,0.12),Color("#4d4030"),false)
+	game.arena.box(base+Vector3(3.2,2.55,1.2),Vector3(0.8,0.46,0.05),color,false)
+	for j in range(8):
+		var angle = TAU*j/8.0
+		game.arena.box(base+Vector3(1.2+cos(angle)*0.65,0.12,1.7+sin(angle)*0.65),Vector3(0.33,0.24,0.28),Color("#78756a"),false)
+	var ember = game.arena.box(base+Vector3(1.2,0.07,1.7),Vector3(0.64,0.12,0.64),Color("#a76537"),false)
+	var material = ember.material_override as StandardMaterial3D
+	material.emission_enabled = true
+	material.emission = Color("#b54d20")
+	material.emission_energy_multiplier = 0.55
+
+func refresh() -> void:
+	for actor in actors:
+		var index = int(actor["index"])
+		var state = game.factions.groups[index]
+		actor["label"].text = "%s · %s\n%s · %d personas" % [Factions.NAMES[index],game.factions.relation(index),state.action,state.population]
+
+func set_day(day: bool) -> void:
+	for actor in actors:
+		actor["node"].visible = day
+		actor["visual"].set_frozen(not day)
+
+func freeze(value: bool) -> void:
+	for actor in actors:
+		actor["visual"].set_frozen(value or game.phase!=1)
+
+func step(delta: float) -> void:
+	clock += delta
+	for actor in actors:
+		var body = actor["node"] as Node3D
+		var origin: Vector3 = actor["base"]
+		var angle = clock*0.30+float(actor["index"])*2.0
+		var next = origin+Vector3(cos(angle)*1.0,0,sin(angle)*0.8)
+		var direction = next-body.position
+		if direction.length_squared()>0.00001:
+			body.look_at(body.position+direction)
+		body.position = next
+		actor["visual"].animate(true,delta)

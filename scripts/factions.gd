@@ -1,7 +1,15 @@
 extends RefCounted
 const NAMES = ["Colonos", "Chatarreros", "Errantes"]
+const ACTIONS = ["Explorar","Recolectar","Construir","Protegerse","Apoyar","Incursión","Comerciar"]
 var reputation: Array[int] = [0,0,0]
 var traded_wave: int = 0
+var simulated_day: int = 0
+var groups: Array[Dictionary] = [
+	{"wood":24,"metal":10,"food":16,"population":8,"influence":12,"action":"Explorar"},
+	{"wood":12,"metal":24,"food":14,"population":7,"influence":12,"action":"Explorar"},
+	{"wood":14,"metal":12,"food":24,"population":6,"influence":10,"action":"Explorar"}
+]
+
 func relation(index: int) -> String:
 	var score = reputation[index]
 	if score >= 30:
@@ -10,55 +18,152 @@ func relation(index: int) -> String:
 		return "hostiles"
 	return "neutrales"
 
+func advance_day(day: int, seed_value: int) -> void:
+	if day<=simulated_day:
+		return
+	simulated_day = day
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_value+day*7919
+	for i in range(groups.size()):
+		var s = groups[i]
+		s.food = maxi(0,int(s.food)-maxi(1,ceili(float(s.population)/3.0)))
+		if s.food<6:
+			s.action = "Recolectar"
+			s.food += 7+rng.randi_range(0,3)
+		elif reputation[i]<=-25 and s.metal>=3:
+			s.action = "Incursión"
+			s.metal -= 2
+		elif day%5==0:
+			s.action = "Protegerse"
+			s.influence += 1
+		elif reputation[i]>=30 and s.wood>=6 and s.metal>=3:
+			s.action = "Apoyar"
+			s.influence += 1
+		elif s.wood<8 or s.metal<5 or day%3==1:
+			s.action = "Recolectar"
+		elif s.influence<35 and s.wood>=4 and s.metal>=2:
+			s.action = "Construir"
+			s.wood -= 4
+			s.metal -= 2
+			s.influence += 4
+		else:
+			s.action = "Explorar" if rng.randf()<0.5 else "Comerciar"
+		if s.action=="Recolectar" or s.action=="Explorar":
+			s.wood += 6 if i==0 else 2
+			s.metal += 5 if i==1 else 2
+			s.food += 5 if i==2 else 2
+		elif s.action=="Comerciar":
+			s.wood += 2
+			s.metal += 2
+			s.food += 3
+		elif s.action=="Apoyar" and i==2:
+			s.food += 2
+		for key in ["wood","metal","food","influence"]:
+			s[key] = clampi(s[key],0,120)
+
+func offer_text(index: int) -> String:
+	if reputation[index]<=-25:
+		return "Ofrenda de tregua: 4 madera + 2 metal"
+	return ["2 metal → 6 madera","4 madera → 3 metal","2 madera + 1 metal → +35 vida"][index]
+
 func trade(game, index: int) -> bool:
-	if index < 0 or index >= NAMES.size() or game.phase != 1 or game.paused or not game.near_bench():
+	if index < 0 or index >= NAMES.size() or game.phase != 1 or game.paused or not game.can_trade(index):
 		return false
 	if traded_wave == game.wave:
 		game.notify("Ya negociaste con una facción hoy.")
 		return false
-	if reputation[index] <= -25:
-		game.notify("Esta facción rechaza el intercambio.")
-		return false
+	var s = groups[index]
+	if reputation[index]<=-25:
+		if game.wood<4 or game.metal<2:
+			game.notify("Tregua: necesitas 4 madera y 2 metal.")
+			return false
+		game.wood -= 4
+		game.metal -= 2
+		s.wood = mini(120,s.wood+4)
+		s.metal = mini(120,s.metal+2)
+		reputation[index] = mini(100,reputation[index]+20)
+		traded_wave = game.wave
+		game.refresh_forecast()
+		game.notify("Ofrenda aceptada. Reputación +20.")
+		return true
 	match index:
 		0:
-			if game.metal < 2:
-				game.notify("Colonos: necesitan 2 metal.")
+			if game.metal < 2 or s.wood<6:
+				game.notify("Intercambio no disponible: faltan recursos.")
 				return false
 			game.metal -= 2
 			game.wood += 6
+			s.wood -= 6
+			s.metal = mini(120,s.metal+2)
 		1:
-			if game.wood < 4:
-				game.notify("Chatarreros: necesitan 4 madera.")
+			if game.wood < 4 or s.metal<3:
+				game.notify("Intercambio no disponible: faltan recursos.")
 				return false
 			game.wood -= 4
 			game.metal += 3
+			s.wood = mini(120,s.wood+4)
+			s.metal -= 3
 		2:
-			if game.wood < 2 or game.metal < 1:
-				game.notify("Errantes: necesitan 2 madera y 1 metal.")
+			if game.wood < 2 or game.metal < 1 or s.food<2:
+				game.notify("Intercambio no disponible: faltan recursos.")
 				return false
 			game.wood -= 2
 			game.metal -= 1
+			s.wood = mini(120,s.wood+2)
+			s.metal = mini(120,s.metal+1)
+			s.food -= 2
 			game.player_hp = minf(100.0,game.player_hp+35.0)
 	reputation[index] = mini(100,reputation[index]+15)
 	if index != 2:
 		var rival = 1-index
 		reputation[rival] = maxi(-100,reputation[rival]-10)
+		if reputation[rival]<=-25:
+			groups[rival].action = "Incursión"
 	traded_wave = game.wave
 	game.refresh_forecast()
 	game.notify("Acuerdo con %s. Reputación +15." % NAMES[index])
 	return true
 
 func reward(game) -> void:
-	if reputation[0]>=30:
+	if reputation[0]>=30 and groups[0].wood>=2:
+		groups[0].wood -= 2
 		game.wood += 2
-	if reputation[1]>=30:
+	if reputation[1]>=30 and groups[1].metal>=1:
+		groups[1].metal -= 1
 		game.metal += 1
-	if reputation[2]>=30:
+	if reputation[2]>=30 and groups[2].food>=1:
+		groups[2].food -= 1
 		game.player_hp = minf(100.0,game.player_hp+10)
 
+func hostile_indices() -> Array[int]:
+	var result: Array[int] = []
+	for i in range(reputation.size()):
+		if reputation[i]<=-25:
+			result.append(i)
+	return result
+
 func hostile_count() -> int:
-	var count = 0
-	for value in reputation:
-		if value <= -25:
-			count += 1
-	return count
+	return hostile_indices().size()
+
+func snapshot() -> Dictionary:
+	return {"day":simulated_day,"groups":groups.duplicate(true)}
+
+static func valid_snapshot(data) -> bool:
+	if not data is Dictionary or not data.get("day") is int or data.day<0 or data.day>100000:
+		return false
+	if not data.get("groups") is Array or data.groups.size()!=3:
+		return false
+	for s in data.groups:
+		if not s is Dictionary or not s.get("action") in ACTIONS:
+			return false
+		for key in ["wood","metal","food","population","influence"]:
+			if not s.get(key) is int or s[key]<0 or s[key]>120:
+				return false
+	return true
+
+func restore(data: Dictionary) -> bool:
+	if not valid_snapshot(data):
+		return false
+	simulated_day = data.day
+	groups.assign(data.groups.duplicate(true))
+	return true

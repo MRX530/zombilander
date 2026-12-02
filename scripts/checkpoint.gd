@@ -2,6 +2,7 @@ extends RefCounted
 const VERSION = 1
 const DEFAULT_PATH = "user://checkpoint.cfg"
 const Arena = preload("res://scripts/arena.gd")
+const Factions = preload("res://scripts/factions.gd")
 
 static func point(value) -> bool:
 	if not value is Vector3:
@@ -25,7 +26,7 @@ static func valid(data: Dictionary) -> bool:
 	for key in ["wood","metal","kills","house_level","bat_level","bosses"]:
 		if not number(data[key],0,10000000):
 			return false
-	if not number(data.hp,0.001,100) or not number(data.house_hp,0.001,150+45.0*data.house_level) or not number(data.stamina,0,100) or not number(data.remaining,0.001,60) or not point(data.position):
+	if not number(data.hp,0.001,100) or not number(data.house_hp,0.001,150+45.0*data.house_level) or not number(data.stamina,0,100) or not number(data.remaining,0.001,90) or not point(data.position):
 		return false
 	if not data.reputation is Array or data.reputation.size()!=3:
 		return false
@@ -43,6 +44,8 @@ static func valid(data: Dictionary) -> bool:
 	for item in data.pickups:
 		if not item is Dictionary or not point(item.get("p")) or not item.get("metal") is bool or not item.get("loot") is bool:
 			return false
+	if data.has("faction_world") and (not Factions.valid_snapshot(data.faction_world) or data.faction_world.day>data.wave):
+		return false
 	return true
 
 static func capture(game) -> Dictionary:
@@ -59,7 +62,7 @@ static func capture(game) -> Dictionary:
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
+		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
 
 static func read(path: String = DEFAULT_PATH) -> Dictionary:
 	for candidate in [path,path+".bak"]:
