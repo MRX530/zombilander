@@ -175,7 +175,7 @@ func _physics_process(delta: float) -> void:
 			pending -= 1
 			spawn_clock = Rules.spawn_interval(wave)
 		update_enemies(delta)
-		update_traps()
+		update_traps(delta)
 		if player_hp <= 0 or house_hp <= 0:
 			defeat()
 		elif pending == 0 and enemies.is_empty():
@@ -383,25 +383,31 @@ func place_trap() -> bool:
 	wood -= 3
 	metal -= 1
 	var node = arena.make_trap(p)
-	traps.append({"node":node,"charges":3})
+	traps.append({"node":node,"charges":3,"cooldown":0.0})
 	notify("Trampa colocada: 3 usos.")
 	return true
 
-func update_traps() -> void:
+func update_traps(delta: float = 0.0) -> void:
 	for i in range(traps.size()-1,-1,-1):
 		var trap = traps[i]
+		trap["cooldown"] = maxf(0.0,float(trap["cooldown"])-delta)
+		if trap["cooldown"] > 0.0:
+			continue
 		var node = trap["node"] as Node3D
 		for j in range(enemies.size()-1,-1,-1):
 			var enemy_node = enemies[j]["node"] as Node3D
 			if enemy_node.position.distance_to(node.position) < 0.95:
 				damage_enemy(j,Rules.TRAP_DAMAGE,(enemy_node.position-node.position).normalized()*0.8)
 				trap["charges"] -= 1
+				trap["cooldown"] = 0.55
 				if trap["charges"] <= 0:
 					node.queue_free()
 					traps.remove_at(i)
 				break
 
 func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
+	if loot and pickups.size() >= 64:
+		return
 	var node = arena.make_pickup(pos,is_metal)
 	pickups.append({"node":node,"metal":is_metal,"loot":loot})
 

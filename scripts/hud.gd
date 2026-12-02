@@ -15,6 +15,7 @@ var stamina_bar: ProgressBar
 var health_text: Label
 var house_text: Label
 var stamina_text: Label
+var attack_text: Label
 const Rules = preload("res://scripts/rules.gd")
 
 func setup(controller) -> void:
@@ -59,6 +60,8 @@ func setup(controller) -> void:
 		var fill = StyleBoxFlat.new()
 		fill.bg_color = Color("#ad514b") if bar == health else (Color("#799b6c") if bar == house else Color("#c7ac64"))
 		bar.add_theme_stylebox_override("fill",fill)
+	attack_text = Label.new()
+	content.add_child(attack_text)
 	resources = Label.new()
 	content.add_child(resources)
 	info = Label.new()
@@ -157,6 +160,7 @@ func refresh(state) -> void:
 	house_text.text = "CASA  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
 	stamina_text.text = "RESISTENCIA  %d%%" % ceili(state.stamina)
 	stamina_bar.value = state.stamina
+	attack_text.text = "BATE · Listo" if state.attack_clock <= 0 else "BATE · Recuperando"
 	house.max_value = state.house_max
 	house.value = state.house_hp
 	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]

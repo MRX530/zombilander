@@ -81,6 +81,12 @@ func run() -> void:
 		game.update_traps()
 		check(game.enemies.is_empty(),"trap combat")
 		check(game.traps[0]["charges"]==2,"trap charge consumed")
+		game.spawn_enemy()
+		game.enemies[0]["node"].position = game.traps[0]["node"].position
+		game.update_traps(0.1)
+		check(game.traps[0]["charges"]==2,"trap cooldown prevents immediate repeat")
+		game.enemies[0]["node"].queue_free()
+		game.enemies.clear()
 	check(not game.upgrade_house(),"night upgrade blocked")
 	check(not game.place_trap(),"night trap blocked")
 	game.pending = 0
