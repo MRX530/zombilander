@@ -16,7 +16,10 @@ func store(cell: Vector2i,node: Node3D) -> void:
 		order.erase(cell)
 	entries[cell] = node
 	order.append(cell)
-	while order.size()>capacity:
+	trim(capacity)
+
+func trim(limit: int) -> void:
+	while order.size()>maxi(0,limit):
 		var oldest: Vector2i = order.pop_front()
 		var expired: Node3D = entries[oldest]
 		entries.erase(oldest)

@@ -25,6 +25,8 @@ const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 var capture = Capture.new()
 var diagnostic_travel: float = 0.0
+var memory_clock: float = 0.0
+var memory_pressure: bool = false
 var diagnostic_chunks_start: int = 0
 var diagnostic_stages_start: int = 0
 var diagnostic_prediction_hits_start: int = 0
@@ -234,7 +236,25 @@ func _process(delta: float) -> void:
 	if dead or preparing or loading: return
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
 	if quality.sample(delta): apply_quality()
+	memory_clock += delta
+	if memory_clock>=2.0:
+		memory_clock = 0.0
+		maintain_memory()
 	if capture.active: sample_diagnostic()
+
+func maintain_memory() -> void:
+	if not OS.has_feature("mobile"): return
+	var mb: float = Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0
+	# Internal soft policy, not a device memory limit; hysteresis prevents churn.
+	if mb>550.0: memory_pressure = true
+	elif mb<450.0: memory_pressure = false
+	presenter.cache.capacity = 1 if memory_pressure else 4
+	presenter.cache.trim(presenter.cache.capacity)
+	if memory_pressure:
+		for pool in [zombies.pool,human_visuals.pool,wildlife.pool]:
+			while pool.size()>1:
+				var node: Node3D = pool.pop_front()
+				node.queue_free()
 
 func start_diagnostic() -> void:
 	if capture.active: return
@@ -245,7 +265,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-validation"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-closeout"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -268,6 +288,7 @@ func sample_diagnostic() -> void:
 			"travel_m":snappedf(diagnostic_travel,0.01),"new_chunks":presenter.queue.total_built-diagnostic_chunks_start,"new_stages":presenter.completed_stages-diagnostic_stages_start,"prediction_hits_in_capture":presenter.prediction.hits-diagnostic_prediction_hits_start,
 			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
 			"prediction_hits":presenter.prediction.hits,"prediction_ready":presenter.prediction.ready.size(),"prediction_jobs":presenter.prediction.completed,
+			"memory_pressure":memory_pressure,"cached_chunks":presenter.cache.entries.size(),"cache_capacity":presenter.cache.capacity,
 			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
 			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
@@ -375,6 +396,8 @@ func _physics_process(delta: float) -> void:
 		simulation_debt -= dt
 		camp_visuals.sync(survival,humans.supplies)
 		profile_mark = capture.mark("camp_visuals",profile_mark)
+		context["distance_lod"] = true
+		context["focus"] = pos
 		humans.step(world,presenter.presented,context,dt)
 		profile_mark = capture.mark("survivor_ai",profile_mark)
 		wildlife.step(dt,world,presenter,zombies.routes,pos,ambience)

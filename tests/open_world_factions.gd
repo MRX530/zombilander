@@ -74,6 +74,8 @@ func run() -> void:
 	var routes = Routes.new()
 	var context: Dictionary = {"line_clear":routes.clear_line,"steer":routes.advance}
 	humans.step(world,world.active,context,0.2)
+	check(a.hp==100.0 and b.hp==100.0 and humans.attacks.size()==2,"mutual attacks prepare before damage")
+	for i in range(2): humans.step(world,world.active,context,0.2)
 	check(a.hp<100.0 and b.hp<100.0 and humans.factions.conflict_hits==2,"mutual hostile damage")
 	check(not world.sounds.is_empty(),"human conflict creates noise")
 	humans.sync(world,{})

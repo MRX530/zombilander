@@ -9,6 +9,8 @@ const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
 const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 var pending_strikes: Dictionary = {}
+var lod_debts: Dictionary = {}
+var lod_tick: int = 0
 const FactionSystem = preload("res://scripts/open_world/factions/faction_system.gd")
 var factions: FactionSystem
 var world_seed: int
@@ -37,6 +39,7 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 			dormant[cell][id] = active[id]
 			active.erase(id)
 			pending_strikes.erase(id)
+			lod_debts.erase(id)
 	for cell in cells:
 		if dormant.has(cell):
 			for id in dormant[cell]: active[id] = dormant[cell][id]
@@ -87,13 +90,15 @@ func hurt(id: String,damage: float) -> void:
 	if active[id].hp<=0.0:
 		active.erase(id)
 		pending_strikes.erase(id)
+		lod_debts.erase(id)
 		factions.remove(id)
 
 func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
-	var dt: float = clampf(delta,0.0,0.25)
-	if dt<=0.0: return
+	var step_dt: float = clampf(delta,0.0,0.25)
+	if step_dt<=0.0: return
+	lod_tick += 1
 	attacks.clear()
-	activity_clock -= dt
+	activity_clock -= step_dt
 	var report: bool = activity_clock<=0.0
 	if report: activity_clock = 0.9
 	var line: Callable = context.get("line_clear",Callable())
@@ -104,6 +109,18 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		factions.register(active[id])
 	for id in active.keys():
 		var actor: Dictionary = active[id]
+		var dt: float = step_dt
+		var p: Vector2 = actor.position
+		var threat: Dictionary = nearest_threat(world,p)
+		var enemy: Dictionary = factions.nearest_enemy(actor,active)
+		var focus: Vector2 = context.get("focus",Vector2.INF)
+		var distant: bool = bool(context.get("distance_lod",false)) and p.distance_squared_to(focus)>35.0*35.0 and threat.is_empty() and enemy.is_empty() and not pending_strikes.has(id) and actor.task not in ["fight","flee"]
+		if distant:
+			lod_debts[id] = minf(0.2,float(lod_debts.get(id,0.0))+step_dt)
+			if posmod(hash(id),4)!=posmod(lod_tick,4): continue
+			dt = lod_debts[id]
+		else: dt = minf(0.25,step_dt+float(lod_debts.get(id,0.0)))
+		lod_debts.erase(id)
 		actor.clock += dt
 		actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
 		Needs.advance(actor,dt)
@@ -113,9 +130,6 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			factions.remove(id)
 			continue
 		Needs.consume(actor)
-		var p: Vector2 = actor.position
-		var threat: Dictionary = nearest_threat(world,p)
-		var enemy: Dictionary = factions.nearest_enemy(actor,active)
 		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
 			threat = enemy
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
@@ -174,7 +188,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			noisy[cell].fighting = bool(noisy[cell].fighting) or actor.task=="fight"
 	for id in human_hits:
 		hurt(id,float(human_hits[id]))
-	factions.step(active,dt,available)
+	factions.step(active,step_dt,available)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]
 		world.report_activity(event.sum/float(event.count),event.count,event.fighting)

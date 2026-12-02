@@ -39,6 +39,7 @@ var solid_shapes: Dictionary = {}
 var quality_level: int = 2
 const Prediction = preload("res://scripts/open_world/streaming/chunk_prediction.gd")
 var prediction = Prediction.new()
+const BuildingCluster = preload("res://scripts/open_world/terrain/building_cluster.gd")
 var staged: Dictionary = {}
 var stage_peak_usec: int = 0
 var completed_stages: int = 0
@@ -123,6 +124,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	var chunk: Node3D = presented[cell]
 	if int(chunk.get_meta("lod",-1))==tier: return
 	chunk.set_meta("lod",tier)
+	BuildingCluster.set_far(chunk,tier!=DetailPolicy.NEAR)
 	for child in chunk.get_children():
 		if child.has_meta("building_id"):
 			child.set_detail(tier==DetailPolicy.NEAR and quality_level>0)
@@ -186,6 +188,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	for descriptor in props: add_prop(chunk,cell,descriptor)
 	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
 	add_cover(chunk,cell,cover_data)
+	BuildingCluster.prepare(chunk)
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
 	var body = StaticBody3D.new()
@@ -203,12 +206,20 @@ func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> vo
 
 func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	var local: Vector2 = data.position-Vector2(cell)*Grid.CHUNK_SIZE
-	var tree = Node3D.new()
-	tree.position = Vector3(local.x,float(data.ground)-0.15,local.y)
-	tree.set_meta("tree_collision",true)
-	chunk.add_child(tree)
+	var body: StaticBody3D = chunk.get_node_or_null("TreeCollision")
+	if body==null:
+		body = StaticBody3D.new()
+		body.name = "TreeCollision"
+		body.set_meta("tree_collision",true)
+		chunk.add_child(body)
 	var trunk_height: float = float(data.height)*0.68
-	add_solid(tree,Vector3(0,trunk_height*0.5,0),Vector3(0.45,trunk_height,0.45),"Tree")
+	var size = Vector3(0.45,trunk_height,0.45)
+	var collision = CollisionShape3D.new()
+	var shape = BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	collision.position = Vector3(local.x,float(data.ground)-0.15+trunk_height*0.5,local.y)
+	body.add_child(collision)
 
 func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Transform3D],kind: String) -> void:
 	if transforms.is_empty(): return
@@ -349,8 +360,13 @@ func advance_stage() -> bool:
 	elif staged.phase==3:
 		build_tree_batches(chunk,cell,staged.data.trees)
 		staged.phase = 4
-	else:
+	elif staged.phase==4:
 		add_cover(chunk,cell,staged.data.cover)
+		staged.phase = 5
+		return true
+	else:
+		# Promotion after cross-building batching.
+		BuildingCluster.prepare(chunk)
 		presented[cell] = chunk
 		apply_lod(cell,DetailPolicy.tier(cell,last_center))
 		chunk.show()

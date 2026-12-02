@@ -65,14 +65,23 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				body.add_child(visual)
 				visual.configure(false,variant)
 			body.position = at
+			body.set_meta("target_position",at)
 			actors[id] = body
 			created += 1
 		var body: Node3D = actors[id]
-		var moving: bool = body.position.distance_to(at)>0.005
-		body.position = at
+		var previous: Vector3 = body.get_meta("target_position",at)
+		var moving: bool = previous.distance_to(at)>0.005
+		body.set_meta("target_position",at)
 		var facing: Vector2 = actor.facing
-		body.rotation.y = atan2(-facing.x,-facing.y)
+		body.set_meta("target_yaw",atan2(-facing.x,-facing.y))
+		if body.position.distance_to(at)>3.0: body.position = at
 		var visual: Visual = body.get_child(0)
 		if population.attacks.has(id): visual.strike(0,0.10,0.22)
 		visual.animate(moving,delta,1.0)
 		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))
+
+func _process(delta: float) -> void:
+	var weight: float = 1.0-exp(-28.0*delta)
+	for body in actors.values():
+		body.position = body.position.lerp(body.get_meta("target_position",body.position),weight)
+		body.rotation.y = lerp_angle(body.rotation.y,float(body.get_meta("target_yaw",body.rotation.y)),weight)

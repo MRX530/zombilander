@@ -12,6 +12,8 @@ var visited: Dictionary = {}
 var dead_ids: Dictionary = {}
 var seed_value: int
 var debt: float = 0.0
+var far_debts: Dictionary = {}
+var lod_tick: int = 0
 var last_cells: Array = []
 
 func setup(value: int) -> void:
@@ -43,6 +45,7 @@ func sync(terrain,routes) -> void:
 func remove_animal(id: String,killed: bool) -> void:
 	if killed: dead_ids[id] = true
 	animals.erase(id)
+	far_debts.erase(id)
 	release_visual(id)
 
 func hurt(id: String,damage: float) -> void:
@@ -60,13 +63,13 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 	sync(terrain,routes)
 	debt += delta
 	if debt<INTERVAL: return
-	var dt: float = minf(debt,0.4)
-	debt -= dt
+	var step_dt: float = minf(debt,0.4)
+	debt -= step_dt
+	lod_tick += 1
 	for id in animals:
 		var a: Dictionary = animals[id]
 		var p: Vector2 = a.position
-		a.clock -= dt
-		a.noise = maxf(0.0,float(a.noise)-dt)
+		var dt: float = step_dt
 		var threat: Vector2 = Vector2.INF
 		var best: float = 49.0
 		var lo: Vector2i = Grid.cell_at(p-Vector2.ONE*7.0)
@@ -81,6 +84,14 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 						best = d
 						threat = z.position
 		if focus.distance_squared_to(p)<9.0 and not threat.is_finite(): threat = focus
+		if not threat.is_finite() and p.distance_squared_to(focus)>35.0*35.0:
+			far_debts[id] = minf(0.8,float(far_debts.get(id,0.0))+step_dt)
+			if posmod(hash(id),3)!=posmod(lod_tick,3): continue
+			dt = far_debts[id]
+		else: dt = minf(0.8,step_dt+float(far_debts.get(id,0.0)))
+		far_debts.erase(id)
+		a.clock -= dt
+		a.noise = maxf(0.0,float(a.noise)-dt)
 		if threat.is_finite():
 			a.state = "flee"
 			var away: Vector2 = (p-threat).normalized()
@@ -108,6 +119,7 @@ func release_visual(id: String) -> void:
 	if not visuals.has(id): return
 	var node: Node3D = visuals[id]
 	node.hide()
+	node.remove_meta("target_position")
 	node.process_mode = Node.PROCESS_MODE_DISABLED
 	pool.append(node)
 	visuals.erase(id)
@@ -139,8 +151,16 @@ func prepare_visuals(focus: Vector2,terrain) -> void:
 				created += 1
 			var node: Node3D = visuals[id]
 			var local: Vector2 = terrain.origin.to_local(a.position)
-			node.position = Vector3(local.x,terrain.field.height_at(a.position.x,a.position.y),local.y)
-			node.rotation.y = atan2(-a.facing.x,-a.facing.y)
+			var at = Vector3(local.x,terrain.field.height_at(a.position.x,a.position.y),local.y)
+			if not node.has_meta("target_position") or node.position.distance_to(at)>3.0: node.position = at
+			node.set_meta("target_position",at)
+			node.set_meta("target_yaw",atan2(-a.facing.x,-a.facing.y))
 			node.pose(a.state)
 		elif visuals.has(id):
 			release_visual(id)
+
+func _process(delta: float) -> void:
+	var weight: float = 1.0-exp(-12.0*delta)
+	for node in visuals.values():
+		node.position = node.position.lerp(node.get_meta("target_position",node.position),weight)
+		node.rotation.y = lerp_angle(node.rotation.y,float(node.get_meta("target_yaw",node.rotation.y)),weight)
