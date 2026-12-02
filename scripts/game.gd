@@ -12,6 +12,9 @@ const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 const FactionWorld = preload("res://scripts/faction_world.gd")
 const Armory = preload("res://scripts/armory.gd")
+const PlayerMotion = preload("res://scripts/player_motion.gd")
+const PlayerView = preload("res://scripts/player_view.gd")
+const CombatGeometry = preload("res://scripts/combat_geometry.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -54,7 +57,11 @@ var message_clock: float = 0.0
 var models_ready: bool = false
 var stamina: float = 100.0
 var exhausted: bool = false
-const CAMERA_OFFSET = Vector3(12,18,12)
+const CAMERA_OFFSET = PlayerView.OFFSET
+var motion = PlayerMotion.new()
+var attack_buffer: float = 0.0
+var dodge_requested: bool = false
+var attack_release_required: bool = false
 var camera_zoom: float = 20.0
 var aim_direction: Vector3 = Vector3.FORWARD
 var hud_clock: float = 0.0
@@ -138,6 +145,8 @@ func begin_day() -> void:
 	spawn_slot = 0
 	pending = 0
 	stamina = 100.0
+	motion.reset()
+	attack_buffer = 0.0
 	exhausted = false
 	sprinting = false
 	arena.set_night(false)
@@ -173,17 +182,24 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
 		set_paused(true)
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and (phase==Phase.DAY or phase==Phase.NIGHT):
+		set_paused(not paused)
+		get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			camera_zoom = maxf(12.0,camera_zoom-1.5)
+			camera_zoom = maxf(PlayerView.MIN_ZOOM,camera_zoom-1.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			camera_zoom = minf(29.0,camera_zoom+1.5)
+			camera_zoom = minf(PlayerView.MAX_ZOOM,camera_zoom+1.5)
+		elif event.button_index == MOUSE_BUTTON_LEFT and not attack_release_required:
+			attack_buffer = 0.16
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
-			KEY_ESCAPE:
-				if phase == Phase.DAY or phase == Phase.NIGHT:
-					set_paused(not paused)
+			KEY_SPACE:
+				if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
+					dodge_requested = true
 			KEY_ENTER:
 				if not paused:
 					begin_night()
@@ -200,10 +216,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not paused:
 					place_trap()
 			KEY_TAB:
-				if phase == Phase.DAY or phase == Phase.NIGHT:
+				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					hud.toggle_details()
 			KEY_M:
-				if phase == Phase.DAY or phase == Phase.NIGHT:
+				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					hud.toggle_map()
 			KEY_C:
 				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
@@ -245,8 +261,12 @@ func _physics_process(delta: float) -> void:
 	update_camera(delta)
 	update_aim()
 	attack_clock = maxf(0.0,attack_clock-delta)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and attack_clock<=0 and aim_marker.visible:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		attack_release_required = false
+	if not attack_release_required and (attack_buffer>0.0 or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) and attack_clock<=0.0 and aim_marker.visible and motion.dodge_time<=0.0:
+		attack_buffer = 0.0
 		attack()
+	attack_buffer = maxf(0.0,attack_buffer-delta)
 	collect()
 	if phase == Phase.DAY:
 		companions.step(delta)
@@ -274,56 +294,66 @@ func _physics_process(delta: float) -> void:
 		hud_clock = 0.10
 		hud.refresh(self)
 
-func _process(_delta: float) -> void:
-	if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
-		update_aim()
-
 func update_camera(delta: float, snap: bool = false) -> void:
-	# Fixed orientation and exact follow: movement axes do not change when the player moves.
-	camera.position = player.position+CAMERA_OFFSET
-	camera.look_at(camera.position-CAMERA_OFFSET+Vector3(0,0.5,0))
-	camera.size = camera_zoom if snap else lerpf(camera.size,camera_zoom,1.0-exp(-12.0*delta))
+	PlayerView.follow(camera,player.position,camera_zoom,delta,snap)
 	arena.set_house_faded(crosses_house(camera.position,player.position))
 
 func movement_direction(input_vector: Vector2) -> Vector3:
-	var right = Vector3(CAMERA_OFFSET.z,0,-CAMERA_OFFSET.x).normalized()
-	var forward = Vector3(-CAMERA_OFFSET.x,0,-CAMERA_OFFSET.z).normalized()
-	return (right*input_vector.x+forward*input_vector.y).limit_length(1.0)
+	return PlayerView.movement(input_vector)
 
 func aim_at_screen(screen: Vector2) -> Vector3:
-	var hit = Plane(Vector3.UP,player.position.y).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
-	return hit if hit is Vector3 else player.position
+	return PlayerView.aim(camera,screen,player.position)
 
 func update_aim() -> void:
 	var mouse = get_viewport().get_mouse_position()
 	var target = aim_at_screen(mouse)
-	var direction = target-player.position
-	direction.y = 0.0
-	aim_marker.visible = direction.length_squared()>0.04 and get_viewport().get_visible_rect().has_point(mouse)
+	var direction = PlayerView.horizontal_direction(player.position,target)
+	aim_marker.visible = direction!=Vector3.ZERO and get_viewport().get_visible_rect().has_point(mouse)
 	if aim_marker.visible:
-		aim_direction = direction.normalized()
-		aim_marker.position = Vector3(target.x,0.07,target.z)
+		aim_direction = direction
+		aim_marker.position = target
 		player.look_at(player.position+aim_direction)
 
 func move_player(delta: float) -> void:
 	var x = float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
 	var y = float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
-	var direction = movement_direction(Vector2(x,y))
-	if exhausted and stamina >= 35.0:
+	move_with_input(Vector2(x,y),Input.is_physical_key_pressed(KEY_SHIFT),delta)
+
+func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
+	var direction = movement_direction(input_vector)
+	if exhausted and stamina>=35.0:
 		exhausted = false
-	sprinting = Input.is_physical_key_pressed(KEY_SHIFT) and direction.length_squared() > 0.01 and not exhausted and stamina > 0.0
-	stamina = Rules.stamina_after(stamina,sprinting,delta)
-	if stamina <= 0.0:
+	if dodge_requested:
+		dodge_requested = false
+		try_dodge(direction)
+	var dodging = motion.dodge_time>0.0
+	sprinting = run and direction.length_squared()>0.01 and not exhausted and stamina>0.0 and not dodging
+	if not dodging:
+		stamina = Rules.stamina_after(stamina,sprinting,delta)
+	if stamina<=0.0:
 		exhausted = true
-	player.velocity = direction * (6.9 if sprinting else 4.7)
-	player.velocity.y = -2
+	player.velocity = motion.step(direction,sprinting,delta)
+	player.velocity.y = -2.0
+	var previous_position = player.position
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x,-Arena.LIMIT,Arena.LIMIT)
 	player.position.z = clampf(player.position.z,-Arena.LIMIT,Arena.LIMIT)
-	visual.animate(direction.length()>0.05,delta)
+	var actual = (player.position-previous_position)/maxf(delta,0.0001)
+	motion.after_collision(actual)
+	visual.animate(Vector2(actual.x,actual.z).length()>0.1,delta)
+
+func try_dodge(direction: Vector3) -> bool:
+	if paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
+		return false
+	if not motion.start_dodge(direction if direction.length_squared()>0.01 else -player.global_basis.z,stamina):
+		return false
+	stamina -= PlayerMotion.DODGE_COST
+	attack_buffer = 0.0
+	audio_feedback.play_effect("dodge")
+	return true
 
 func attack() -> void:
-	if attack_clock>0 or paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
+	if attack_clock>0 or paused or motion.dodge_time>0.0 or (phase!=Phase.DAY and phase!=Phase.NIGHT):
 		return
 	if armory.selected==Armory.CROSSBOW:
 		if not armory.take_shot():
@@ -340,42 +370,30 @@ func attack() -> void:
 	visual.strike()
 	audio_feedback.play_effect("swing")
 	var facing = -player.global_basis.z
-	var reach = 2.05 if armory.selected==Armory.AXE else 2.25
-	var arc = 0.55 if armory.selected==Armory.AXE else 0.28
-	for i in range(enemies.size()-1,-1,-1):
-		var e = enemies[i]
-		var node = e["node"] as Node3D
-		var d = node.position-player.position
-		d.y = 0
-		if d.length()>reach or facing.dot(d.normalized())<arc or crosses_house(player.position,node.position):
-			continue
-		damage_enemy(i,armory.damage(bat_level),d.normalized()*(1.7 if armory.selected==Armory.AXE else 1.15))
+	var positions: Array[Vector3] = []
+	for enemy in enemies:
+		positions.append(enemy["node"].position)
+	var axe = armory.selected==Armory.AXE
+	var targets = CombatGeometry.melee_targets(player.position,facing,positions,2.05 if axe else 2.25,0.55 if axe else 0.28,2 if axe else 3)
+	# Removal is indexed back-to-front; nearest selection happens in the geometry module.
+	targets.sort()
+	targets.reverse()
+	for index in targets:
+		var direction = CombatGeometry.flat(enemies[index]["node"].position-player.position).normalized()
+		damage_enemy(index,armory.damage(bat_level),direction*(1.7 if axe else 1.15))
 
 func ranged_attack() -> void:
-	var direction = -player.global_basis.z
-	direction.y = 0.0
-	direction = direction.normalized()
-	var origin = player.position
-	var distance = 13.0
-	# Limit the shot to the first intervening obstacle.
-	for step in range(1,53):
-		var end = origin+direction*float(step)*0.25
-		if blocks_zombie(end):
-			distance = float(step-1)*0.25
-			break
-	var hit = -1
-	for i in range(enemies.size()):
-		var target: Vector3 = enemies[i]["node"].position-origin
-		target.y = 0.0
-		var along = direction.dot(target)
-		var lateral = (target-direction*along).length()
-		if along>0.0 and along<distance and lateral<0.56:
-			hit = i
-			distance = along
-	if hit>=0:
-		damage_enemy(hit,armory.damage(bat_level),direction*0.55)
-	if distance>0.1:
-		create_tracer(origin+Vector3(0,1.15,0),direction,distance)
+	var direction = CombatGeometry.flat(-player.global_basis.z).normalized()
+	var positions: Array[Vector3] = []
+	var radii: Array[float] = []
+	for enemy in enemies:
+		positions.append(enemy["node"].position)
+		radii.append(0.75 if enemy["kind"]==3 else (0.55 if enemy["kind"]==2 else 0.43))
+	var hit = CombatGeometry.first_hit(player.position,direction,positions,radii,13.0)
+	if hit.index>=0:
+		damage_enemy(hit.index,armory.damage(bat_level),direction*0.55)
+	if hit.distance>0.1:
+		create_tracer(player.position+Vector3(0,0.9,0),direction,hit.distance)
 
 func create_tracer(origin: Vector3,direction: Vector3,distance: float) -> void:
 	var node = MeshInstance3D.new()
@@ -400,6 +418,8 @@ func update_tracers(delta: float) -> void:
 			tracers.remove_at(i)
 
 func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
+	if index<0 or index>=enemies.size() or amount<=0.0 or not is_finite(amount):
+		return
 	var e = enemies[index]
 	var node = e["node"] as Node3D
 	e["hp"] -= amount
@@ -416,19 +436,20 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 		node.queue_free()
 		enemies.remove_at(index)
 		return
-	e["stagger"] = 0.20
-	e["windup"] = 0.0
-	e["cooldown"] = maxf(e["cooldown"],0.35)
-	var target = node.position+impulse
-	if not inside_house(target,0.32) and not inside_bench(target):
-		node.position = Vector3(clampf(target.x,-Arena.LIMIT,Arena.LIMIT),0,clampf(target.z,-Arena.LIMIT,Arena.LIMIT))
+	var heavy = int(e["kind"])>=2 and int(e["kind"])<=3
+	if not heavy or float(e["windup"])<=0.0:
+		e["stagger"] = 0.08 if heavy else 0.20
+		e["windup"] = 0.0
+		e["cooldown"] = maxf(e["cooldown"],0.20 if heavy else 0.35)
+	node.position = CombatGeometry.knockback(node.position,impulse*(0.35 if heavy else 1.0))
 	refresh_enemy_label(e)
 
 func refresh_enemy_label(e: Dictionary) -> void:
 	var label = e["label"] as Label3D
 	var ratio = clampf(float(e["hp"])/float(e["max_hp"]),0.0,1.0)
 	var filled = ceili(ratio*8)
-	label.text = String(e["kind_name"])+"\n"+"■".repeat(filled)+"□".repeat(8-filled)
+	label.text = ("COLOSO\n" if e["kind"]==3 else "")+"■".repeat(filled)+"□".repeat(8-filled)
+	label.visible = e["kind"]==3 or ratio<0.999 or float(e["windup"])>0.0
 	if float(e["windup"]) > 0.0:
 		label.text += "\n¡ATAQUE!"
 		label.modulate = Color("#ffb245")
@@ -471,8 +492,8 @@ func spawn_enemy() -> void:
 	var label = Label3D.new()
 	label.position.y = 2.05
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 36
-	label.pixel_size = 0.005
+	label.font_size = 26
+	label.pixel_size = 0.0045
 	label.outline_size = 8
 	node.add_child(label)
 	if kind == 1:
@@ -578,12 +599,14 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
 	if int(e["attack_ally"])>=0:
 		var index = int(e["attack_ally"])
+		if index>=companions.members.size() or companions.members[index]["hp"]<=0.0:
+			return
 		var ally_position: Vector3 = companions.members[index]["node"].position
 		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position):
 			companions.hurt(index,8*factor)
 			audio_feedback.play_effect("hurt")
 	elif e["attack_player"]:
-		if player_invulnerability <= 0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
+		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
 			player_hp = maxf(0,player_hp-8*factor)
 			player_invulnerability = 0.45
 			audio_feedback.play_effect("hurt")
@@ -635,14 +658,19 @@ func update_traps(delta: float = 0.0) -> void:
 				break
 
 func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
-	if loot and pickups.size() >= 64:
-		return
+	if loot:
+		var count = 0
+		for item in pickups:
+			if item["loot"]:
+				count += 1
+		if count>=64:
+			return
 	var node = arena.make_pickup(pos,is_metal)
 	pickups.append({"node":node,"metal":is_metal,"loot":loot})
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
-		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15:
+		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position):
 			collect_pickup(i)
 
 func collect_pickup(index: int) -> void:
@@ -738,6 +766,8 @@ func repair_house() -> bool:
 	return true
 
 func finish_wave() -> void:
+	if phase!=Phase.NIGHT or pending>0 or not enemies.is_empty():
+		return
 	best = maxi(best,wave)
 	save_record()
 	wood += int(wave_plan.get("wood",2))
@@ -750,8 +780,12 @@ func finish_wave() -> void:
 	save_checkpoint()
 
 func defeat() -> void:
+	if phase!=Phase.DAY and phase!=Phase.NIGHT:
+		return
 	Checkpoint.erase(checkpoint_path)
 	phase = Phase.DEFEAT
+	attack_buffer = 0.0
+	dodge_requested = false
 	aim_marker.hide()
 	visual.set_frozen(true)
 	companions.freeze(true)
@@ -765,8 +799,17 @@ func notify(value: String) -> void:
 	message_clock = 4
 
 func set_paused(value: bool) -> void:
+	if phase!=Phase.DAY and phase!=Phase.NIGHT:
+		return
+	if paused==value:
+		return
 	paused = value
-	aim_marker.visible = not value and (phase == Phase.DAY or phase == Phase.NIGHT)
+	attack_buffer = 0.0
+	dodge_requested = false
+	attack_release_required = true
+	aim_marker.hide()
+	motion.velocity = Vector3.ZERO
+	player.velocity = Vector3.ZERO
 	visual.set_frozen(value)
 	companions.freeze(value)
 	faction_world.freeze(value)
@@ -808,7 +851,7 @@ func resume_game() -> bool:
 		var member = companions.members.back()
 		member["hp"] = float(item.hp)
 		member["morale"] = float(item.morale)
-		member["node"].position = Vector3(item.p.x,0,item.p.z)
+		member["node"].position = Navigation.free_point(item.p)
 		companions.refresh_label(member)
 	wave = data.wave
 	difficulty = data.difficulty
@@ -824,7 +867,7 @@ func resume_game() -> bool:
 	remaining = data.remaining
 	stamina = data.stamina
 	exhausted = stamina<=0.0
-	player.position = Vector3(data.position.x,0,data.position.z)
+	player.position = Navigation.free_point(data.position)
 	update_camera(0.0,true)
 	wave_seed = data.seed
 	factions.reputation.assign(data.reputation)

@@ -25,6 +25,7 @@ var details_open: bool = false
 var map_enabled: bool = true
 var context_panel: PanelContainer
 var context_text: Label
+var dodge_text: Label
 const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
@@ -43,7 +44,7 @@ func setup(controller) -> void:
 	damage_overlay.color = Color(0.85,0.07,0.04,0.0)
 	panel = PanelContainer.new()
 	panel.position = Vector2(12,12)
-	panel.custom_minimum_size = Vector2(222,0)
+	panel.custom_minimum_size = Vector2(208,0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(panel)
 	var compact_style = style(Color(0.045,0.065,0.06,0.74),Color(0.4,0.5,0.43,0.6),5)
@@ -52,17 +53,24 @@ func setup(controller) -> void:
 	content.add_theme_constant_override("separation",3)
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(content)
-	stats = compact_label(content,14,Color("#ead3a2"))
+	stats = compact_label(content,13,Color("#ead3a2"))
 	info = compact_label(content,12)
-	health_text = compact_label(content,12)
-	health = make_bar(content,Color("#b65750"),100.0)
-	house_text = compact_label(content,12)
-	house = make_bar(content,Color("#799b6c"),150.0)
-	stamina_text = compact_label(content,11)
-	stamina_bar = make_bar(content,Color("#c7ac64"),100.0)
+	var life_row = vitals_row(content)
+	health_text = compact_label(life_row,11)
+	health = make_bar(life_row,Color("#b65750"),100.0)
+	var base_row = vitals_row(content)
+	house_text = compact_label(base_row,11)
+	house = make_bar(base_row,Color("#799b6c"),150.0)
+	var energy_row = vitals_row(content)
+	stamina_text = compact_label(energy_row,11)
+	stamina_bar = make_bar(energy_row,Color("#c7ac64"),100.0)
 	resources = compact_label(content,12)
 	attack_text = compact_label(content,12)
 	social_text = compact_label(content,11)
+	dodge_text = compact_label(content,11)
+	for item in [stats,info,resources,attack_text,social_text,dodge_text]:
+		item.clip_text = true
+		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	# Messages and contextual controls are separate from vital statistics.
 	message = Label.new()
 	message.add_theme_font_size_override("font_size",15)
@@ -132,11 +140,20 @@ func compact_label(parent: Control, font_size: int, color: Color = Color("#e3dfc
 	parent.add_child(label)
 	return label
 
+func vitals_row(parent: Control) -> HBoxContainer:
+	var row = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",5)
+	parent.add_child(row)
+	return row
+
 func make_bar(parent: Control,color: Color,maximum: float) -> ProgressBar:
 	var bar = ProgressBar.new()
 	bar.max_value = maximum
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(205,5)
+	bar.custom_minimum_size = Vector2(64,7)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill = StyleBoxFlat.new()
 	fill.bg_color = color
@@ -212,10 +229,10 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.5.1 · Defiende tu hogar",17)
+	heading("ALPHA 0.6 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
-	heading("WASD · Shift · Clic · Rueda: zoom",14)
+	heading("WASD · Shift correr · Espacio esquivar",14)
 	heading("Tab: detalles · M: mapa · C: aliados",13)
 	if game.has_checkpoint():
 		action("Continuar partida guardada",func(): game.resume_game())
@@ -246,6 +263,9 @@ func show_pause(value: bool) -> void:
 	action("Volver al menú (último guardado)",func(): game.restart())
 
 func show_defeat(wave: int,kills: int) -> void:
+	context_panel.hide()
+	details_panel.hide()
+	message.hide()
 	clear_menu()
 	damage_overlay.color.a = 0.0
 	heading("FIN DE PARTIDA",28)
@@ -255,6 +275,9 @@ func show_defeat(wave: int,kills: int) -> void:
 func show_error(reason: String) -> void:
 	panel.hide()
 	minimap.hide()
+	context_panel.hide()
+	details_panel.hide()
+	message.hide()
 	clear_menu()
 	heading("Recursos no disponibles")
 	var label = Label.new()
@@ -268,15 +291,16 @@ func refresh(state) -> void:
 	damage_overlay.color.a = clampf(float(state.player_invulnerability)*0.36,0.0,0.16)
 	stats.text = "DÍA %d  ·  %s" % [state.wave,"PREPARACIÓN" if state.phase==1 else "HORDA"]
 	info.text = "%ds hasta la noche" % ceili(state.remaining) if state.phase==1 else "%d enemigos restantes" % (state.pending+state.enemies.size())
-	health_text.text = "Vida  %d / 100" % ceili(state.player_hp)
+	health_text.text = "Vida %d/100" % ceili(state.player_hp)
 	health.value = state.player_hp
-	house_text.text = "Casa  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
-	stamina_text.text = "Resistencia  %d%%" % ceili(state.stamina)
+	house_text.text = "Casa %d/%d" % [ceili(state.house_hp),ceili(state.house_max)]
+	stamina_text.text = "Energía %d%%" % ceili(state.stamina)
 	stamina_bar.value = state.stamina
 	house.max_value = state.house_max
 	house.value = state.house_hp
 	resources.text = "Mad. %d   Met. %d   Bajas %d" % [state.wood,state.metal,state.kills]
 	attack_text.text = state.armory.status()
+	dodge_text.text = "Espacio: esquiva" if state.motion.dodge_cooldown<=0.0 and state.stamina>=24.0 else "Esquiva no disponible"
 	social_text.text = "Aliados "+state.companions.summary()+" [C]"
 	message.text = state.message if state.message_clock>0 else ""
 	var active = not state.paused and (state.phase==1 or state.phase==2)
@@ -288,7 +312,7 @@ func refresh(state) -> void:
 		context_text.text = "%s · %s\n%d: %s" % [Factions.NAMES[index],state.factions.relation(index),index+1,state.factions.offer_text(index)]
 	details_panel.visible = active and details_open
 	if details_open:
-		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política","J arma · R recargar · T trampa · Enter noche","","MEJORAS EN LA MESA",
+		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
 			"E: %d madera + 1 metal" % Rules.house_cost(state.house_level),
 			"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
 		for i in range(3):

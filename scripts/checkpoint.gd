@@ -22,7 +22,7 @@ static func valid(data: Dictionary) -> bool:
 	for key in ["wave","wood","metal","kills","house_level","bat_level","bosses","seed","difficulty","traded","policy"]:
 		if not data[key] is int:
 			return false
-	if not number(data.wave,1,100000) or not number(data.difficulty,0,2) or not number(data.policy,0,2) or not number(data.traded,0,data.wave) or not number(data.seed,0,4294967295.0):
+	if not number(data.wave,1,100000) or not number(data.difficulty,0,2) or not number(data.policy,0,3) or not number(data.traded,0,data.wave) or not number(data.seed,0,4294967295.0):
 		return false
 	for key in ["wood","metal","kills","house_level","bat_level","bosses"]:
 		if not number(data[key],0,10000000):

@@ -76,9 +76,9 @@ func take_shot() -> bool:
 
 func damage(bat_level: int) -> float:
 	if selected==AXE:
-		return 62.0
+		return 62.0+4.0*mini(bat_level,8)
 	if selected==CROSSBOW:
-		return 76.0
+		return 76.0+3.0*mini(bat_level,8)
 	return Rules.bat_damage(bat_level)
 
 func interval(bat_level: int) -> float:

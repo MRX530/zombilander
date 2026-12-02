@@ -7,6 +7,9 @@ const Navigation = preload("res://scripts/navigation.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Armory = preload("res://scripts/armory.gd")
+const Motion = preload("res://scripts/player_motion.gd")
+const View = preload("res://scripts/player_view.gd")
+const Geometry = preload("res://scripts/combat_geometry.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -20,6 +23,31 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	var motor = Motion.new()
+	var velocity = motor.step(Vector3.FORWARD,false,0.016)
+	check(velocity.length()>0.0 and velocity.length()<Motion.WALK_SPEED,"accelerated start")
+	for i in range(30):
+		motor.step(Vector3.FORWARD,true,0.016)
+	check(is_equal_approx(motor.velocity.length(),Motion.RUN_SPEED),"sprint speed cap")
+	for i in range(20):
+		motor.step(Vector3.ZERO,false,0.016)
+	check(motor.velocity.is_zero_approx(),"braking stops movement")
+	check(not motor.start_dodge(Vector3.FORWARD,10),"dodge stamina gate")
+	check(motor.start_dodge(Vector3.FORWARD,100),"dodge starts")
+	check(not motor.start_dodge(Vector3.RIGHT,100),"dodge cooldown gate")
+	check(is_equal_approx(motor.step(Vector3.ZERO,false,0.016).length(),Motion.DODGE_SPEED),"dodge speed")
+	check(is_equal_approx(View.movement(Vector2.ONE).length(),1.0),"diagonal normalization")
+	check(is_zero_approx(View.movement(Vector2(1,0)).dot(View.movement(Vector2(0,1)))),"movement orthogonal")
+	var targets: Array[Vector3] = [Vector3(10,0,7),Vector3(10,0,9),Vector3(10,0,11)]
+	check(Geometry.melee_targets(Vector3(10,0,10),Vector3.FORWARD,targets,2.0,0.28,3)==[1],"melee reach and facing")
+	var blocked_targets: Array[Vector3] = [Vector3(-5,0,1.0)]
+	check(Geometry.melee_targets(Vector3(-5,0,3.0),Vector3.FORWARD,blocked_targets,2.25,0.28,3).is_empty(),"bench blocks melee")
+	var shot_positions: Array[Vector3] = [Vector3(10,0,4),Vector3(10,0,7)]
+	var radii: Array[float] = [0.45,0.45]
+	check(Geometry.first_hit(Vector3(10,0,10),Vector3.FORWARD,shot_positions,radii,13.0).index==1,"nearest ranged collision")
+	var wall_targets: Array[Vector3] = [Vector3(0,0,-8)]
+	check(Geometry.first_hit(Vector3(0,0,2),Vector3.FORWARD,wall_targets,radii,13.0).index==-1,"wall blocks ranged attack")
+	check(Geometry.knockback(Vector3(-4,0,-3),Vector3(8,0,0)).x< -3.2,"knockback cannot tunnel through house")
 	check(Navigation.segment_hits(Vector3(-10,0,-3),Vector3(10,0,-3),Vector3(0,0,-3),Vector2(3,2.5)),"long segment collision")
 	check(not Navigation.blocked(Vector3(-10,0,10),Vector3(10,0,10)),"clear navigation line")
 	var waypoint = Navigation.waypoint(Vector3(-9,0,-3),Vector3(9,0,-3))
@@ -88,6 +116,7 @@ func run() -> void:
 	game.hud.toggle_map()
 	var screen = game.get_viewport().get_visible_rect().get_center()+Vector2(100,-65)
 	game.update_camera(0.0,true)
+	check(game.camera.unproject_position(game.aim_at_screen(screen)).distance_to(screen)<0.5,"screen to world to screen aiming")
 	var direction_before = game.movement_direction(Vector2(0,1))
 	var aim_before = game.aim_at_screen(screen)-game.player.position
 	game.player.position += Vector3(5,0,2)
@@ -99,7 +128,13 @@ func run() -> void:
 	game.companions.policy = 3
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Seguir","follow policy")
+	check(game.save_checkpoint(),"follow policy persists")
 	game.companions.policy = 0
+	var energy = game.stamina
+	check(game.try_dodge(Vector3.RIGHT),"player dodge integration")
+	check(is_equal_approx(game.stamina,energy-Motion.DODGE_COST),"dodge consumes stamina")
+	game.motion.reset()
+	game.stamina = 100.0
 	game.companions.members[0]["hp"] = 20.0
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Retirarse","injured ally retreats")
@@ -143,6 +178,7 @@ func run() -> void:
 	var invalid = saved.duplicate(true)
 	invalid["wave"] = -1
 	check(not Checkpoint.valid(invalid),"reject invalid checkpoint")
+	game.player.position = Vector3(-5,0,5)
 	game.begin_night()
 	check(not game.save_checkpoint(),"night checkpoint blocked")
 	check(game.pending==7,"night pending")
@@ -220,8 +256,9 @@ func run() -> void:
 	resumed.attack()
 	check(resumed.enemies.is_empty() and not resumed.armory.loaded,"ranged hit and ammunition consumption")
 	resumed.queue_free()
+	game.attack_buffer = 0.15
 	game.set_paused(true)
-	check(game.paused,"pause")
+	check(game.paused and game.attack_buffer==0.0 and game.attack_release_required,"pause clears attack input")
 	game.set_paused(false)
 	game.defeat()
 	check(game.phase==3,"defeat")

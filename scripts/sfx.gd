@@ -13,6 +13,7 @@ func _ready() -> void:
 	streams["pickup"] = make_sound(0.12,520.0,880.0,0.02)
 	streams["shot"] = make_sound(0.12,260.0,45.0,0.78)
 	streams["reload"] = make_sound(0.18,390.0,180.0,0.40)
+	streams["dodge"] = make_sound(0.16,115.0,65.0,0.35)
 	for i in range(8):
 		var voice = AudioStreamPlayer.new()
 		voice.volume_db = -14.0
