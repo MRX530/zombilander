@@ -1,7 +1,17 @@
 extends Control
 const NONE = -999
 const PREVIEW_FINGER = -100
-const DEAD_ZONE = 0.13
+const DEAD_ZONE = 0.09
+const FIRE_START = 0.72
+const FIRE_STOP = 0.48
+const AIM_MEMORY_SECONDS = 0.45
+var floating_sticks: bool = true
+var auto_attack: bool = true
+var aim_firing: bool = false
+var aim_memory: float = 0.0
+var move_origin: Vector2
+var aim_origin: Vector2
+var menu_page: int = 0
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
 var game
@@ -19,6 +29,8 @@ var sprint_latched: bool = false
 var safe: Rect2
 var move_center: Vector2
 var aim_center: Vector2
+var move_zone: Rect2
+var aim_zone: Rect2
 var radius: float = 70.0
 var buttons: Dictionary = {}
 var menu_buttons: Dictionary = {}
@@ -28,7 +40,7 @@ func setup(controller) -> void:
 	game = controller
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	resized.connect(layout)
+	resized.connect(on_resize)
 	layout()
 	hide()
 
@@ -51,11 +63,19 @@ func clear_input() -> void:
 	fire_id = NONE
 	move_axis = Vector2.ZERO
 	aim_axis = Vector2.ZERO
+	aim_firing = false
+	aim_memory = 0.0
+	move_origin = move_center
+	aim_origin = aim_center
 	fire_held = false
 	sprint_latched = false
 	drawer = false
 	rally_mode = false
 	queue_redraw()
+
+func on_resize() -> void:
+	clear_input()
+	layout()
 
 func layout() -> void:
 	var view = get_viewport_rect()
@@ -69,9 +89,13 @@ func layout() -> void:
 		if clipped.size.x>view.size.x*0.65 and clipped.size.y>view.size.y*0.65:
 			safe = clipped.grow(-12.0)
 	scale_factor = clampf(safe.size.y/680.0,0.65,1.25)
-	radius = 88.0*scale_factor
-	move_center = Vector2(safe.position.x+126*scale_factor,safe.end.y-140*scale_factor)
-	aim_center = Vector2(safe.end.x-126*scale_factor,safe.end.y-140*scale_factor)
+	radius = 76.0*scale_factor
+	move_center = Vector2(safe.position.x+116*scale_factor,safe.end.y-119*scale_factor)
+	aim_center = Vector2(safe.end.x-116*scale_factor,safe.end.y-119*scale_factor)
+	move_origin = move_center
+	aim_origin = aim_center
+	move_zone = Rect2(safe.position.x,safe.end.y-242*scale_factor,252*scale_factor,242*scale_factor)
+	aim_zone = Rect2(safe.end.x-222*scale_factor,safe.end.y-212*scale_factor,222*scale_factor,212*scale_factor)
 	buttons.clear()
 	var s = scale_factor
 	var top = safe.position.y
@@ -79,27 +103,37 @@ func layout() -> void:
 	buttons["pause"] = Rect2(Vector2(cx-162*s,top),Vector2(100,76)*s)
 	buttons["menu"] = Rect2(Vector2(cx-50*s,top),Vector2(100,76)*s)
 	buttons["map"] = Rect2(Vector2(cx+62*s,top),Vector2(100,76)*s)
-	buttons["run"] = Rect2(move_center+Vector2(-60,-186)*s,Vector2(120,78)*s)
-	buttons["dodge"] = Rect2(aim_center+Vector2(-60,-186)*s,Vector2(120,78)*s)
-	buttons["fire"] = Rect2(aim_center+Vector2(-216,-36)*s,Vector2(116,78)*s)
-	buttons["weapon"] = Rect2(aim_center+Vector2(-216,-122)*s,Vector2(116,78)*s)
-	buttons["reload"] = Rect2(aim_center+Vector2(-216,50)*s,Vector2(116,78)*s)
-	var width = minf(220*s,(safe.size.x-36)/3.0)
-	var height = 76*s
+	buttons["run"] = Rect2(move_center+Vector2(-56,-188)*s,Vector2(112,76)*s)
+	buttons["dodge"] = Rect2(aim_center+Vector2(-56,-188)*s,Vector2(112,76)*s)
+	buttons["fire"] = Rect2(aim_center+Vector2(-218,-38)*s,Vector2(112,76)*s)
+	buttons["weapon"] = Rect2(aim_center+Vector2(-218,-122)*s,Vector2(112,76)*s)
+	buttons["reload"] = Rect2(aim_center+Vector2(-218,46)*s,Vector2(112,66)*s)
+	layout_menu()
+	queue_redraw()
+
+func layout_menu() -> void:
+	var s = scale_factor
+	var width = minf(234*s,(safe.size.x-48.0)/3.0)
+	var height = minf(76*s,(safe.size.y-190.0*s)/4.0)
+	var cx = safe.get_center().x
 	menu_buttons.clear()
-	var actions = ["upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","policy","rally","trade1","trade2","trade3","night","zoom_in","zoom_out","inventory","rotate","cancel_build"]
+	var pages = [
+		["inventory","upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","night","next_page"],
+		["policy","rally","trade1","trade2","trade3","zoom_in","zoom_out","rotate","cancel_build","autofire","floating","next_page"]
+	]
+	var actions: Array = pages[menu_page]
 	for i in range(actions.size()):
 		var col = i%3
 		var row = floori(i/3.0)
-		menu_buttons[actions[i]] = Rect2(Vector2(cx+(col-1.5)*(width+6)+3,safe.get_center().y+(row-3.0)*(height+7)),Vector2(width,height))
-	queue_redraw()
+		menu_buttons[actions[i]] = Rect2(Vector2(cx+(col-1.5)*(width+8)+4,safe.get_center().y+(row-2.0)*(height+8)),Vector2(width,height))
 
 func normalized_axis(point: Vector2,center: Vector2) -> Vector2:
 	var raw = (point-center)/radius
 	var length_value = raw.length()
 	if length_value<=DEAD_ZONE:
 		return Vector2.ZERO
-	return raw.normalized()*clampf((length_value-DEAD_ZONE)/(1.0-DEAD_ZONE),0.0,1.0)
+	var strength = clampf((length_value-DEAD_ZONE)/(1.0-DEAD_ZONE),0.0,1.0)
+	return raw.normalized()*pow(strength,1.15)
 
 func begin_touch(index: int,point: Vector2) -> bool:
 	if not active:
@@ -131,45 +165,64 @@ func begin_touch(index: int,point: Vector2) -> bool:
 			if key=="fire" and fire_id==NONE:
 				fire_id = index
 				fire_held = true
-				game.attack_buffer = 0.16
+				game.attack_release_required = false
+				game.attack_buffer = 0.20
+				aim_memory = AIM_MEMORY_SECONDS
 			elif key!="fire":
 				invoke(key)
 			queue_redraw()
 			return true
-	if move_id==NONE and point.distance_to(move_center)<=radius*1.22:
+	if move_id==NONE and move_zone.has_point(point):
 		move_id = index
-		move_axis = normalized_axis(point,move_center)
-	elif aim_id==NONE and point.distance_to(aim_center)<=radius*1.22:
+		move_origin = point if floating_sticks else move_center
+		move_axis = normalized_axis(point,move_origin)
+	elif aim_id==NONE and aim_zone.has_point(point):
 		aim_id = index
-		aim_axis = normalized_axis(point,aim_center)
+		aim_origin = point if floating_sticks else aim_center
+		aim_axis = normalized_axis(point,aim_origin)
 		remember_aim()
-	elif safe.has_point(point):
-		var direction: Vector3 = game.aim_at_screen(point)-game.player.position
-		direction.y = 0.0
-		if direction.length_squared()>0.04:
-			game.aim_direction = direction.normalized()
 	queue_redraw()
 	return true
 
 func drag_touch(index: int,point: Vector2) -> void:
 	if index==move_id:
-		move_axis = normalized_axis(point,move_center)
+		move_axis = normalized_axis(point,move_origin)
 	elif index==aim_id:
-		aim_axis = normalized_axis(point,aim_center)
+		aim_axis = normalized_axis(point,aim_origin)
 		remember_aim()
 	queue_redraw()
 
 func remember_aim() -> void:
-	if aim_axis.length_squared()>0.01:
-		game.aim_direction = game.movement_direction(aiming()).normalized()
+	if aim_axis.length_squared()>0.005:
+		game.aim_direction = game.touch_aim_direction(aiming())
+		aim_memory = AIM_MEMORY_SECONDS
+	var strength = aim_axis.length()
+	if not auto_attack or strength<FIRE_STOP:
+		aim_firing = false
+	elif strength>FIRE_START and not aim_firing:
+		aim_firing = true
+		game.attack_release_required = false
+		game.attack_buffer = 0.20
+
+func advance(delta: float) -> void:
+	if aim_id!=NONE and aim_axis.length_squared()>0.005 or fire_held:
+		aim_memory = AIM_MEMORY_SECONDS
+	else:
+		aim_memory = maxf(0.0,aim_memory-delta)
+
+func holds_aim() -> bool:
+	return aim_memory>0.0 or aim_id!=NONE or fire_held
 
 func end_touch(index: int) -> void:
 	if index==move_id:
 		move_id = NONE
 		move_axis = Vector2.ZERO
+		move_origin = move_center
 	if index==aim_id:
 		aim_id = NONE
 		aim_axis = Vector2.ZERO
+		aim_origin = aim_center
+		aim_firing = false
 	if index==fire_id:
 		fire_id = NONE
 		fire_held = false
@@ -204,7 +257,7 @@ func aiming() -> Vector2:
 	return Vector2(aim_axis.x,-aim_axis.y)
 
 func wants_fire() -> bool:
-	return active and not drawer and not rally_mode and (fire_held or aim_axis.length()>0.58)
+	return active and not drawer and not rally_mode and game.build_kind<0 and (fire_held or aim_firing)
 
 func invoke(key: String) -> void:
 	if not active:
@@ -218,6 +271,17 @@ func invoke(key: String) -> void:
 			game.attack_buffer = 0.0
 			game.attack_release_required = true
 			drawer = opening
+			menu_page = 0
+			layout_menu()
+		"next_page":
+			menu_page = 1-menu_page
+			layout_menu()
+		"autofire":
+			auto_attack = not auto_attack
+			aim_firing = false
+			game.attack_buffer = 0.0
+		"floating":
+			floating_sticks = not floating_sticks
 		"map":
 			game.hud.toggle_map()
 		"run":
@@ -268,16 +332,20 @@ func invoke(key: String) -> void:
 
 func caption(rect: Rect2,value: String,highlight: bool = false) -> void:
 	var font = ThemeDB.fallback_font
-	var fill = Color(0.11,0.21,0.16,0.92) if highlight else Color(0.06,0.09,0.08,0.70)
-	draw_rect(rect,fill)
-	draw_rect(rect,Color(0.66,0.74,0.63,0.72),false,1.5)
+	var fill = Color(0.20,0.35,0.24,0.82) if highlight else Color(0.045,0.07,0.06,0.52)
+	var style = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = Color(0.66,0.74,0.63,0.48)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(roundi(14*scale_factor))
+	draw_style_box(style,rect)
 	var fsize = maxi(16,roundi(22*scale_factor))
 	draw_string(font,Vector2(rect.position.x,rect.get_center().y+fsize*0.34),value,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,fsize,Color("#ece8d6"))
 
 func stick(center: Vector2,axis: Vector2,title: String) -> void:
-	draw_circle(center,radius,Color(0.05,0.08,0.07,0.45))
-	draw_arc(center,radius,0,TAU,48,Color(0.73,0.80,0.68,0.65),2.0)
-	draw_circle(center+axis*radius*0.72,radius*0.40,Color(0.72,0.78,0.65,0.65))
+	draw_circle(center,radius,Color(0.05,0.08,0.07,0.26))
+	draw_arc(center,radius,0,TAU,48,Color(0.73,0.80,0.68,0.46),2.0)
+	draw_circle(center+axis*radius*0.82,radius*0.33,Color(0.72,0.78,0.65,0.56))
 	draw_string(ThemeDB.fallback_font,center+Vector2(-radius,radius+19*scale_factor),title,HORIZONTAL_ALIGNMENT_CENTER,radius*2,maxi(13,roundi(16*scale_factor)),Color("#e3dfcc"))
 
 func _draw() -> void:
@@ -287,19 +355,18 @@ func _draw() -> void:
 	caption(buttons["menu"],"Cerrar" if drawer else "Acción",drawer)
 	caption(buttons["map"],"Mapa")
 	if drawer:
-		var area = Rect2(menu_buttons["upgrade"].position-Vector2(8,8),menu_buttons["cancel_build"].end-menu_buttons["upgrade"].position+Vector2(16,16))
-		draw_rect(area,Color(0.035,0.05,0.045,0.96))
-		var names = ["Refuerzo %dM+1" % Rules.house_cost(game.house_level),"Reparar 2M","Arma %dMet" % Rules.bat_cost(game.bat_level),"Fabricar","Munición","Trampa 3M+1","Reclutar","Aliados","Defender aquí","Colonos","Chatarreros","Errantes","Iniciar noche","Zoom +","Zoom -","Inventario","Rotar pieza","Cancelar obra"]
-		var keys = menu_buttons.keys()
-		for i in range(keys.size()):
-			caption(menu_buttons[keys[i]],names[i])
-		var note = "M = madera · Met = metal. Mejoras en la mesa." if game.phase==1 else "Noche: construcción y comercio no disponibles."
-		draw_string(ThemeDB.fallback_font,Vector2(area.position.x,area.end.y+25*scale_factor),note,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,maxi(14,roundi(18*scale_factor)),Color("#ece8d6"))
+		var area = Rect2()
+		for rect in menu_buttons.values():
+			area = rect if area.size==Vector2.ZERO else area.merge(rect)
+		draw_rect(area.grow(10.0),Color(0.035,0.05,0.045,0.94))
+		var names = {"inventory":"Inventario","upgrade":"Reforzar","repair":"Reparar","weapon_upgrade":"Mejorar arma","craft":"Fabricar","ammo":"Munición","trap":"Trampa","recruit":"Reclutar","night":"Iniciar noche","policy":"Aliados","rally":"Defender aquí","trade1":"Colonos","trade2":"Chatarreros","trade3":"Errantes","zoom_in":"Zoom +","zoom_out":"Zoom -","rotate":"Rotar pieza","cancel_build":"Cancelar obra","autofire":"Autoataque: "+("Sí" if auto_attack else "No"),"floating":"Stick: "+("Libre" if floating_sticks else "Fijo"),"next_page":"Más acciones" if menu_page==0 else "Volver"}
+		for key in menu_buttons:
+			caption(menu_buttons[key],names[key])
 		return
 	if rally_mode or game.build_kind>=0:
 		return
-	stick(move_center,move_axis,"MOVER")
-	stick(aim_center,aim_axis,"APUNTAR / ATACAR")
+	stick(move_origin if move_id!=NONE else move_center,move_axis,"MOVER")
+	stick(aim_origin if aim_id!=NONE else aim_center,aim_axis,"APUNTAR" if not auto_attack else "APUNTAR / ATACAR")
 	caption(buttons["run"],"Correr",sprint_latched)
 	caption(buttons["dodge"],"Esquivar")
 	caption(buttons["fire"],"Atacar",fire_held)

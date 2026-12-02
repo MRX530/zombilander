@@ -1,8 +1,9 @@
 extends RefCounted
 const WALK_SPEED = 4.7
 const RUN_SPEED = 6.9
-const ACCELERATION = 44.0
-const BRAKING = 64.0
+const ACCELERATION = 80.0
+const BRAKING = 115.0
+const TURN_ACCELERATION = 155.0
 const DODGE_SPEED = 9.5
 const DODGE_DURATION = 0.24
 const DODGE_COST = 24.0
@@ -32,7 +33,13 @@ func step(direction: Vector3,sprint: bool,delta: float) -> Vector3:
 		velocity = dodge_direction*DODGE_SPEED
 		return velocity
 	var desired = direction.limit_length(1.0)*(RUN_SPEED if sprint else WALK_SPEED)
-	var acceleration = BRAKING if desired.length_squared()<0.001 or velocity.dot(desired)<0.0 else ACCELERATION
+	var acceleration = ACCELERATION
+	if desired.length_squared()<0.001:
+		acceleration = BRAKING
+	elif velocity.length_squared()>0.1 and velocity.normalized().dot(desired.normalized())<0.7:
+		acceleration = TURN_ACCELERATION
+	elif desired.length_squared()<velocity.length_squared():
+		acceleration = BRAKING
 	velocity = velocity.move_toward(desired,acceleration*delta)
 	return velocity
 

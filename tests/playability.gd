@@ -48,6 +48,14 @@ func run() -> void:
 		await physics_frame
 		game.move_with_input(Vector2.ZERO,false,1.0/60.0)
 	check(game.motion.velocity.length()<0.15,"actual player brakes")
+	var motor = Motion.new()
+	for i in range(6): motor.step(Vector3.FORWARD,false,1.0/60.0)
+	check(motor.velocity.length()>=Motion.WALK_SPEED*0.99,"full walking speed in 100ms")
+	for i in range(4): motor.step(Vector3.BACK,false,1.0/60.0)
+	check(motor.velocity.dot(Vector3.BACK)>0.0,"fast direction reversal")
+	for i in range(4): motor.step(Vector3.ZERO,false,1.0/60.0)
+	check(motor.velocity.length()<0.15,"stop within 67ms")
+	check(game.hud.blocks_pointer(game.hud.panel.get_global_rect().get_center()),"HUD blocks accidental attacks")
 	game.player.position = Vector3(0,0,2.5)
 	game.motion.reset()
 	for i in range(100):

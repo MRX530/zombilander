@@ -72,6 +72,7 @@ var exhausted: bool = false
 const CAMERA_OFFSET = PlayerView.OFFSET
 var motion = PlayerMotion.new()
 var attack_buffer: float = 0.0
+var desktop_attack_held: bool = false
 var dodge_requested: bool = false
 var attack_release_required: bool = false
 var camera_zoom: float = 20.0
@@ -149,6 +150,10 @@ func toggle_touch_preview() -> void:
 	if OS.has_feature("mobile"):
 		return
 	mobile_mode = not mobile_mode
+	desktop_attack_held = false
+	attack_buffer = 0.0
+	attack_release_required = true
+	motion.velocity = Vector3.ZERO
 	touch_controls.set_enabled(mobile_mode)
 	if phase==Phase.MENU:
 		hud.show_menu(best)
@@ -217,6 +222,10 @@ func _notification(what: int) -> void:
 		set_paused(true)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		desktop_attack_held = false
+		if not mobile_mode:
+			attack_release_required = false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and (phase==Phase.DAY or phase==Phase.NIGHT):
 		set_paused(not paused)
 		get_viewport().set_input_as_handled()
@@ -227,10 +236,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_zoom = maxf(PlayerView.MIN_ZOOM,camera_zoom-1.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			camera_zoom = minf(PlayerView.MAX_ZOOM,camera_zoom+1.5)
-		elif event.button_index == MOUSE_BUTTON_LEFT and build_kind>=0 and phase==Phase.DAY:
-			place_selected_build(aim_at_screen(get_viewport().get_mouse_position()))
-		elif event.button_index == MOUSE_BUTTON_LEFT and not attack_release_required:
-			attack_buffer = 0.16
+		elif event.button_index == MOUSE_BUTTON_LEFT and not hud.blocks_pointer(event.position):
+			if build_kind>=0 and phase==Phase.DAY:
+				place_selected_build(aim_at_screen(event.position))
+				desktop_attack_held = false
+				attack_release_required = true
+			else:
+				attack_release_required = false
+				desktop_attack_held = true
+				attack_buffer = 0.20
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_I:
@@ -309,15 +323,17 @@ func _physics_process(delta: float) -> void:
 	player_invulnerability = maxf(0.0,player_invulnerability-delta)
 	armory.step(delta)
 	update_tracers(delta)
+	if mobile_mode:
+		touch_controls.advance(delta)
 	move_player(delta)
 	update_camera(delta)
 	update_aim()
 	attack_clock = maxf(0.0,attack_clock-delta)
-	var holding_attack = touch_controls.wants_fire() if mobile_mode else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var holding_attack = touch_controls.wants_fire() if mobile_mode else desktop_attack_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if build_kind>=0:
 		holding_attack = false
 		attack_buffer = 0.0
-	if not holding_attack:
+	if not holding_attack and (mobile_mode or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		attack_release_required = false
 	if not attack_release_required and (attack_buffer>0.0 or holding_attack) and attack_clock<=0.0 and aim_marker.visible and motion.dodge_time<=0.0:
 		attack_buffer = 0.0
@@ -364,23 +380,27 @@ func movement_direction(input_vector: Vector2) -> Vector3:
 func aim_at_screen(screen: Vector2) -> Vector3:
 	return PlayerView.aim(camera,screen,player.position)
 
+func touch_aim_direction(input_vector: Vector2) -> Vector3:
+	return PlayerView.touch_direction(camera,player.position,input_vector)
+
 func update_aim() -> void:
 	if mobile_mode:
 		if touch_controls.aiming().length_squared()>0.01:
-			aim_direction = movement_direction(touch_controls.aiming()).normalized()
-		elif touch_controls.movement().length_squared()>0.01 and not touch_controls.wants_fire():
+			aim_direction = touch_aim_direction(touch_controls.aiming())
+		elif touch_controls.movement().length_squared()>0.01 and not touch_controls.holds_aim():
 			aim_direction = movement_direction(touch_controls.movement()).normalized()
 		player.look_at(player.position+aim_direction)
 		aim_marker.position = player.position+aim_direction*2.0+Vector3(0,0.07,0)
-		aim_marker.visible = not touch_controls.drawer and not touch_controls.rally_mode
+		aim_marker.visible = not touch_controls.drawer and not touch_controls.rally_mode and build_kind<0
 		return
 	var mouse = get_viewport().get_mouse_position()
 	var target = aim_at_screen(mouse)
 	var direction = PlayerView.horizontal_direction(player.position,target)
-	aim_marker.visible = direction!=Vector3.ZERO and get_viewport().get_visible_rect().has_point(mouse)
+	aim_marker.visible = get_viewport().get_visible_rect().has_point(mouse) and not hud.blocks_pointer(mouse)
 	if aim_marker.visible:
-		aim_direction = direction
-		aim_marker.position = target
+		if direction!=Vector3.ZERO:
+			aim_direction = direction
+		aim_marker.position = target if direction!=Vector3.ZERO else player.position+aim_direction*1.5+Vector3(0,0.07,0)
 		player.look_at(player.position+aim_direction)
 
 func move_player(delta: float) -> void:
@@ -412,7 +432,8 @@ func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
 	player.position.z = clampf(player.position.z,-Arena.LIMIT,Arena.LIMIT)
 	var actual = (player.position-previous_position)/maxf(delta,0.0001)
 	motion.after_collision(actual)
-	visual.animate(Vector2(actual.x,actual.z).length()>0.1,delta)
+	var speed = Vector2(actual.x,actual.z).length()
+	visual.animate(speed>0.1,delta,clampf(speed/PlayerMotion.WALK_SPEED,0.35,1.6))
 
 func try_dodge(direction: Vector3) -> bool:
 	if paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
@@ -899,6 +920,7 @@ func set_paused(value: bool) -> void:
 	if paused==value:
 		return
 	paused = value
+	desktop_attack_held = false
 	if value:
 		build_kind = -1
 	attack_buffer = 0.0

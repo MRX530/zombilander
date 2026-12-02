@@ -169,6 +169,12 @@ func make_bar(parent: Control,color: Color,maximum: float) -> ProgressBar:
 	parent.add_child(bar)
 	return bar
 
+func blocks_pointer(point: Vector2) -> bool:
+	for control in [panel,minimap,details_panel,context_panel]:
+		if control.visible and control.get_global_rect().has_point(point):
+			return true
+	return menu.visible
+
 func toggle_details() -> void:
 	details_open = not details_open
 	details_panel.visible = details_open and not game.paused
@@ -234,7 +240,7 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.9 · Defiende tu hogar",17)
+	heading("ALPHA 0.9.1 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	if game.mobile_mode:

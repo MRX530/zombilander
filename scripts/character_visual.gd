@@ -71,10 +71,10 @@ func find_clip(terms: Array) -> StringName:
 				return key
 	return &""
 
-func animate(moving: bool, delta: float) -> void:
+func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 	if model == null:
 		return
-	cycle += delta * (9.0 if moving else 2.0)
+	cycle += delta * (9.0*pace if moving else 2.0)
 	attack_timer = maxf(0.0, attack_timer - delta)
 	var clip = walk_clip if moving else idle_clip
 	if animator != null and attack_timer > 0.0 and attack_clip != &"":
@@ -82,10 +82,11 @@ func animate(moving: bool, delta: float) -> void:
 	if animator != null and clip != &"":
 		if animator.current_animation != clip:
 			animator.play(clip, 0.12)
+		animator.speed_scale = pace if moving and attack_timer<=0.0 else 1.0
 		rotation.z = 0.0
 	else:
 		# A lightweight whole-model movement fallback for assets without suitable clips.
-		rotation.z = sin(cycle) * (0.065 if moving else 0.012)
+		rotation.z = sin(cycle) * (0.025 if moving else 0.008)
 	rotation.x = -sin(attack_timer / 0.32 * PI) * 0.18 if attack_timer > 0.0 else 0.0
 	if weapon_prop != null:
 		weapon_prop.rotation.x = 0.35+sin(attack_timer / 0.32 * PI)*0.9

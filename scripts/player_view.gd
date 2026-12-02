@@ -9,6 +9,13 @@ static func movement(input_vector: Vector2) -> Vector3:
 	var forward = Vector3(-OFFSET.x,0,-OFFSET.z).normalized()
 	return (right*input_vector.x+forward*input_vector.y).limit_length(1.0)
 
+static func touch_direction(camera: Camera3D,origin: Vector3,input_vector: Vector2) -> Vector3:
+	# Correct the vertical foreshortening of an isometric camera: the arrow
+	# points exactly in the direction of the finger on the screen.
+	var center = camera.unproject_position(origin+Vector3(0,AIM_HEIGHT,0))
+	var target = aim(camera,center+Vector2(input_vector.x,-input_vector.y)*100.0,origin)
+	return horizontal_direction(origin,target)
+
 static func follow(camera: Camera3D,position: Vector3,zoom: float,delta: float,snap: bool) -> void:
 	camera.position = position+OFFSET
 	camera.look_at(position+Vector3(0,0.5,0))
