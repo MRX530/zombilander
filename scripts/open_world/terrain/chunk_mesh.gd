@@ -4,11 +4,13 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
+const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const SEGMENTS: int = 16
 const SPACING: float = Grid.CHUNK_SIZE/SEGMENTS
 
-static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null) -> Dictionary:
+static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,roads: RoadNetwork = null) -> Dictionary:
 	if regions==null: regions = BiomeField.new(field.world_seed)
+	if roads==null: roads = RoadNetwork.new(field.world_seed)
 	var colors = PackedColorArray()
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
@@ -24,7 +26,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null) 
 			var wz: float = origin.y+local_z
 			vertices.append(Vector3(local_x,field.height_at(wx,wz),local_z))
 			normals.append(field.normal_at(wx,wz))
-			colors.append(regions.color_at(wx,wz))
+			colors.append(roads.color_at(wx,wz,regions.color_at(wx,wz)))
 			uv.append(Vector2(local_x,local_z)/Grid.CHUNK_SIZE)
 	for z in range(SEGMENTS):
 		for x in range(SEGMENTS):
