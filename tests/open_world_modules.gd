@@ -3,7 +3,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Generator = preload("res://scripts/open_world/generation/chunk_generator.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const Streamer = preload("res://scripts/open_world/streaming/chunk_streamer.gd")
-const Noise = preload("res://scripts/open_world/perception/noise_field.gd")
+const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
 const Population = preload("res://scripts/open_world/population/zombie_population.gd")
 var checks: int = 0
 var failures: int = 0
@@ -25,7 +25,7 @@ func run() -> void:
 	check(state.active.size()==9,"streamer window")
 	streamer.stream(state,Vector2(1000,0),1)
 	check(state.active.size()==1,"streamer unload")
-	var noise = Noise.new()
+	var noise = NoiseField.new()
 	for i in range(40):
 		noise.report_activity(Vector2(i,0),1,false)
 	check(noise.sounds.size()==32,"noise capacity")

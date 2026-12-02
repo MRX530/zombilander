@@ -1,11 +1,11 @@
 extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
-const Noise = preload("res://scripts/open_world/perception/noise_field.gd")
+const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
 
 # Bounded simulation: only active zombies hear and move. Existing individuals
 # migrate between loaded cells; their original cell never generates replacements.
-func step(state: State,noise: Noise,delta: float) -> void:
+func step(state: State,noise: NoiseField,delta: float) -> void:
 	var dt: float = clampf(delta,0.0,0.25)
 	if dt<=0.0: return
 	var transfers: Array[Dictionary] = []
