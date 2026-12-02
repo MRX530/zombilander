@@ -183,6 +183,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_survival.gd 2>&1 | tee /tmp/survival-world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survival-world.log; then exit 1; fi
+      - name: Test open-world save roundtrip and corruption recovery
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_persistence.gd 2>&1 | tee /tmp/persistence-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/persistence-world.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

@@ -1,0 +1,100 @@
+extends SceneTree
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
+const GlobalSim = preload("res://scripts/open_world/simulation/global_simulation.gd")
+const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
+const Session = preload("res://scripts/open_world/persistence/session_snapshot.gd")
+const Codec = preload("res://scripts/open_world/persistence/save_codec.gd")
+const Store = preload("res://scripts/open_world/persistence/save_store.gd")
+var checks: int = 0
+var failures: int = 0
+func check(ok: bool,label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("FAIL: "+label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var world = WorldModel.new(194,1)
+	var humans = Humans.new(194)
+	var sim = GlobalSim.new()
+	var survival = Survival.new()
+	var cell = Vector2i(-1,2)
+	var other = Vector2i(-2,2)
+	var position_2d = Vector2(-12,75)
+	world.load_cell(cell)
+	world.load_cell(other)
+	world.active[cell].zombies.clear()
+	world.active[other].zombies.clear()
+	world.active[other].zombies["z"] = {"position":Vector2(-40,75),"target":Vector2(-40,75),"memory":0.0,"hp":23.0}
+	world.unload_cell(other)
+	humans.visited[cell] = true
+	humans.visited[other] = true
+	var actor: Dictionary = Traits.create(194,"npc",position_2d,position_2d,"group")
+	humans.factions.register(actor)
+	humans.active["npc"] = actor
+	humans.supplies.stores["building:-1:2:0"] = {"food":0,"water":1,"wood":0,"scrap":0,"cloth":0}
+	survival.refuge.camps["building:-1:2:0"] = 2
+	survival.inventory.add("scrap",2)
+	survival.needs.hp = 65.0
+	sim.clock.seconds = 19
+	world.state.simulation_time = 19.0
+	sim.journal.record(19,"trade",cell)
+	var payload: Dictionary = Session.capture(world,humans,sim,survival,position_2d)
+	var bytes: PackedByteArray = Codec.encode(payload)
+	check(Codec.decode(bytes)==payload,"binary exact roundtrip including negative cell keys")
+	var broken: PackedByteArray = bytes.duplicate()
+	broken[broken.size()-1] = broken[broken.size()-1]^1
+	check(Codec.decode(broken).is_empty(),"digest rejects corruption")
+	check(Codec.decode(bytes.slice(0,bytes.size()-1)).is_empty(),"reject truncated file")
+	var future: PackedByteArray = bytes.duplicate()
+	future.encode_u32(4,99)
+	check(Codec.decode(future).is_empty(),"reject unsupported version")
+	var staged: Dictionary = Session.stage(payload,1)
+	check(not staged.is_empty(),"stage valid session")
+	if staged.is_empty():
+		quit(1)
+		return
+	var restored_world = staged.world
+	check(staged.position==position_2d and restored_world.world_seed==194,"position and seed")
+	check(restored_world.changed[cell].is_empty() and restored_world.changed[other]["z"].hp==23.0,"empty populations and zombie health preserved")
+	check(staged.humans.dormant[cell].has("npc") and staged.humans.factions.membership.members["npc"]==actor.faction,"survivor and allegiance")
+	check(staged.humans.supplies.stores["building:-1:2:0"].food==0,"depleted stock preserved")
+	check(staged.survival.inventory.count("scrap")==2 and staged.survival.needs.hp==65.0 and staged.survival.refuge.camps["building:-1:2:0"]==2,"inventory health and refuge")
+	check(staged.simulation.clock.seconds==19 and staged.simulation.journal.total==1,"clock and events")
+	restored_world.load_cell(cell)
+	staged.humans.sync(restored_world,restored_world.active)
+	check(staged.humans.active.has("npc") and not staged.humans.dormant.has(cell),"restored survivor activates once")
+	var invalid: Dictionary = payload.duplicate(true)
+	invalid.survival.inventory.items["water"] = -1
+	check(Session.stage(invalid).is_empty() and survival.needs.hp==65.0,"invalid inventory rejected without mutation")
+	invalid = payload.duplicate(true)
+	invalid.humans.dormant[cell] = {"npc":actor}
+	check(Session.stage(invalid).is_empty(),"duplicate actor rejected")
+	var path: String = "user://ow09_test_%d.sav" % Time.get_ticks_usec()
+	var store = Store.new(path)
+	check(store.write(payload,Session.validate),"first save")
+	survival.needs.hp = 70.0
+	var second: Dictionary = Session.capture(world,humans,sim,survival,position_2d)
+	check(store.write(second,Session.validate),"second save promotes backup")
+	var loaded: Dictionary = store.load_valid(Session.validate)
+	check(not loaded.is_empty() and loaded.payload.survival.needs.hp==70.0 and not loaded.recovered,"load latest")
+	check(not store.write(invalid,Session.validate),"reject bad save")
+	var file = FileAccess.open(path,FileAccess.WRITE)
+	file.store_string("corrupted")
+	file.close()
+	loaded = store.load_valid(Session.validate)
+	check(not loaded.is_empty() and loaded.recovered and loaded.payload.survival.needs.hp==65.0,"recover last valid backup")
+	for name in [path,path+".tmp",path+".bak"]:
+		if FileAccess.file_exists(name): DirAccess.remove_absolute(ProjectSettings.globalize_path(name))
+	check(store.load_valid(Session.validate).is_empty(),"missing save safe")
+	var scene = load("res://scenes/open_world_exploration.tscn").instantiate()
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	check(scene.save_store!=null and scene.humans!=null,"scene persistence adapter")
+	scene.queue_free()
+	await process_frame
+	print("Open world persistence: %d checks, %d failures" % [checks,failures])
+	quit(0 if failures==0 else 1)

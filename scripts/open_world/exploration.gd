@@ -11,6 +11,11 @@ const GlobalSimulation = preload("res://scripts/open_world/simulation/global_sim
 const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
 const SurvivalHUD = preload("res://scripts/open_world/survival/survival_hud.gd")
 const CampPresenter = preload("res://scripts/open_world/survival/camp_presenter.gd")
+const SessionSnapshot = preload("res://scripts/open_world/persistence/session_snapshot.gd")
+const SaveStore = preload("res://scripts/open_world/persistence/save_store.gd")
+static var pending_session: Dictionary = {}
+var save_store = SaveStore.new()
+var loading: bool = false
 var survival = Survival.new()
 var survival_hud: SurvivalHUD
 var camp_visuals: CampPresenter
@@ -35,20 +40,33 @@ var status: Label
 func _ready() -> void:
 	var radius: int = 1 if OS.has_feature("mobile") else 2
 	global_sim.budget = 2 if OS.has_feature("mobile") else 4
-	world = WorldModel.new(world_seed,radius)
+	var restored: Dictionary = pending_session
+	pending_session = {}
+	var spawn = Vector2(16,16)
+	if restored.is_empty():
+		world = WorldModel.new(world_seed,radius)
+		humans = SurvivorPopulation.new(world_seed)
+	else:
+		world = restored.world
+		world_seed = world.world_seed
+		humans = restored.humans
+		global_sim = restored.simulation
+		global_sim.budget = 2 if OS.has_feature("mobile") else 4
+		survival = restored.survival
+		spawn = restored.position
 	presenter = Presenter.new()
 	add_child(presenter)
 	presenter.setup(world)
-	var spawn = Vector2(16,16)
+	presenter.recenter(spawn)
 	presenter.sync_at(spawn,9)
 	player = Explorer.new()
 	player.setup()
-	player.position = Vector3(spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,spawn.y)
+	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
+	player.position = Vector3(local_spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,local_spawn.y)
 	add_child(player)
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
 	zombies.setup(world,presenter)
-	humans = SurvivorPopulation.new(world_seed)
 	human_visuals = SurvivorPresenter.new()
 	add_child(human_visuals)
 	human_visuals.setup(humans,presenter)
@@ -83,6 +101,8 @@ func _ready() -> void:
 	survival_hud = SurvivalHUD.new()
 	overlay.add_child(survival_hud)
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
+	humans.sync(world,presenter.presented)
+	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
 	update_view()
 
 func _physics_process(delta: float) -> void:
@@ -128,9 +148,15 @@ func _physics_process(delta: float) -> void:
 			melee_clock = 0.65
 	humans.sync(world,presenter.presented)
 	if queued_action!="":
-		if survival.act(queued_action,pos,humans.supplies) and queued_action in ["loot","upgrade","craft_bat"]:
-			world.report_activity(pos,1,false)
+		var action: String = queued_action
 		queued_action = ""
+		if action=="save":
+			save_game(pos)
+		elif action=="load":
+			load_game()
+			if loading: return
+		elif survival.act(action,pos,humans.supplies) and action in ["loot","upgrade","craft_bat"]:
+			world.report_activity(pos,1,false)
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,Input.is_physical_key_pressed(KEY_T),safe)
 	camp_visuals.sync(survival,humans.supplies)
@@ -164,3 +190,33 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_4: queued_action = "craft_bandage"
 		KEY_5: queued_action = "craft_bat"
 		KEY_R: queued_action = "upgrade"
+		KEY_F2: queued_action = "save"
+		KEY_F3: queued_action = "load"
+
+func save_game(position_2d: Vector2) -> bool:
+	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
+	var ok: bool = save_store.write(payload,SessionSnapshot.validate)
+	survival.announce("Partida guardada" if ok else "No se pudo guardar. La copia anterior se conserva.")
+	return ok
+
+func load_game() -> bool:
+	if loading: return false
+	var result: Dictionary = save_store.load_valid(SessionSnapshot.validate)
+	if result.is_empty():
+		survival.announce("No hay partida válida. El mundo actual se conserva.")
+		return false
+	var restored: Dictionary = SessionSnapshot.stage(result.payload,world.radius)
+	if restored.is_empty(): return false
+	restored["recovered"] = result.recovered
+	pending_session = restored
+	loading = true
+	call_deferred("reload_saved_scene")
+	return true
+
+func reload_saved_scene() -> void:
+	# Recreate visual and physical adapters rather than retain stale nodes.
+	var error: Error = get_tree().reload_current_scene()
+	if error!=OK:
+		pending_session = {}
+		loading = false
+		survival.announce("No se pudo recargar la escena.")

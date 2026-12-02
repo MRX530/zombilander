@@ -20,6 +20,9 @@ static func vector(value) -> bool:
 
 static func capture(world: WorldModel,humans: Humans,simulation: GlobalSim,survival: Survival,position: Vector2) -> Dictionary:
 	var state: Dictionary = world.snapshot()
+	for cell in world.active:
+		for actor in state.populations[cell].values():
+			actor["remote_at"] = float(simulation.clock.seconds)
 	state["known"] = world.state.known_cells.duplicate()
 	state["remote_since"] = world.state.remote_since.duplicate()
 	return {"version":VERSION,"seed":world.world_seed,"position":position,"world":state,"humans":humans.snapshot(),"simulation":simulation.snapshot(),"survival":survival.snapshot()}

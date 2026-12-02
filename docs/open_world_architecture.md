@@ -114,3 +114,10 @@ Estado: implementado, pendiente de CI.
 - OW08.4 campamentos exteriores de dos niveles junto a edificios, coste material, representación visual y recuperación mejorada de fatiga; descanso interrumpido por amenazas. No son interiores ni muros defensivos funcionales todavía.
 - OW08.5 hambre, sed, fatiga, salud y resistencia del jugador; comida, agua y vendas consumibles, agotamiento y daño por necesidades críticas. HUD sencillo y mochila con botones. E recoger, I mochila, 1–3 consumir, 4–5 fabricar, R refugio, mantener T descanso. Solo modo abierto; guardado en disco OW09. Parámetros provisionales, no se ha hecho una prueba jugable ni balanceado duración.
 Estado: implementado, pendiente de CI.
+
+## OW09 — persistencia
+- OW09.1 `persistence/save_codec.gd`: formato binario Variant v1, magic, longitud, SHA-256, limite 64 MiB y decodificacion sin objetos. Conserva claves Vector2i.
+- OW09.2 `session_snapshot.gd`: captura poblaciones conocidas (incluidas vacias), supervivientes, recursos, facciones, territorios, reloj, eventos, inventario, necesidades, refugios y posicion global. Valida en modelos nuevos; los actores activos se reactivan por streaming y los ataques pendientes se reinician.
+- OW09.3 `save_store.gd`: archivo temporal validado, promocion por rename, copia .bak de la ultima partida valida. No es garantia de durabilidad ante fallo fisico de disco; escritura sincrona y limite de tamano.
+- OW09.4 rechazo de corrupcion, versiones no soportadas e invariantes invalidas; fallback a copia anterior. Primera version de guardado en disco, no existe formato anterior para migrar. Hash no autentica archivos manipulados.
+- OW09.5 F2 guarda, F3 carga, botones en mochila; reconstruye escena para restaurar estado sin referencias antiguas. Pruebas de roundtrip, datos invalidos, copia y recuperacion. Modo hordas intacto. Guardado manual de una ranura; no guardado automatico ni pruebas reales en iPhone. Corregida indentacion de descarga en OW07. Estado: implementado, pendiente de CI.

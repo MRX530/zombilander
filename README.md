@@ -76,3 +76,6 @@ Las regiones conocidas descargadas evolucionan mediante pasos acotados, con nece
 
 ### OW08 — supervivencia experimental
 En exploración, E recoge un recurso junto a la fachada, I abre la mochila, 1 come, 2 bebe, 3 usa venda, 4 fabrica venda, 5 refuerza el bate, R crea/mejora campamento, T mantenida permite descansar en zona segura. Los recursos se comparten con NPC y no se reponen al descargar. Guardado permanente y control táctil completo pendientes.
+
+### OW09 — guardado del mundo abierto
+F2 guarda la partida y F3 la carga (tambien desde la mochila). Una ranura manual `user://open_world_v1.sav`, independiente de hordas, con respaldo `.bak`. Se conserva la ultima copia valida; una carga invalida no cambia el mundo actual. Los ataques pendientes se reinician al cargar. Sin guardado automatico todavia.

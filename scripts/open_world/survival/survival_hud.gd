@@ -25,7 +25,7 @@ func _ready() -> void:
 	root.add_child(bag)
 	bag_label = Label.new()
 	bag.add_child(bag_label)
-	for item in [["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"]]:
+	for item in [["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"]]:
 		var button = Button.new()
 		button.text = item[0]
 		var action: String = item[1]
