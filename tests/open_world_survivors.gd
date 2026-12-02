@@ -1,4 +1,5 @@
 extends SceneTree
+const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
@@ -21,6 +22,24 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var cooperation = Cooperation.new()
+	var team = Humans.new(7)
+	var witness: Dictionary = Traits.create(7,"witness",Vector2.ZERO,Vector2.ZERO,"team")
+	var medic: Dictionary = Traits.create(7,"medic",Vector2(2,0),Vector2.ZERO,"team")
+	var stranger: Dictionary = Traits.create(7,"stranger",Vector2(3,0),Vector2.ZERO,"other")
+	team.active = {"witness":witness,"medic":medic,"stranger":stranger}
+	team.entity_index.rebuild(team.active)
+	cooperation.begin(team.active,0.05)
+	cooperation.publish(witness,{"id":"z","position":Vector2(4,0)})
+	var alert: Dictionary = cooperation.receive(medic,team.active,team.entity_index,team.factions.diplomacy,Callable())
+	check(alert.get("shared",false) and not alert.has("id"),"ally receives non-target threat report")
+	check(cooperation.receive(stranger,team.active,team.entity_index,team.factions.diplomacy,Callable()).is_empty(),"unaffiliated stranger receives no report")
+	witness.hp = 40.0
+	check(cooperation.patient(medic,team.active,team.entity_index,team.factions.diplomacy).get("patient","")=="witness","medic selects injured ally")
+	cooperation.claim("witness","medic")
+	check(cooperation.claims.has("witness"),"patient reserved")
+	cooperation.begin(team.active,2.1)
+	check(cooperation.reports.is_empty() and cooperation.claims.is_empty(),"reports and claims expire")
 	var subject: Dictionary = Traits.create(7,"utility",Vector2.ZERO,Vector2.ZERO,"group")
 	var foes: Array[Vector2] = [Vector2(2,0),Vector2(3,1),Vector2(3,-1)]
 	subject.hp = 100.0

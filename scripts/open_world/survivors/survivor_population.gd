@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
@@ -17,6 +18,7 @@ const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 var entity_index = EntityIndex.new()
 var scheduler = Scheduler.new()
 var perception = HumanSenses.new()
+var cooperation = Cooperation.new()
 var pending_strikes: Dictionary = {}
 var lod_debts: Dictionary = {}
 var lod_tick: int = 0
@@ -245,6 +247,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	var realistic: bool = bool(context.get("human_perception",false))
 	var weighted: bool = bool(context.get("utility_decisions",false))
 	var tactical: bool = bool(context.get("tactical_combat",false))
+	var cooperative: bool = bool(context.get("cooperative_ai",false))
+	if cooperative: cooperation.begin(active,step_dt)
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
@@ -262,7 +266,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if profiler!=null: profiler.mark("ai.human.enemy_search",timing)
 		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
 			threat = enemy
+		if cooperative and not threat.is_empty(): cooperation.publish(actor,threat)
 		if realistic: threat = perception.observe(id,threat,step_dt)
+		if cooperative and threat.is_empty(): threat = cooperation.receive(actor,active,entity_index,factions.diplomacy,line)
 		var focus: Vector2 = context.get("focus",Vector2.INF)
 		var distant: bool = bool(context.get("distance_lod",false)) and p.distance_squared_to(focus)>35.0*35.0 and threat.is_empty() and enemy.is_empty() and not pending_strikes.has(id) and actor.task not in ["fight","flee"]
 		if distant:
@@ -293,6 +299,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
 		var assignment: Dictionary = resident_assignments.get(id,{})
 		var urgent: bool = threat_position.is_finite() or actor.task in ["fight","flee"] or pending_strikes.has(id)
+		if cooperative and old_plan.get("task","")=="assist":
+			var patient_id: String = old_plan.get("patient","")
+			urgent = urgent or not active.has(patient_id) or (active.has(patient_id) and float(active[patient_id].hp)>=75.0)
 		if stagger and not old_plan.is_empty():
 			var previous_task: String = old_plan.task
 			if previous_task=="scavenge":
@@ -311,8 +320,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if (other.group==actor.group or factions.diplomacy.allied(actor.faction,other.faction)) and p.distance_to(other.position)<5.0:
 				allies += 1
 				if tactical and other.task!="flee" and float(other.hp)>35.0: support += Tactics.strength(other)
-				Decisions.share(actor,other)
-				Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
+				if not cooperative or not line.is_valid() or bool(line.call(p,other.position)):
+					Decisions.share(actor,other)
+					if not cooperative: Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
 		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
 		var decision: Dictionary = old_plan
 		if replan:
@@ -335,13 +345,26 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
 				if not trade.is_empty(): decision = trade
 			if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
+			if cooperative and threat.is_empty() and str(assignment.get("job",actor.role))=="medic" and float(actor.cooldown)<=0.0:
+				var assistance: Dictionary = cooperation.patient(actor,active,entity_index,factions.diplomacy)
+				if not assistance.is_empty() and (float(actor.hunger)<90.0 and float(actor.thirst)<90.0): decision = assistance
 			if stagger: scheduler.remember(id,decision)
 		else:
 			if profiler!=null: timing = profiler.mark("ai.human.cached_decision",timing)
+		if cooperative:
+			if decision.task=="assist" and active.has(decision.patient):
+				cooperation.claim(decision.patient,id)
+				decision.goal = active[decision.patient].position
+			else: cooperation.release(id)
 		actor.task = decision.task
 		actor.goal = decision.goal
 		if actor.task!="fight": pending_strikes.erase(id)
-		if actor.task=="rest" and p.distance_to(actor.goal)<1.0:
+		if cooperative and actor.task=="assist" and active.has(decision.patient) and p.distance_squared_to(actor.goal)<=4.0 and (not line.is_valid() or bool(line.call(p,actor.goal))):
+			if Decisions.aid(actor,active[decision.patient],str(assignment.get("job",actor.role))):
+				cooperation.treatments += 1
+				cooperation.release(id)
+				if stagger: scheduler.remove(id)
+		elif actor.task=="rest" and p.distance_to(actor.goal)<1.0:
 			Needs.rest(actor,dt)
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
 			var resource: String = decision.resource
