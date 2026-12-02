@@ -58,7 +58,7 @@ Estado: aprobado en CI (commit f687aa9). Red inicial en cuadrícula con curvas s
 - `terrain/building_visual.gd`: representación exterior ligera, materiales compartidos, base adaptada al relieve muestreado y fachada orientada a la vía. La posición es local al chunk.
 - El generador entrega descriptores de edificios sin cambiar el RNG de población. Las fachadas son decorativas y las cimentaciones aproximadas. No se crean ocupantes, inventarios, interiores transitables ni colisiones todavía.
 - Pruebas de semilla, distribución, IDs, separación, vías, datos y representación.
-Estado: implementado, pendiente de CI. El adaptador visual se conectará al streaming en OW02.5; no se modifica el modo hordas.
+Estado: aprobado en CI (commit 497654d). El adaptador visual se conectará al streaming en OW02.5; no se modifica el modo hordas.
 
 ## OW02.5 — escena de exploración experimental
 - `generation/vegetation_layout.gd`: árboles deterministas por parcela, excluyendo vías y construcciones.
@@ -66,3 +66,11 @@ Estado: implementado, pendiente de CI. El adaptador visual se conectará al stre
 - `exploration_player.gd` y `exploration.gd`: controlador físico y cámara isométrica, escena separada `scenes/open_world_exploration.tscn` (F6 desde el editor). WASD/flechas, Shift.
 - Pruebas de carga/descarga, vegetación, movimiento físico, colisión de edificios y modo hordas intacto.
 Estado: implementado, pendiente de CI. La escena no está en el menú, utiliza un jugador provisional, no tiene combate, zombis visuales, interiores ni controles táctiles. Sin origen flotante ni medición de FPS. La generación de nodos es síncrona; OW03 medirá y limitará su coste.
+
+## OW03 — rendimiento
+- OW03.1 `streaming/chunk_build_queue.gd`: prioridad por distancia, límite estricto de cantidad, presupuesto temporal blando, descarte de trabajos obsoletos, telemetría. En exploración: 2 chunks/4 ms PC; 1 chunk/2.5 ms móvil; el primer trabajo siempre avanza. La generación de datos y una sola construcción pueden exceder el objetivo, no son garantías de FPS.
+- OW03.2 `streaming/chunk_node_cache.gd`: caché LRU acotada de árboles de escena estáticos desconectados; 8 PC/4 móvil; reutilización al volver, eliminación al salir. No contiene actores ni botín.
+- OW03.3 `terrain/detail_policy.gd`: 3 niveles para copas, sombras y detalles de fachadas. Se conserva la malla y colisión del terreno para evitar grietas; no se implementa todavía decimación del terreno ni pooling genérico de actores.
+- OW03.4 `core/floating_origin.gd`: origen entero por chunk, rebasing cada 256 m, desplazamiento de terreno/jugador y cámara relativa. El modelo lógico sigue usando Vector2 absoluto: precisión extrema pendiente de celda+offset.
+- OW03.5 `tests/open_world_optimization.gd`: presupuestos, prioridad, caché, LOD, origen, telemetría y estrés de carga/descarga. Se corrige el presupuesto insuficiente del test OW02.5 (24 cargas para 25 chunks).
+Estado: implementado, pendiente de CI. No se ha medido FPS, RAM ni latencia real en PC/iPhone. La escena de hordas permanece sin cambios.

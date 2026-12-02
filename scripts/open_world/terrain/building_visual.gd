@@ -3,6 +3,10 @@ extends Node3D
 ## Local placement relative to the owning chunk supports future origin shifts.
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var materials: Dictionary = {}
+var details: Array[MeshInstance3D] = []
+
+func set_detail(enabled: bool) -> void:
+	for item in details: item.visible = enabled
 
 static func material_for(tint: Color) -> StandardMaterial3D:
 	if not materials.has(tint):
@@ -51,8 +55,8 @@ func setup(data: Dictionary) -> void:
 	var door_height: float = 2.35 if data.kind=="warehouse" else 1.95
 	var face_center: Vector2 = front*(depth+0.025)
 	var door_size = Vector3(0.08,door_height,door_width) if absf(front.x)>0.5 else Vector3(door_width,door_height,0.08)
-	block(Vector3(face_center.x,door_height*0.5,face_center.y),door_size,Color("#41413a"))
+	details.append(block(Vector3(face_center.x,door_height*0.5,face_center.y),door_size,Color("#41413a")))
 	for offset in [-1.6,1.6]:
 		var window_pos: Vector2 = face_center+side*float(offset)
 		var window_size = Vector3(0.08,0.8,0.85) if absf(front.x)>0.5 else Vector3(0.85,0.8,0.08)
-		block(Vector3(window_pos.x,1.65,window_pos.y),window_size,Color("#3b494b"))
+		details.append(block(Vector3(window_pos.x,1.65,window_pos.y),window_size,Color("#3b494b")))

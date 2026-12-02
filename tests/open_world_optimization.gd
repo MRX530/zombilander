@@ -1,0 +1,95 @@
+extends SceneTree
+const BuildQueue = preload("res://scripts/open_world/streaming/chunk_build_queue.gd")
+const NodeCache = preload("res://scripts/open_world/streaming/chunk_node_cache.gd")
+const Origin = preload("res://scripts/open_world/core/floating_origin.gd")
+const DetailPolicy = preload("res://scripts/open_world/terrain/detail_policy.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
+var checks: int = 0
+var failures: int = 0
+func check(ok: bool,label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error("FAIL: "+label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var queue = BuildQueue.new()
+	var built: Array[Vector2i] = []
+	queue.refresh({Vector2i(2,0):{},Vector2i.ZERO:{},Vector2i(1,0):{}},{},Vector2i.ZERO)
+	queue.run(1,0,Time.get_ticks_usec(),func(cell: Vector2i) -> void: built.append(cell))
+	check(built==[Vector2i.ZERO] and queue.pending.size()==2,"priority and strict build count")
+	queue.run(5,1,Time.get_ticks_usec()-10,func(cell: Vector2i) -> void: built.append(cell))
+	check(queue.last_built==1 and queue.pending.size()==1,"soft time cap still makes progress")
+	queue.run(0,0,Time.get_ticks_usec(),func(cell: Vector2i) -> void: built.append(cell))
+	check(queue.last_built==0,"zero budget")
+	var cache = NodeCache.new(2)
+	var a = Node3D.new()
+	var b = Node3D.new()
+	var c = Node3D.new()
+	cache.store(Vector2i.ZERO,a)
+	cache.store(Vector2i(1,0),b)
+	check(cache.take(Vector2i.ZERO)==a and cache.hits==1,"reuse same node")
+	a.free()
+	cache.store(Vector2i(2,0),c)
+	cache.store(Vector2i(3,0),Node3D.new())
+	check(cache.entries.size()==2 and not is_instance_valid(b) and cache.evictions==1,"bounded cache evicts oldest")
+	cache.clear()
+	check(cache.entries.is_empty() and not is_instance_valid(c),"cache cleanup")
+	var origin = Origin.new()
+	var p = Vector2(-1025.25,2304.5)
+	var shift: Vector2 = origin.recenter(p)
+	check(origin.to_world(p-shift).is_equal_approx(p),"preserve world position at negative coordinates")
+	check((p-shift).length()<46.0 and origin.shifts==1,"local position bounded")
+	check(origin.chunk_local(origin.origin_cell)==Vector3.ZERO,"integer origin grid")
+	check(DetailPolicy.tier(Vector2i.ZERO,Vector2i.ZERO)==0 and DetailPolicy.tier(Vector2i(1,-1),Vector2i.ZERO)==1 and DetailPolicy.tier(Vector2i(-2,0),Vector2i.ZERO)==2,"three detail tiers")
+	var world = WorldModel.new(194,1)
+	var presenter = Presenter.new()
+	root.add_child(presenter)
+	presenter.setup(world)
+	var start = Vector2(16,16)
+	presenter.sync_at(start,9)
+	var saved: Node3D = presenter.presented[Vector2i.ZERO]
+	var before: Node3D = presenter.presented[Vector2i(-1,0)]
+	presenter.sync_at(Vector2(48,16),3)
+	check(before.get_parent()==null and presenter.cache.entries.size()<=presenter.cache.capacity,"detached cache and bounded memory")
+	presenter.sync_at(start,3)
+	check(presenter.presented[Vector2i(-1,0)]==before and presenter.presented[Vector2i.ZERO]==saved,"real chunk reuse on revisit")
+	var found: bool = false
+	for cell in presenter.presented:
+		var chunk: Node3D = presenter.presented[cell]
+		for node in chunk.get_children():
+			if node.has_meta("tree_crown"):
+				var crown: MeshInstance3D = node.get_meta("tree_crown")
+				presenter.apply_lod(cell,0)
+				var near_mesh: Mesh = crown.mesh
+				presenter.apply_lod(cell,2)
+				check(crown.mesh!=near_mesh and crown.mesh==presenter.crown_far,"tree mesh LOD actually changes")
+				check(node.get_child(2) is StaticBody3D,"LOD preserves physical tree")
+				found = true
+				break
+		if found: break
+	check(found,"tree sample available")
+	var far = Vector2(10016,-10000)
+	var local: Vector2 = presenter.origin.to_local(far)
+	var displacement: Vector2 = presenter.recenter(local)
+	check(presenter.origin.to_world(local-displacement).is_equal_approx(far),"presenter rebase preserves position")
+	presenter.sync_at(far,2)
+	check(presenter.presented.size()==2 and presenter.queue.last_built<=2,"teleport respects budget")
+	for i in range(5): presenter.sync_at(far,2)
+	var center: Vector2i = WorldModel.cell_at(far)
+	check(presenter.presented.size()==9 and presenter.presented[center].position==presenter.origin.chunk_local(center),"distant terrain uses local coordinates")
+	var bounded: bool = true
+	for i in range(30):
+		var at: Vector2 = far+Vector2(i*32,-i*32)
+		presenter.sync_at(at,2)
+		if presenter.presented.size()>9 or presenter.cache.entries.size()>presenter.cache.capacity or presenter.queue.last_built>2:
+			bounded = false
+			break
+	check(bounded,"streaming stress bounds")
+	print("Streaming metrics (microseconds, CI only): last=",presenter.queue.last_usec," peak=",presenter.queue.peak_usec," built=",presenter.queue.total_built," cache hits=",presenter.cache.hits)
+	presenter.queue_free()
+	await process_frame
+	print("Open world optimization: %d checks, %d failures" % [checks,failures])
+	quit(0 if failures==0 else 1)

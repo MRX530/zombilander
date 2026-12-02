@@ -16,6 +16,15 @@ var regions: BiomeField
 var roads: RoadNetwork
 var vegetation: Vegetation
 var presented: Dictionary = {}
+const BuildQueue = preload("res://scripts/open_world/streaming/chunk_build_queue.gd")
+const NodeCache = preload("res://scripts/open_world/streaming/chunk_node_cache.gd")
+const Origin = preload("res://scripts/open_world/core/floating_origin.gd")
+const DetailPolicy = preload("res://scripts/open_world/terrain/detail_policy.gd")
+var origin = Origin.new()
+var queue = BuildQueue.new()
+var cache: NodeCache
+var crown_medium: SphereMesh
+var crown_far: SphereMesh
 var trunk_mesh: CylinderMesh
 var crown_mesh: SphereMesh
 var trunk_mat: StandardMaterial3D
@@ -24,6 +33,7 @@ var crown_mats: Array[StandardMaterial3D] = []
 func setup(model: WorldModel) -> void:
 	assert(world==null)
 	world = model
+	cache = NodeCache.new(4 if OS.has_feature("mobile") else 8)
 	field = HeightField.new(world.world_seed)
 	regions = BiomeField.new(world.world_seed)
 	roads = RoadNetwork.new(world.world_seed)
@@ -38,27 +48,70 @@ func setup(model: WorldModel) -> void:
 	crown_mesh.height = 1.0
 	crown_mesh.radial_segments = 8
 	crown_mesh.rings = 4
+	crown_medium = SphereMesh.new()
+	crown_medium.radius = 0.5
+	crown_medium.height = 1.0
+	crown_medium.radial_segments = 6
+	crown_medium.rings = 3
+	crown_far = SphereMesh.new()
+	crown_far.radius = 0.5
+	crown_far.height = 1.0
+	crown_far.radial_segments = 4
+	crown_far.rings = 2
 	trunk_mat = BuildingVisual.material_for(Color("#51473b"))
 	for tint in [Color("#4d6545"),Color("#65734a"),Color("#3e5941")]:
 		crown_mats.append(BuildingVisual.material_for(tint))
 
-func sync_at(position_2d: Vector2,budget: int = 2) -> void:
+func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
+	var started: int = Time.get_ticks_usec()
 	world.stream(position_2d,budget)
 	for cell in presented.keys():
 		if not world.active.has(cell):
 			var node: Node3D = presented[cell]
 			remove_child(node)
-			node.queue_free()
+			cache.store(cell,node)
 			presented.erase(cell)
-	for cell in world.active:
-		if not presented.has(cell):
-			present_cell(cell,world.active[cell])
+	var center: Vector2i = Grid.cell_at(position_2d)
+	queue.refresh(world.active,presented,center)
+	queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
+		present_cell(cell,world.active[cell]))
+	for cell in presented:
+		apply_lod(cell,DetailPolicy.tier(cell,center))
+
+func recenter(local: Vector2) -> Vector2:
+	var shift: Vector2 = origin.recenter(local)
+	if shift!=Vector2.ZERO:
+		for cell in presented:
+			presented[cell].position = origin.chunk_local(cell)
+	return shift
+
+func apply_lod(cell: Vector2i,tier: int) -> void:
+	var chunk: Node3D = presented[cell]
+	if int(chunk.get_meta("lod",-1))==tier: return
+	chunk.set_meta("lod",tier)
+	for child in chunk.get_children():
+		if child.has_meta("building_id"):
+			child.set_detail(tier==DetailPolicy.NEAR)
+		elif child.has_meta("tree_crown"):
+			var crown: MeshInstance3D = child.get_meta("tree_crown")
+			crown.mesh = crown_mesh if tier==DetailPolicy.NEAR else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
+			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier!=DetailPolicy.FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _exit_tree() -> void:
+	if cache!=null: cache.clear()
 
 func present_cell(cell: Vector2i,data: Dictionary) -> void:
+	var reused: Node3D = cache.take(cell)
+	if reused!=null:
+		add_child(reused)
+		reused.position = origin.chunk_local(cell)
+		presented[cell] = reused
+		return
 	var chunk = TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
 	add_child(chunk)
 	chunk.setup(Builder.build(field,cell,regions,roads))
+	chunk.position = origin.chunk_local(cell)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
 	for descriptor in buildings:
@@ -105,4 +158,5 @@ func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	crown.position.y = height*0.72
 	crown.scale = Vector3(height*0.58,height*0.65,height*0.58)
 	tree.add_child(crown)
+	tree.set_meta("tree_crown",crown)
 	add_solid(tree,Vector3(0,trunk_height*0.5,0),Vector3(0.45,trunk_height,0.45),"Tree")

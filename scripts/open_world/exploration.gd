@@ -50,13 +50,25 @@ func _ready() -> void:
 	update_view()
 
 func _physics_process(delta: float) -> void:
-	var pos = Vector2(player.position.x,player.position.z)
-	presenter.sync_at(pos,2)
-	player.move_input(player.input_direction(),Input.is_physical_key_pressed(KEY_SHIFT),delta)
+	var local = Vector2(player.position.x,player.position.z)
+	var shift: Vector2 = presenter.recenter(local)
+	if shift!=Vector2.ZERO:
+		player.position -= Vector3(shift.x,0,shift.y)
+		local -= shift
+	var pos: Vector2 = presenter.origin.to_world(local)
+	var mobile: bool = OS.has_feature("mobile")
+	presenter.sync_at(pos,1 if mobile else 2,2500 if mobile else 4000)
+	# Do not walk into unpresented chunks while the queue catches up.
+	var direction: Vector3 = player.input_direction()
+	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*1.0
+	if not presenter.presented.has(WorldModel.cell_at(ahead)):
+		direction = Vector3.ZERO
+		player.motion.reset()
+	player.move_input(direction,Input.is_physical_key_pressed(KEY_SHIFT),delta)
 	update_view()
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
-	var cell: Vector2i = WorldModel.cell_at(Vector2(player.position.x,player.position.z))
-	status.text = "Exploración experimental | Chunk %s | Activos %d | WASD / Shift" % [str(cell),presenter.presented.size()]
+	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
+	status.text = "Exploración experimental | Chunk %s | Activos %d | Cola %d | WASD / Shift" % [str(cell),presenter.presented.size(),presenter.queue.pending.size()]

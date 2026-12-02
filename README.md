@@ -58,3 +58,6 @@ Ver [plan de fases y contratos](docs/open_world_architecture.md). OW01 divide la
 
 ### Mundo abierto — exploración experimental
 Abre `scenes/open_world_exploration.tscn` en el editor y pulsa F6. WASD o flechas, Shift para correr. Terreno, carreteras, edificios exteriores y árboles por chunks. El modo hordas sigue siendo la escena principal (F5). Sin combate abierto ni controles móviles todavía.
+
+### OW03 — rendimiento experimental
+Presupuesto de construcción por actualización, caché LRU de chunks estáticos, LOD de vegetación y fachadas, origen flotante para escena física. CI verifica límites y registra tiempos; no sustituye perfiles en equipos reales.

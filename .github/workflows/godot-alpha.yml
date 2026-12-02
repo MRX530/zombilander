@@ -153,6 +153,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_exploration.gd 2>&1 | tee /tmp/exploration.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/exploration.log; then exit 1; fi
+      - name: Test streaming budgets, cache, LOD and floating origin
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_optimization.gd 2>&1 | tee /tmp/optimization.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/optimization.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
