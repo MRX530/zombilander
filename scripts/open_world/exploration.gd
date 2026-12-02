@@ -502,6 +502,7 @@ func _physics_process(delta: float) -> void:
 		profile_mark = capture.mark("camp_visuals",profile_mark)
 		context["distance_lod"] = true
 		context["focus"] = pos
+		context["hour"] = global_sim.clock.hour()
 		humans.step(world,presenter.presented,context,dt)
 		profile_mark = capture.mark("survivor_ai",profile_mark)
 		wildlife.step(dt,world,presenter,zombies.routes,pos,ambience)

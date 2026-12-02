@@ -21,10 +21,16 @@ var supplies = Supplies.new()
 var attacks: Array[String] = []
 var activity_clock: float = 0.0
 var last_cells: Array = []
+const Roster = preload("res://scripts/open_world/survivors/settlement_residents.gd")
+var roster: Roster
+var resident_assignments: Dictionary = {}
+var pending_cells: Array[Vector2i] = []
+var last_roster_builds: int = 0
 
 func _init(seed_value: int = 1) -> void:
 	world_seed = seed_value
 	factions = FactionSystem.new(seed_value)
+	roster = Roster.new(seed_value)
 
 func sync(world: WorldModel,available: Dictionary) -> void:
 	var cells: Array = available.keys()
@@ -40,26 +46,113 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 			active.erase(id)
 			pending_strikes.erase(id)
 			lod_debts.erase(id)
+			resident_assignments.erase(id)
+	pending_cells.clear()
 	for cell in cells:
+		if world.active.has(cell) and (not visited.has(cell) or dormant.has(cell)): pending_cells.append(cell)
+	pending_cells.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return a.x<b.x or (a.x==b.x and a.y<b.y))
+	process_pending(world,available)
+
+## Cold generation only on streaming changes or existing 0.9s activity cadence.
+## Whole-cell initial population is committed atomically; visited prevents respawn.
+func process_pending(world: WorldModel,available: Dictionary,budget: int = -1) -> void:
+	var limit: int = (1 if OS.has_feature("mobile") else 2) if budget<0 else maxi(0,budget)
+	last_roster_builds = 0
+	var start: int = roster.builds
+	var completed: int = 0
+	while not pending_cells.is_empty() and completed<25:
+		var cell: Vector2i = pending_cells[0]
+		if not available.has(cell) or not world.active.has(cell):
+			pending_cells.pop_front()
+			continue
+		var buildings: Array[Dictionary] = []
+		buildings.assign(world.active[cell].buildings)
+		var required: Dictionary = {}
+		if not visited.has(cell):
+			var membership: Dictionary = world.active[cell].get("settlement_membership",{})
+			if not world.active[cell].has("settlement_membership"): membership = roster.catalog.memberships(buildings)
+			for sid in membership.values():
+				if sid!="": required[sid] = true
+		for id in dormant.get(cell,{}):
+			var origin: Dictionary = Roster.origin_of(id)
+			if origin.is_empty(): continue
+			var origin_buildings: Array[Dictionary] = buildings if origin.cell==cell else roster.catalog.layout.describe(origin.cell)
+			var sid: String = roster.settlement_candidate(id,origin_buildings)
+			if sid!="": required[sid] = true
+		var ready: bool = true
+		for sid in required:
+			if roster.plans.has(sid): continue
+			if roster.builds-start>=limit:
+				ready = false
+				break
+			roster.plan(sid)
+		if not ready: break
+		pending_cells.pop_front()
+		completed += 1
 		if dormant.has(cell):
-			for id in dormant[cell]: active[id] = dormant[cell][id]
+			for id in dormant[cell]:
+				active[id] = dormant[cell][id]
+				bind_resident(active[id],roster.assignment(id))
 			dormant.erase(cell)
-		if visited.has(cell) or not world.active.has(cell): continue
+		if visited.has(cell): continue
 		visited[cell] = true
-		var buildings: Array = world.active[cell].buildings
-		if buildings.is_empty(): continue
-		var rng = RandomNumberGenerator.new()
-		rng.seed = hash([world_seed,cell.x,cell.y,0x7c31])
-		if rng.randf()>0.65: continue
-		var building: Dictionary = buildings[0]
-		var home: Vector2 = supplies.active[building.id].position
-		var group: String = "group:%d:%d" % [cell.x,cell.y]
-		for i in range(rng.randi_range(1,2)):
-			var id: String = "human:%d:%d:%d" % [cell.x,cell.y,i]
-			var position: Vector2 = home+Vector2(-building.facing.y,building.facing.x)*float(i)*0.85
-			if not available.has(Grid.cell_at(position)): position = home
-			active[id] = Traits.create(world_seed,id,position,home,group)
-			factions.register(active[id])
+		spawn_cell(cell,buildings,required,available)
+	last_roster_builds = roster.builds-start
+
+func bind_resident(actor: Dictionary,assignment: Dictionary) -> void:
+	if assignment.is_empty(): return
+	resident_assignments[actor.id] = assignment
+	var old: Vector2 = actor.home
+	actor.home = assignment.home
+	if actor.goal==old: actor.goal = assignment.home
+
+func spawn_cell(cell: Vector2i,buildings: Array[Dictionary],required: Dictionary,available: Dictionary) -> void:
+	if buildings.is_empty(): return
+	var group: String = "group:%d:%d" % [cell.x,cell.y]
+	var first: Dictionary = buildings[0]
+	var home: Vector2 = Supplies.entrance(first)
+	var assignments: Dictionary = {}
+	for sid in required:
+		for id in roster.plans.get(sid,{}):
+			var r: Dictionary = roster.plans[sid][id]
+			if r.cell==cell: assignments[id] = r
+	# Preserve exact legacy RNG count, actor IDs, initial position and traits.
+	for i in range(roster.legacy_count(cell,buildings)):
+		var id: String = Roster.actor_id(cell,i)
+		var position: Vector2 = home+Vector2(-first.facing.y,first.facing.x)*float(i)*0.85
+		if not available.has(Grid.cell_at(position)): position = home
+		active[id] = Traits.create(world_seed,id,position,home,group)
+		factions.register(active[id])
+		bind_resident(active[id],assignments.get(id,{}))
+	# New finite initial slots only in never-visited cells. No initial supplies
+	# on additional residents; they must obtain existing finite building stocks.
+	for id in assignments:
+		var r: Dictionary = assignments[id]
+		if r.legacy or active.has(id): continue
+		var position: Vector2 = r.spawn if available.has(Grid.cell_at(r.spawn)) else r.home
+		active[id] = Traits.create(world_seed,id,position,r.home,group)
+		active[id].food = 0
+		active[id].water = 0
+		factions.register(active[id])
+		bind_resident(active[id],r)
+
+## Living, already materialized members only. Unvisited slots are not actors.
+func residents_of(settlement_id: String) -> Array[String]:
+	var result: Array[String] = []
+	for id in roster.plan(settlement_id):
+		if factions.membership.members.has(id): result.append(id)
+	return result
+
+func settlement_of(actor_id: String) -> String:
+	if not factions.membership.members.has(actor_id): return ""
+	if resident_assignments.has(actor_id): return resident_assignments[actor_id].settlement
+	return str(roster.assignment(actor_id).get("settlement",""))
+
+func job_of(actor_id: String) -> String:
+	if not factions.membership.members.has(actor_id): return ""
+	if resident_assignments.has(actor_id): return resident_assignments[actor_id].job
+	return str(roster.assignment(actor_id).get("job",""))
+
 
 func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
 	var best: Dictionary = {}
@@ -91,6 +184,7 @@ func hurt(id: String,damage: float) -> void:
 		active.erase(id)
 		pending_strikes.erase(id)
 		lod_debts.erase(id)
+		resident_assignments.erase(id)
 		factions.remove(id)
 
 func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
@@ -100,7 +194,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	attacks.clear()
 	activity_clock -= step_dt
 	var report: bool = activity_clock<=0.0
-	if report: activity_clock = 0.9
+	last_roster_builds = 0
+	if report:
+		activity_clock = 0.9
+		if not pending_cells.is_empty(): process_pending(world,available)
 	var line: Callable = context.get("line_clear",Callable())
 	var steer: Callable = context.get("steer",Callable())
 	var noisy: Dictionary = {}
@@ -128,6 +225,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			active.erase(id)
 			pending_strikes.erase(id)
 			lod_debts.erase(id)
+			resident_assignments.erase(id)
 			factions.remove(id)
 			continue
 		Needs.consume(actor)
@@ -141,9 +239,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if (other.group==actor.group or factions.diplomacy.allied(actor.faction,other.faction)) and p.distance_to(other.position)<5.0:
 				allies += 1
 				Decisions.share(actor,other)
-				Decisions.aid(actor,other)
-		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies)
-		if decision.task=="patrol" or decision.task=="scavenge":
+				Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
+		var assignment: Dictionary = resident_assignments.get(id,{})
+		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+		if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
 			var trade: Dictionary = factions.trade_goal(actor,active)
 			if not trade.is_empty(): decision = trade
 		actor.task = decision.task

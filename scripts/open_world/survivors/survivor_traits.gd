@@ -1,5 +1,10 @@
 extends RefCounted
 const ROLES: Array[String] = ["scavenger","guard","medic","worker"]
+static func role_for(seed_value: int,id: String) -> String:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash([seed_value,id,0x41ab])
+	return ROLES[rng.randi_range(0,3)]
+
 static func create(seed_value: int,id: String,position: Vector2,home: Vector2,group: String) -> Dictionary:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash([seed_value,id,0x41ab])

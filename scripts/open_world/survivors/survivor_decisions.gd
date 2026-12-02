@@ -1,7 +1,9 @@
 extends RefCounted
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 
-static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Supplies) -> Dictionary:
+const Routine = preload("res://scripts/open_world/survivors/resident_routine.gd")
+
+static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Supplies,assignment: Dictionary = {},hour: float = 12.0) -> Dictionary:
 	var p: Vector2 = actor.position
 	if threat.is_finite() and p.distance_to(threat)<9.0:
 		var willing: bool = float(actor.hp)>35.0 and float(actor.fatigue)<85.0 and float(actor.courage)+0.12*float(allies)>=0.62
@@ -10,6 +12,7 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 		var away: Vector2 = (p-threat).normalized()
 		if away.length_squared()<0.01: away = Vector2.RIGHT
 		return {"task":"flee","goal":p+away*6.0}
+	if not assignment.is_empty(): return Routine.choose(actor,assignment,hour,supplies)
 	if float(actor.fatigue)>65.0 or (actor.task=="rest" and float(actor.fatigue)>20.0):
 		return {"task":"rest","goal":actor.home}
 	var resource: String = "water" if float(actor.thirst)>=float(actor.hunger) else "food"
@@ -40,8 +43,8 @@ static func share(donor: Dictionary,recipient: Dictionary) -> bool:
 			return true
 	return false
 
-static func aid(medic: Dictionary,recipient: Dictionary) -> bool:
-	if medic.role!="medic" or (medic.group!=recipient.group and (medic.get("faction","")=="" or medic.get("faction","")!=recipient.get("faction",""))) or medic.cooldown>0.0 or recipient.hp>=75.0 or medic.position.distance_to(recipient.position)>2.0: return false
+static func aid(medic: Dictionary,recipient: Dictionary,job: String = "") -> bool:
+	if (medic.role if job=="" else job)!="medic" or (medic.group!=recipient.group and (medic.get("faction","")=="" or medic.get("faction","")!=recipient.get("faction",""))) or medic.cooldown>0.0 or recipient.hp>=75.0 or medic.position.distance_to(recipient.position)>2.0: return false
 	recipient.hp = minf(100.0,float(recipient.hp)+8.0*float(medic.skill))
 	medic.cooldown = 8.0
 	return true
