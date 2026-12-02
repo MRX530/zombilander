@@ -34,6 +34,7 @@ func update_obstacles() -> void:
 			if prop.solid:
 				var rect: Rect2 = prop.rect
 				routes.obstacles.append(rect.grow(0.35))
+	routes.rebuild_index()
 
 func simulation_context(target: Vector2) -> Dictionary:
 	update_obstacles()

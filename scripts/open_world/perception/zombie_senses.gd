@@ -20,18 +20,20 @@ static func stimulus(actor: Dictionary,noise: Dictionary,context: Dictionary) ->
 static func select_target(actor: Dictionary,context: Dictionary) -> Dictionary:
 	var p: Vector2 = actor.position
 	var line: Callable = context.get("line_clear",Callable())
-	var candidates: Array = context.get("humans",[]).duplicate()
+	var candidates: Array = context.get("humans",[])
 	var player: Vector2 = context.get("target",Vector2.INF)
-	if player.is_finite(): candidates.append({"id":"player","position":player})
 	var selected: Dictionary = {}
 	var best: float = INF
-	for candidate in candidates:
+	for i in range(candidates.size()+1):
+		if i==candidates.size() and not player.is_finite(): continue
+		var candidate: Dictionary = candidates[i] if i<candidates.size() else {"id":"player","position":player}
 		var target: Vector2 = candidate.position
 		if float(actor.get("windup",0.0))>0.0:
 			if candidate.id==actor.get("attack_target","player"): return candidate
 			continue
-		if not line.is_valid() or not sees(p,target,actor.get("facing",Vector2.ZERO),line): continue
 		var distance: float = p.distance_squared_to(target)
+		if distance>=best or distance>SIGHT_RANGE*SIGHT_RANGE: continue
+		if not line.is_valid() or not sees(p,target,actor.get("facing",Vector2.ZERO),line): continue
 		if distance<best:
 			selected = candidate
 			best = distance

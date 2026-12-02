@@ -112,3 +112,6 @@ Render 3D dinámico (móvil 65/85/100%, PC 72/90/100%), HUD nativo, MSAA solo al
 
 ### PERF02 — diagnóstico desde móvil
 Mochila → Diagnóstico FPS (30 s). Se cierra la mochila automáticamente; jugar durante la captura. Al terminar, abrir mochila y pulsar Copiar informe FPS; pegar JSON en el chat. También queda en user://performance_report.json. Registra intervalos reales entre frames, tiempos CPU por módulo, llamadas de dibujo, primitivas, nodos, memoria si disponible, chunks/actores y ajustes gráficos. No sube datos ni mide directamente tiempo GPU; algunos contadores pueden devolver cero en ciertos backends. Pruebas de agregación añadidas; pendiente ejecución real y verificación de portapapeles iOS.
+
+### PERF03 — CPU navigation
+Spatial obstacle index (8m buckets), rebuilt on chunk membership changes. Queries inspect only buckets overlapping the segment; exact existing collision test retained. Target selection skips farther candidates before line-of-sight and reuses verified visible targets. Survivor threat queries visit only cells intersecting the 9m range. No population, graphic quality or simulation frequency reductions. Tests added; device benchmark pending. Index callers changing obstacles in-place must rebuild explicitly.

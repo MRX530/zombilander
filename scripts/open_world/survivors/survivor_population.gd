@@ -61,13 +61,18 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var distance: float = 81.0
-	for cell in world.active:
-		for id in world.active[cell].zombies:
-			var actor: Dictionary = world.active[cell].zombies[id]
-			var d: float = p.distance_squared_to(actor.position)
-			if d<distance:
-				best = {"id":id,"cell":cell,"position":actor.position}
-				distance = d
+	var first: Vector2i = Grid.cell_at(p-Vector2.ONE*9.0)
+	var last: Vector2i = Grid.cell_at(p+Vector2.ONE*9.0)
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			var cell = Vector2i(x,y)
+			if not world.active.has(cell): continue
+			for id in world.active[cell].zombies:
+				var actor: Dictionary = world.active[cell].zombies[id]
+				var d: float = p.distance_squared_to(actor.position)
+				if d<distance:
+					best = {"id":id,"cell":cell,"position":actor.position}
+					distance = d
 	return best
 
 func targets() -> Array[Dictionary]:

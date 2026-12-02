@@ -1,8 +1,44 @@
 extends RefCounted
 ## Local routing independent of the arena.
 var obstacles: Array[Rect2] = []
+const BUCKET_SIZE: float = 8.0
+var buckets: Dictionary = {}
+var indexed_count: int = -1
+
+func bucket_at(p: Vector2) -> Vector2i:
+	return Vector2i(floori(p.x/BUCKET_SIZE),floori(p.y/BUCKET_SIZE))
+
+func rebuild_index() -> void:
+	buckets.clear()
+	for i in range(obstacles.size()):
+		var rect: Rect2 = obstacles[i]
+		var first: Vector2i = bucket_at(rect.position)
+		var last: Vector2i = bucket_at(rect.end)
+		for x in range(first.x,last.x+1):
+			for y in range(first.y,last.y+1):
+				var key = Vector2i(x,y)
+				if not buckets.has(key): buckets[key] = []
+				buckets[key].append(i)
+	indexed_count = obstacles.size()
+
+func nearby(a: Vector2,b: Vector2) -> Array[Rect2]:
+	if indexed_count!=obstacles.size(): rebuild_index()
+	var first: Vector2i = bucket_at(a.min(b))
+	var last: Vector2i = bucket_at(a.max(b))
+	# Long paths must not allocate an unbounded grid query.
+	if (last.x-first.x+1)*(last.y-first.y+1)>128: return obstacles
+	var result: Array[Rect2] = []
+	var seen: Dictionary = {}
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			for index in buckets.get(Vector2i(x,y),[]):
+				if seen.has(index): continue
+				seen[index] = true
+				result.append(obstacles[index])
+	return result
+
 func blocked_point(p: Vector2) -> bool:
-	for rect in obstacles:
+	for rect in nearby(p,p):
 		if rect.has_point(p): return true
 	return false
 
@@ -26,14 +62,14 @@ func segment_hits(a: Vector2,b: Vector2,rect: Rect2) -> bool:
 	return enter<=leave
 
 func clear_line(a: Vector2,b: Vector2) -> bool:
-	for rect in obstacles:
+	for rect in nearby(a,b):
 		if segment_hits(a,b,rect): return false
 	return true
 
 func escape_point(p: Vector2) -> Vector2:
 	var best: Vector2 = p
 	var distance: float = INF
-	for rect in obstacles:
+	for rect in nearby(p,p):
 		if not rect.has_point(p): continue
 		for candidate in [Vector2(rect.position.x-0.12,p.y),Vector2(rect.end.x+0.12,p.y),Vector2(p.x,rect.position.y-0.12),Vector2(p.x,rect.end.y+0.12)]:
 			var point: Vector2 = candidate
@@ -51,7 +87,7 @@ func waypoint(p: Vector2,goal: Vector2,actor: Dictionary) -> Vector2:
 	if p.distance_to(cached)>0.18 and clear_line(p,cached): return cached
 	var best: Vector2 = p
 	var cost: float = INF
-	for rect in obstacles:
+	for rect in nearby(p,goal):
 		if not segment_hits(p,goal,rect): continue
 		var expanded: Rect2 = rect.grow(0.24)
 		for candidate in [expanded.position,Vector2(expanded.end.x,expanded.position.y),expanded.end,Vector2(expanded.position.x,expanded.end.y)]:

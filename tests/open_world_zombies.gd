@@ -19,6 +19,18 @@ func run() -> void:
 	check(not Senses.sees(Vector2.ZERO,Vector2(10,0),Vector2.RIGHT,nav.clear_line),"no vision through wall")
 	check(Senses.sees(Vector2.ZERO,Vector2(0,8),Vector2.DOWN,nav.clear_line),"visible target")
 	check(not Senses.sees(Vector2.ZERO,Vector2(0,8),Vector2.UP,nav.clear_line),"view cone")
+	for i in range(100):
+		nav.obstacles.append(Rect2(100+i*10,100,2,2))
+	nav.rebuild_index()
+	check(nav.nearby(Vector2.ZERO,Vector2(10,0)).size()==1,"spatial buckets exclude distant obstacles")
+	check(not nav.clear_line(Vector2.ZERO,Vector2(10,0)),"indexed obstacle remains solid")
+	nav.obstacles.clear()
+	nav.obstacles.append(Rect2(-9,-2,4,4))
+	nav.rebuild_index()
+	check(not nav.clear_line(Vector2(-12,0),Vector2(-3,0)),"negative coordinate bucket crossing")
+	nav.obstacles.clear()
+	nav.obstacles.append(Rect2(4,-1,2,2))
+	nav.rebuild_index()
 	var p = Vector2.ZERO
 	var record: Dictionary = {}
 	var safe: bool = true

@@ -26,9 +26,13 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			var z: Dictionary = zombies[id]
 			var p: Vector2 = z.position
 			var selected: Dictionary = Senses.select_target(z,context)
-			var actor_context: Dictionary = context.duplicate()
-			actor_context["target"] = selected.get("position",Vector2.INF)
-			var event: Dictionary = Senses.stimulus(z,noise.strongest_at(p),actor_context)
+			var target: Vector2 = selected.get("position",Vector2.INF)
+			var event: Dictionary = {}
+			# select_target has already verified visibility except during a locked windup.
+			if not selected.is_empty() and float(z.get("windup",0.0))<=0.0:
+				event = {"position":target,"memory":6.0,"mode":"chase"}
+			else:
+				event = Senses.stimulus(z,noise.strongest_at(p),{"target":target,"line_clear":context.get("line_clear",Callable())})
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
 				z.target = event.position
@@ -38,7 +42,6 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 				z.memory = maxf(0.0,old_memory-dt)
 			if not event.is_empty() or float(z.memory)!=old_memory:
 				state.dirty[cell] = true
-			var target: Vector2 = actor_context.get("target",Vector2.INF)
 			var line: Callable = context.get("line_clear",Callable())
 			if line.is_valid():
 				var old_windup: float = float(z.get("windup",0.0))
