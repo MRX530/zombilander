@@ -143,6 +143,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_roads.gd 2>&1 | tee /tmp/roads.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/roads.log; then exit 1; fi
+      - name: Test procedural settlements and building descriptors
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_settlements.gd 2>&1 | tee /tmp/settlements.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/settlements.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

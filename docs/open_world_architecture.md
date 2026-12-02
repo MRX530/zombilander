@@ -44,11 +44,18 @@ Estado: aprobado en CI (commit 25ab889). No hay todavía escena de exploración 
 - El generador consulta la región en el centro del chunk; conserva la secuencia aleatoria anterior de población para no alterar IDs ni posiciones existentes.
 - La malla colorea vértices en coordenadas mundiales y usa un material compartido; bordes coincidentes, sin aumentar triángulos ni cambiar relieve.
 - `tests/open_world_biomes.gd`: diversidad, reproducibilidad, continuidad, compatibilidad de población y material.
-Estado: implementado, pendiente de CI. Densidad y aptitud son datos para módulos posteriores; aún no instancian árboles o edificios. Las tres regiones iniciales y sus umbrales son provisionales.
+Estado: aprobado en CI (commit da605c9). Densidad y aptitud son datos para módulos posteriores; aún no instancian árboles o edificios. Las tres regiones iniciales y sus umbrales son provisionales.
 
 ## OW02.3 — carreteras conectadas
 - `generation/road_network.gd`: corredores norte-sur y este-oeste cada 128 m, curvatura leve reproducible, intersecciones, calzada de 6 m y arcenes de 1.5 m. Identificadores y extremos coinciden entre chunks; sin dependencia de orden de carga.
 - El generador entrega los metadatos de rutas y conserva la distribución previa de población. `reserved()` permite reservar las vías para futuras estructuras y vegetación.
 - Las carreteras se dibujan sobre la malla del terreno usando colores continuos; no añaden triángulos ni colisiones superpuestas.
 - Pruebas de continuidad, intersecciones, determinismo, exclusión y color de malla.
-Estado: implementado, pendiente de CI. Red inicial en cuadrícula con curvas suaves; aún no adapta rutas a pueblos, no incluye puentes, nivelación de pendientes, marcas viales ni navegación vehicular. No se modifica el modo hordas.
+Estado: aprobado en CI (commit f687aa9). Red inicial en cuadrícula con curvas suaves; aún no adapta rutas a pueblos, no incluye puentes, nivelación de pendientes, marcas viales ni navegación vehicular. No se modifica el modo hordas.
+
+## OW02.4 — asentamientos y edificios
+- `generation/settlement_layout.gd`: parcelas independientes por semilla, ID estable, casas, comercios y almacenes; probabilidad regional, proximidad a vías, exclusión conservadora de carreteras, límites del chunk y pendiente máxima.
+- `terrain/building_visual.gd`: representación exterior ligera, materiales compartidos, base adaptada al relieve muestreado y fachada orientada a la vía. La posición es local al chunk.
+- El generador entrega descriptores de edificios sin cambiar el RNG de población. Las fachadas son decorativas y las cimentaciones aproximadas. No se crean ocupantes, inventarios, interiores transitables ni colisiones todavía.
+- Pruebas de semilla, distribución, IDs, separación, vías, datos y representación.
+Estado: implementado, pendiente de CI. El adaptador visual se conectará al streaming en OW02.5; no se modifica el modo hordas.

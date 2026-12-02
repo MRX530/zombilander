@@ -2,6 +2,7 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const SettlementLayout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const CHUNK_SIZE: float = Grid.CHUNK_SIZE
 
 static func generate(world_seed: int,cell: Vector2i) -> Dictionary:
@@ -19,4 +20,4 @@ static func generate(world_seed: int,cell: Vector2i) -> Dictionary:
 		var id: String = "%d:%d:%d" % [cell.x,cell.y,i]
 		var p: Vector2 = Vector2(cell)*CHUNK_SIZE+Vector2(rng.randf_range(2.0,30.0),rng.randf_range(2.0,30.0))
 		zombies[id] = {"position":p,"target":p,"memory":0.0}
-	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"zombies":zombies}
+	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":SettlementLayout.new(world_seed).describe(cell),"zombies":zombies}

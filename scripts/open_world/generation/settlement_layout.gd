@@ -1,0 +1,70 @@
+extends RefCounted
+## Stable building descriptors. No nodes, physics or population mutation.
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
+const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
+const MAX_BUILDINGS: int = 4
+const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25)]
+const TYPES: Array[String] = ["house","shop","warehouse"]
+const FOOTPRINTS: Array[Vector2] = [Vector2(5,6),Vector2(6,5),Vector2(7,7)]
+const HEIGHTS: Array[float] = [3.0,3.2,4.2]
+var world_seed: int
+var regions: BiomeField
+var roads: RoadNetwork
+var heights: HeightField
+
+func _init(seed_value: int = 1) -> void:
+	world_seed = seed_value
+	regions = BiomeField.new(seed_value)
+	roads = RoadNetwork.new(seed_value)
+	heights = HeightField.new(seed_value)
+
+func describe(cell: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
+	for i in range(LOTS.size()):
+		# Independent plot stream: changes to a neighboring plot cannot shift IDs.
+		var rng = RandomNumberGenerator.new()
+		rng.seed = hash([world_seed,cell.x,cell.y,i,0x6ab13])
+		var p: Vector2 = origin+LOTS[i]+Vector2(rng.randf_range(-0.6,0.6),rng.randf_range(-0.6,0.6))
+		var region: Dictionary = regions.describe(p.x,p.y)
+		var distance: float = roads.distance_at(p.x,p.y)
+		if distance>32.0: continue
+		var probability: float = 0.07+float(region.structure_suitability)*0.86
+		if rng.randf()>probability: continue
+		var kind: int = 0
+		if float(region.structure_suitability)>0.35:
+			var choice: float = rng.randf()
+			if choice>0.86: kind = 2
+			elif choice>0.53: kind = 1
+		var footprint: Vector2 = FOOTPRINTS[kind]
+		var distances: Vector2 = roads.distances_at(p.x,p.y)
+		# Centerline meander derivative <= 0.058, so include cross-axis
+		# displacement over the full rectangular footprint plus a 1 m gap.
+		var clearance_x: float = footprint.x*0.5+footprint.y*0.5*0.058+1.0
+		var clearance_z: float = footprint.y*0.5+footprint.x*0.5*0.058+1.0
+		if distances.x<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+clearance_x: continue
+		if distances.y<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+clearance_z: continue
+		var low: float = INF
+		var high: float = -INF
+		for dx in [-0.5,0.0,0.5]:
+			for dz in [-0.5,0.0,0.5]:
+				var h: float = heights.height_at(p.x+float(dx)*footprint.x,p.y+float(dz)*footprint.y)
+				low = minf(low,h)
+				high = maxf(high,h)
+		if high-low>1.25: continue
+		var facing: Vector2 = Vector2.ZERO
+		if distances.x<distances.y:
+			var corridor: int = roundi((p.x-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			facing.x = signf(roads.centerline(0,corridor,p.y)-p.x)
+		else:
+			var corridor: int = roundi((p.y-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			facing.y = signf(roads.centerline(1,corridor,p.x)-p.y)
+		result.append({
+			"id":"building:%d:%d:%d" % [cell.x,cell.y,i],
+			"cell":cell,"kind":TYPES[kind],"position":p,"footprint":footprint,
+			"floor_y":high+0.20,"foundation_y":low-0.45,"height":HEIGHTS[kind],
+			"facing":facing,"variant":rng.randi_range(0,2)
+		})
+	return result
