@@ -56,6 +56,23 @@ func run() -> void:
 	check(before.get_parent()==null and presenter.cache.entries.size()<=presenter.cache.capacity,"detached cache and bounded memory")
 	presenter.sync_at(start,3)
 	check(presenter.presented[Vector2i(-1,0)]==before and presenter.presented[Vector2i.ZERO]==saved,"real chunk reuse on revisit")
+	var cover_found: bool = false
+	for cell in presenter.presented:
+		var chunk: Node3D = presenter.presented[cell]
+		for node in chunk.get_children():
+			if node.has_meta("ground_cover"):
+				presenter.apply_lod(cell,0)
+				var grass: MultiMeshInstance3D = node.batches["grass"]
+				if grass.multimesh.instance_count==0: continue
+				check(node.get_child_count()==3 and grass.multimesh.visible_instance_count==grass.multimesh.instance_count,"three bounded cover batches")
+				presenter.apply_lod(cell,1)
+				check(grass.multimesh.visible_instance_count<grass.multimesh.instance_count,"medium cover density reduced")
+				presenter.apply_lod(cell,2)
+				check(grass.multimesh.visible_instance_count==0 and not grass.visible,"far cover culled")
+				cover_found = true
+				break
+		if cover_found: break
+	check(cover_found,"ground cover sample available")
 	var found: bool = false
 	for cell in presenter.presented:
 		var chunk: Node3D = presenter.presented[cell]

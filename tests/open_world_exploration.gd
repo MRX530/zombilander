@@ -1,6 +1,7 @@
 extends SceneTree
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
+const Cover = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -24,11 +25,21 @@ func run() -> void:
 	var vegetation = Vegetation.new(scene.world_seed)
 	var clear: bool = true
 	var total: int = 0
+	var cover_total: int = 0
+	var cover_ok: bool = true
+	var cover_layout = Cover.new(scene.world_seed)
 	for cell in presenter.presented:
 		var chunk: Node3D = presenter.presented[cell]
 		var trees: Array = chunk.get_meta("trees")
 		var buildings: Array = scene.world.active[cell].buildings
 		if trees!=vegetation.describe(cell,buildings): clear = false
+		var cover: Dictionary = chunk.get_meta("cover_data")
+		if cover!=cover_layout.describe(cell,buildings,trees): cover_ok = false
+		for kind in cover:
+			for item in cover[kind]:
+				cover_total += 1
+				var point: Vector2 = item.position
+				if Grid.cell_at(point)!=cell or not cover_layout.clear_at(point,buildings,trees,0.15): cover_ok = false
 		for tree in trees:
 			total += 1
 			var p: Vector2 = tree.position
@@ -38,6 +49,7 @@ func run() -> void:
 				var half: Vector2 = building.footprint*0.5+Vector2.ONE*2.0
 				if d.x<half.x and d.y<half.y: clear = false
 	check(clear and total>0,"vegetation deterministic and avoids roads and buildings")
+	check(cover_ok and cover_total>100,"dense deterministic ground cover outside reserved areas")
 	for i in range(4): await physics_frame
 	for i in range(50):
 		await physics_frame

@@ -9,12 +9,15 @@ const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
+const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
+const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 var world: WorldModel
 var field: HeightField
 var regions: BiomeField
 var roads: RoadNetwork
 var vegetation: Vegetation
+var ground_cover: CoverLayout
 var presented: Dictionary = {}
 const BuildQueue = preload("res://scripts/open_world/streaming/chunk_build_queue.gd")
 const NodeCache = preload("res://scripts/open_world/streaming/chunk_node_cache.gd")
@@ -38,6 +41,7 @@ func setup(model: WorldModel) -> void:
 	regions = BiomeField.new(world.world_seed)
 	roads = RoadNetwork.new(world.world_seed)
 	vegetation = Vegetation.new(world.world_seed)
+	ground_cover = CoverLayout.new(world.world_seed)
 	trunk_mesh = CylinderMesh.new()
 	trunk_mesh.top_radius = 0.13
 	trunk_mesh.bottom_radius = 0.24
@@ -46,8 +50,8 @@ func setup(model: WorldModel) -> void:
 	crown_mesh = SphereMesh.new()
 	crown_mesh.radius = 0.5
 	crown_mesh.height = 1.0
-	crown_mesh.radial_segments = 8
-	crown_mesh.rings = 4
+	crown_mesh.radial_segments = 12
+	crown_mesh.rings = 6
 	crown_medium = SphereMesh.new()
 	crown_medium.radius = 0.5
 	crown_medium.height = 1.0
@@ -92,10 +96,13 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	for child in chunk.get_children():
 		if child.has_meta("building_id"):
 			child.set_detail(tier==DetailPolicy.NEAR)
+		elif child.has_meta("ground_cover"):
+			child.set_detail(tier)
 		elif child.has_meta("tree_crown"):
 			var crown: MeshInstance3D = child.get_meta("tree_crown")
 			crown.mesh = crown_mesh if tier==DetailPolicy.NEAR else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier!=DetailPolicy.FAR else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for lobe in child.get_meta("tree_lobes",[]): lobe.visible = tier==DetailPolicy.NEAR
 
 func _exit_tree() -> void:
 	if cache!=null: cache.clear()
@@ -127,6 +134,11 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var trees: Array[Dictionary] = vegetation.describe(cell,buildings)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
+	var cover_data: Dictionary = ground_cover.describe(cell,buildings,trees)
+	chunk.set_meta("cover_data",cover_data)
+	var cover = CoverVisual.new()
+	chunk.add_child(cover)
+	cover.setup(cell,cover_data)
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
 	var body = StaticBody3D.new()
@@ -156,7 +168,22 @@ func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	crown.mesh = crown_mesh
 	crown.material_override = crown_mats[int(data.variant)]
 	crown.position.y = height*0.72
-	crown.scale = Vector3(height*0.58,height*0.65,height*0.58)
+	var profile: Vector3 = [Vector3(0.60,0.61,0.56),Vector3(0.48,0.79,0.46),Vector3(0.70,0.48,0.64)][int(data.variant)]
+	crown.scale = profile*height
 	tree.add_child(crown)
 	tree.set_meta("tree_crown",crown)
 	add_solid(tree,Vector3(0,trunk_height*0.5,0),Vector3(0.45,trunk_height,0.45),"Tree")
+	var lobes: Array[MeshInstance3D] = []
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(data.id)
+	for i in range(2):
+		var lobe = MeshInstance3D.new()
+		lobe.mesh = crown_medium
+		lobe.material_override = crown_mats[(int(data.variant)+i+1)%crown_mats.size()]
+		var angle: float = rng.randf_range(0.0,TAU)+i*PI
+		lobe.position = Vector3(cos(angle)*height*0.19,height*(0.69+0.09*i),sin(angle)*height*0.19)
+		lobe.scale = Vector3(height*0.40,height*0.36,height*0.40)
+		lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tree.add_child(lobe)
+		lobes.append(lobe)
+	tree.set_meta("tree_lobes",lobes)

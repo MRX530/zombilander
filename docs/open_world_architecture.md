@@ -130,3 +130,6 @@ HUD compacto, mochila desplazable, jugador con modelo importado, orientación de
 
 ## AV03 — materiales de superficie
 `chunk_mesh.gd` conserva topología, normales y colisiones; COLOR codifica bioma y UV2 distancias firmadas a los ejes de carretera dentro del chunk. `open_world_surface.gdshader` combina suelo, grava, asfalto y pintura antialias con desgaste. Dos texturas procedurales compartidas de 128x128 con mipmaps. La continuidad longitudinal usa periodicidad de 8m/32m; el eje ausente utiliza distancia 64m (fuera de la carretera). No se promete calidad equivalente a Free Fire ni rendimiento medido.
+
+### AV04 — vegetación ambiental
+Hierba, arbustos y flores pequeñas por bioma, distribución determinista en grupos, exclusión de carreteras y edificios, tres lotes MultiMesh por chunk, viento suave y reducción de densidad por LOD. Copas de árboles variadas y lobos adicionales cercanos; árboles, colisiones y partidas existentes conservados. Pruebas automatizadas de distribución, límites y LOD ampliadas. Pendiente CI y validación visual/física.
