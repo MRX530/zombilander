@@ -61,8 +61,8 @@ func population() -> int:
 func kill(cell: Vector2i,id: String) -> bool:
 	return state.kill(cell,id)
 
-func step(delta: float) -> void:
-	simulation.step(state,noise,delta)
+func step(delta: float,context: Dictionary = {}) -> void:
+	simulation.step(state,noise,delta,context)
 
 func snapshot() -> Dictionary:
 	return state.snapshot()

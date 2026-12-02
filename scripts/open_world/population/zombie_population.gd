@@ -2,35 +2,70 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
+const Senses = preload("res://scripts/open_world/perception/zombie_senses.gd")
+const Combat = preload("res://scripts/open_world/population/zombie_combat.gd")
+var attacks: Array[String] = []
+var damage_dealt: float = 0.0
 
 # Bounded simulation: only active zombies hear and move. Existing individuals
 # migrate between loaded cells; their original cell never generates replacements.
-func step(state: State,noise: NoiseField,delta: float) -> void:
+func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) -> void:
+	attacks.clear()
+	damage_dealt = 0.0
 	var dt: float = clampf(delta,0.0,0.25)
 	if dt<=0.0: return
 	var transfers: Array[Dictionary] = []
 	for key in state.active.keys():
 		var cell: Vector2i = key
+		var available: Callable = context.get("available",Callable())
+		if available.is_valid() and not bool(available.call(cell)): continue
 		var zombies: Dictionary = state.active[cell].zombies
 		for id in zombies.keys():
 			var z: Dictionary = zombies[id]
 			var p: Vector2 = z.position
-			var event: Dictionary = noise.strongest_at(p)
+			var event: Dictionary = Senses.stimulus(z,noise.strongest_at(p),context)
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
 				z.target = event.position
-				z.memory = 5.0
+				z.memory = event.memory
+				z["mode"] = event.mode
 			else:
 				z.memory = maxf(0.0,old_memory-dt)
 			if not event.is_empty() or float(z.memory)!=old_memory:
 				state.dirty[cell] = true
-			if z.memory<=0.0: continue
+			var target: Vector2 = context.get("target",Vector2.INF)
+			var line: Callable = context.get("line_clear",Callable())
+			if line.is_valid():
+				var old_windup: float = float(z.get("windup",0.0))
+				var old_cooldown: float = float(z.get("cooldown",0.0))
+				var combat: Dictionary = Combat.tick_attack(z,target,dt,line)
+				if combat.started: attacks.append(id)
+				damage_dealt += float(combat.damage)
+				if old_windup!=float(z.windup) or old_cooldown!=float(z.cooldown): state.dirty[cell] = true
+				if combat.hold:
+					z["mode"] = "attack"
+					if target.is_finite() and p.distance_squared_to(target)>0.001: z["facing"] = (target-p).normalized()
+					state.dirty[cell] = true
+					continue
+			if z.memory<=0.0:
+				if context.is_empty(): continue
+				z["mode"] = "wander"
+				if not z.has("wander") or p.distance_to(z.wander)<0.4:
+					var index: int = int(z.get("wander_index",0))+1
+					var angle: float = float(posmod(hash([id,index]),360))*PI/180.0
+					z["wander_index"] = index
+					z["wander"] = p+Vector2(cos(angle),sin(angle))*4.0
+					state.dirty[cell] = true
+				z.target = z.wander
 			var goal: Vector2 = z.target
-			var next: Vector2 = p.move_toward(goal,1.4*dt)
+			var speed: float = 0.6 if z.memory<=0.0 else 1.4
+			var steer: Callable = context.get("steer",Callable())
+			var next: Vector2 = steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
 			var destination: Vector2i = Grid.cell_at(next)
-			if not state.active.has(destination):
+			if not state.active.has(destination) or (available.is_valid() and not bool(available.call(destination))):
 				state.dirty[cell] = true
 				continue
+			if next.distance_squared_to(p)>0.000001: z["facing"] = (next-p).normalized()
 			z.position = next
 			state.dirty[cell] = true
 			if destination!=cell:

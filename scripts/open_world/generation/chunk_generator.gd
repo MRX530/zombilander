@@ -19,5 +19,5 @@ static func generate(world_seed: int,cell: Vector2i) -> Dictionary:
 	for i in range(count):
 		var id: String = "%d:%d:%d" % [cell.x,cell.y,i]
 		var p: Vector2 = Vector2(cell)*CHUNK_SIZE+Vector2(rng.randf_range(2.0,30.0),rng.randf_range(2.0,30.0))
-		zombies[id] = {"position":p,"target":p,"memory":0.0}
+		zombies[id] = {"position":p,"target":p,"memory":0.0,"hp":60.0}
 	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":SettlementLayout.new(world_seed).describe(cell),"zombies":zombies}

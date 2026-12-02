@@ -52,6 +52,8 @@ func restore(data: Dictionary) -> bool:
 			if not z.position.is_finite() or not z.target.is_finite() or Grid.cell_at(z.position)!=cell: return false
 			if not (z.get("memory") is float or z.get("memory") is int): return false
 			if not is_finite(float(z.memory)) or float(z.memory)<0.0: return false
+			if not (z.get("hp",60.0) is float or z.get("hp",60.0) is int): return false
+			if not is_finite(float(z.get("hp",60.0))) or float(z.get("hp",60.0))<=0.0 or float(z.get("hp",60.0))>60.0: return false
 	world_seed = data.seed
 	changed = data.populations.duplicate(true)
 	active.clear()
