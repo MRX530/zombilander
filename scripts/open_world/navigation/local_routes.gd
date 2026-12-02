@@ -4,12 +4,26 @@ var obstacles: Array[Rect2] = []
 const BUCKET_SIZE: float = 8.0
 var buckets: Dictionary = {}
 var indexed_count: int = -1
+var revision: int = 0
+var route_cache: Dictionary = {}
+var route_clock: int = 0
+var route_builds: int = 0
+var route_hits: int = 0
+var route_failures: int = 0
+var planning_budget: int = 0
+var advanced_enabled: bool = false
+const MAX_CACHE: int = 128
+const MAX_POINTS: int = 26
+const MAX_SEARCH_OBSTACLES: int = 20
+const MAX_BUILDS_PER_TICK: int = 3
 
 func bucket_at(p: Vector2) -> Vector2i:
 	return Vector2i(floori(p.x/BUCKET_SIZE),floori(p.y/BUCKET_SIZE))
 
 func rebuild_index() -> void:
 	buckets.clear()
+	revision += 1
+	route_cache.clear()
 	for i in range(obstacles.size()):
 		var rect: Rect2 = obstacles[i]
 		var first: Vector2i = bucket_at(rect.position)
@@ -100,7 +114,113 @@ func waypoint(p: Vector2,goal: Vector2,actor: Dictionary) -> Vector2:
 	actor["detour"] = best
 	return best
 
-func advance(p: Vector2,goal: Vector2,actor: Dictionary,amount: float) -> Vector2:
-	var next: Vector2 = p.move_toward(waypoint(p,goal,actor),amount)
+func advance(p: Vector2,goal: Vector2,actor: Dictionary,amount: float,route_id: String = "") -> Vector2:
+	var target: Vector2 = advanced_waypoint(p,goal,actor,route_id) if advanced_enabled else waypoint(p,goal,actor)
+	var next: Vector2 = p.move_toward(target,amount)
 	if blocked_point(p): return next
 	return next if clear_line(p,next) else p
+
+## Reset a count budget once per simulation tick, not per actor.
+func begin_tick() -> void:
+	advanced_enabled = true
+	planning_budget = MAX_BUILDS_PER_TICK
+	route_clock += 1
+	for id in route_cache.keys():
+		if route_clock-int(route_cache[id].last)>80: route_cache.erase(id)
+
+## Small visibility graph around the local problem. A bounded Dijkstra search
+## tests edges lazily; the result is a sequence of verified clear segments.
+func build_route(p: Vector2,goal: Vector2) -> Array[Vector2]:
+	var empty: Array[Vector2] = []
+	if blocked_point(p) or blocked_point(goal): return empty
+	if clear_line(p,goal):
+		var direct: Array[Vector2] = [goal]
+		return direct
+	var points: Array[Vector2] = [p,goal]
+	var candidates: Array[Rect2] = nearby(p.min(goal)-Vector2.ONE*4.0,p.max(goal)+Vector2.ONE*4.0)
+	var ranked: Array[Dictionary] = []
+	for rect in candidates:
+		var center: Vector2 = rect.get_center()
+		var projection: Vector2 = Geometry2D.get_closest_point_to_segment(center,p,goal)
+		ranked.append({"rect":rect,"distance":center.distance_squared_to(projection)})
+	ranked.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.distance)<float(b.distance))
+	for i in range(mini(ranked.size(),MAX_SEARCH_OBSTACLES)):
+		var expanded: Rect2 = ranked[i].rect
+		expanded = expanded.grow(0.30)
+		for corner in [expanded.position,Vector2(expanded.end.x,expanded.position.y),expanded.end,Vector2(expanded.position.x,expanded.end.y)]:
+			if points.size()>=MAX_POINTS: break
+			if not blocked_point(corner) and not points.has(corner): points.append(corner)
+		if points.size()>=MAX_POINTS: break
+	var costs: Array[float] = []
+	var parents: Array[int] = []
+	var closed: Array[bool] = []
+	for i in range(points.size()):
+		costs.append(INF)
+		parents.append(-1)
+		closed.append(false)
+	costs[0] = 0.0
+	for iteration in range(points.size()):
+		var current: int = -1
+		var best: float = INF
+		for i in range(points.size()):
+			if not closed[i] and costs[i]<best:
+				best = costs[i]
+				current = i
+		if current<0: break
+		if current==1:
+			var result: Array[Vector2] = []
+			var at: int = 1
+			while at>0:
+				result.push_front(points[at])
+				at = parents[at]
+			return result
+		closed[current] = true
+		for j in range(1,points.size()):
+			if closed[j] or j==current: continue
+			var cost: float = best+points[current].distance_to(points[j])
+			if cost>=costs[j]: continue
+			if not clear_line(points[current],points[j]): continue
+			costs[j] = cost
+			parents[j] = current
+	return empty
+
+func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: String = "") -> Vector2:
+	# The old local fallback remains valid for actors with no stable identity.
+	var id: String = route_id if not route_id.is_empty() else ("human:"+str(actor.id) if actor.has("id") else "")
+	if id.is_empty(): return waypoint(p,goal,actor)
+	if blocked_point(p):
+		route_cache.erase(id)
+		return escape_point(p)
+	if p.distance_squared_to(goal)<=0.000001: return goal
+	var entry: Dictionary = route_cache.get(id,{})
+	if not entry.is_empty():
+		var path: Array = entry.path
+		if int(entry.revision)==revision and goal.distance_squared_to(entry.goal)<=0.64:
+			entry.last = route_clock
+			while not path.is_empty() and p.distance_squared_to(path[0])<=0.0256: path.pop_front()
+			if not path.is_empty() and clear_line(p,path[0]):
+				route_hits += 1
+				return path[0]
+			if path.is_empty() and clear_line(p,goal): return goal
+			if path.is_empty() and route_clock<int(entry.retry):
+				return waypoint(p,goal,actor)
+		route_cache.erase(id)
+	if clear_line(p,goal): return goal
+	if planning_budget<=0: return waypoint(p,goal,actor)
+	planning_budget -= 1
+	route_builds += 1
+	var path: Array[Vector2] = build_route(p,goal)
+	if path.is_empty(): route_failures += 1
+	if route_cache.size()>=MAX_CACHE:
+		var oldest: String = ""
+		var oldest_tick: int = 2147483647
+		for key in route_cache:
+			if int(route_cache[key].last)<oldest_tick:
+				oldest_tick = int(route_cache[key].last)
+				oldest = key
+		if not oldest.is_empty(): route_cache.erase(oldest)
+	route_cache[id] = {"path":path,"goal":goal,"revision":revision,"last":route_clock,"retry":route_clock+10}
+	return path[0] if not path.is_empty() else waypoint(p,goal,actor)
+
+func route_stats() -> Dictionary:
+	return {"cached":route_cache.size(),"builds":route_builds,"hits":route_hits,"failures":route_failures,"budget_remaining":planning_budget}

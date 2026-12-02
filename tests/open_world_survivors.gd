@@ -51,6 +51,23 @@ func run() -> void:
 	check(refreshed.size()==ids.size(),"all actors eventually refreshed")
 	scheduler.begin(["a"],0.05)
 	check(scheduler.plans.size()==1,"unloaded actor plans removed")
+	var navigation = Routes.new()
+	navigation.obstacles.append(Rect2(2,-2,2,4))
+	navigation.obstacles.append(Rect2(5,-4,2,4))
+	navigation.rebuild_index()
+	var path: Array[Vector2] = navigation.build_route(Vector2.ZERO,Vector2(9,0))
+	check(not path.is_empty() and path[-1]==Vector2(9,0),"multi-obstacle route reaches goal")
+	var previous: Vector2 = Vector2.ZERO
+	for point in path:
+		check(navigation.clear_line(previous,point),"every route segment collision free")
+		previous = point
+	navigation.begin_tick()
+	var navigator: Dictionary = {"id":"navigator"}
+	var next: Vector2 = navigation.advance(Vector2.ZERO,Vector2(9,0),navigator,0.1)
+	navigation.advance(next,Vector2(9,0),navigator,0.1)
+	check(navigation.route_builds==1 and navigation.route_hits>=1,"route reused across movement")
+	navigation.rebuild_index()
+	check(navigation.route_cache.is_empty(),"obstacle changes invalidate cached routes")
 	var index = EntityIndex.new()
 	index.put("far",Vector2(20,0))
 	index.put("first",Vector2(-1,0))

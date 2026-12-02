@@ -113,7 +113,8 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			var speed: float = 0.6 if z.memory<=0.0 else 1.4
 			var steer: Callable = context.get("steer",Callable())
 			if profiler!=null: timing = profiler.stamp()
-			var next: Vector2 = steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
+			var advanced_steer: Callable = context.get("advanced_steer",Callable())
+			var next: Vector2 = advanced_steer.call(p,goal,z,speed*dt,"zombie:"+str(id)) if advanced_steer.is_valid() else (steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt))
 			if profiler!=null: profiler.mark("ai.zombie.navigation",timing)
 			var destination: Vector2i = Grid.cell_at(next)
 			if not state.active.has(destination) or (available.is_valid() and not bool(available.call(destination))):
