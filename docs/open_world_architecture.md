@@ -38,3 +38,10 @@ Una subfase por cambio revisable cuando sea viable. Tests de módulo más integr
 - `terrain/terrain_chunk.gd`: adaptador visual y físico, sin lógica de streaming.
 - `tests/open_world_terrain.gd`: determinismo, bordes, normales, índices, geometría y raycast físico.
 Estado: implementado, pendiente de CI. No hay todavía escena de exploración conectada al streamer ni biomas, carreteras o estructuras. Resolución fija de 2 m; no se ha medido rendimiento móvil.
+
+## OW02.2 — biomas y distribución regional
+- `generation/biome_field.gd`: tres regiones iniciales (pradera, arbolado y zona apta para asentamientos), pesos continuos, densidad vegetal y aptitud de construcción.
+- El generador consulta la región en el centro del chunk; conserva la secuencia aleatoria anterior de población para no alterar IDs ni posiciones existentes.
+- La malla colorea vértices en coordenadas mundiales y usa un material compartido; bordes coincidentes, sin aumentar triángulos ni cambiar relieve.
+- `tests/open_world_biomes.gd`: diversidad, reproducibilidad, continuidad, compatibilidad de población y material.
+Estado: implementado, pendiente de CI. Densidad y aptitud son datos para módulos posteriores; aún no instancian árboles o edificios. Las tres regiones iniciales y sus umbrales son provisionales.

@@ -1,9 +1,11 @@
 extends RefCounted
 ## Continuous world-space elevation. No scene or population dependencies.
+var world_seed: int
 var broad: FastNoiseLite
 var detail: FastNoiseLite
 
-func _init(world_seed: int = 1) -> void:
+func _init(seed_value: int = 1) -> void:
+	world_seed = seed_value
 	broad = FastNoiseLite.new()
 	broad.seed = int(world_seed & 0x7fffffff)
 	broad.frequency = 0.012
