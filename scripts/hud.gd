@@ -125,7 +125,7 @@ func show_menu(best: int) -> void:
 	panel.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.4 · Defiende tu hogar",17)
+	heading("ALPHA 0.5 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift · Clic · Rueda: zoom",14)
@@ -178,7 +178,7 @@ func refresh(state) -> void:
 	house_text.text = "CASA  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
 	stamina_text.text = "RESISTENCIA  %d%%" % ceili(state.stamina)
 	stamina_bar.value = state.stamina
-	attack_text.text = "BATE · Listo" if state.attack_clock <= 0 else "BATE · Recuperando"
+	attack_text.text = state.armory.status()+" [J]" + (" · Recuperando" if state.attack_clock>0 and state.armory.selected!=2 else "")
 	house.max_value = state.house_max
 	house.value = state.house_hp
 	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]
@@ -200,7 +200,7 @@ func refresh(state) -> void:
 	if state.phase == 1:
 		bench.text = "T: trampa (3 madera, 1 metal) · %d/8" % state.traps.size()
 		if state.near_bench():
-			bench.text += "\nE: reforzar (%d madera, 1 metal)\nQ: bate (%d metal) · F: reparar (2 madera)" % [Rules.house_cost(state.house_level),Rules.bat_cost(state.bat_level)]
+			bench.text += "\nE: reforzar (%d madera, 1 metal)\nQ: bate (%d metal) · F: reparar (2 madera)\nB: fabricar arma · X: munición" % [Rules.house_cost(state.house_level),Rules.bat_cost(state.bat_level)]
 		else:
 			bench.text += "\nVe a la mesa para mejorar o reparar"
 	else:

@@ -3,6 +3,7 @@ const VERSION = 1
 const DEFAULT_PATH = "user://checkpoint.cfg"
 const Arena = preload("res://scripts/arena.gd")
 const Factions = preload("res://scripts/factions.gd")
+const Armory = preload("res://scripts/armory.gd")
 
 static func point(value) -> bool:
 	if not value is Vector3:
@@ -46,6 +47,8 @@ static func valid(data: Dictionary) -> bool:
 			return false
 	if data.has("faction_world") and (not Factions.valid_snapshot(data.faction_world) or data.faction_world.day>data.wave):
 		return false
+	if data.has("armory") and not Armory.valid_snapshot(data.armory):
+		return false
 	return true
 
 static func capture(game) -> Dictionary:
@@ -62,7 +65,7 @@ static func capture(game) -> Dictionary:
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
+		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
 
 static func read(path: String = DEFAULT_PATH) -> Dictionary:
 	for candidate in [path,path+".bak"]:

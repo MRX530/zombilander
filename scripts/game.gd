@@ -11,6 +11,7 @@ const Companions = preload("res://scripts/companions.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 const FactionWorld = preload("res://scripts/faction_world.gd")
+const Armory = preload("res://scripts/armory.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -37,6 +38,8 @@ var wave_seed: int = 0
 var spawn_slot: int = 0
 var factions = Factions.new()
 var faction_world
+var armory = Armory.new()
+var tracers: Array[Dictionary] = []
 var companions
 var bosses_defeated: int = 0
 var checkpoint_path: String = Checkpoint.DEFAULT_PATH
@@ -206,9 +209,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				factions.trade(self,1)
 			KEY_3:
 				factions.trade(self,2)
+			KEY_J:
+				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
+					armory.cycle(self)
+			KEY_B:
+				if not paused:
+					armory.craft(self)
+			KEY_X:
+				if not paused:
+					armory.craft_ammo(self)
 			KEY_R:
 				if phase == Phase.DEFEAT:
 					restart()
+				elif not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
+					armory.start_reload(self)
 
 func _physics_process(delta: float) -> void:
 	if phase != Phase.DAY and phase != Phase.NIGHT:
@@ -217,6 +231,8 @@ func _physics_process(delta: float) -> void:
 		return
 	message_clock = maxf(0,message_clock-delta)
 	player_invulnerability = maxf(0.0,player_invulnerability-delta)
+	armory.step(delta)
+	update_tracers(delta)
 	move_player(delta)
 	collect()
 	if phase == Phase.DAY:
@@ -286,18 +302,79 @@ func move_player(delta: float) -> void:
 func attack() -> void:
 	if attack_clock>0 or paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
 		return
-	attack_clock = Rules.attack_interval(bat_level)
+	if armory.selected==Armory.CROSSBOW:
+		if not armory.take_shot():
+			attack_clock = 0.25
+			if armory.reload_clock<=0.0:
+				notify("Ballesta vacía. R: recargar.")
+			return
+		attack_clock = armory.interval(bat_level)
+		visual.strike()
+		audio_feedback.play_effect("shot")
+		ranged_attack()
+		return
+	attack_clock = armory.interval(bat_level)
 	visual.strike()
 	audio_feedback.play_effect("swing")
 	var facing = -player.global_basis.z
+	var reach = 2.05 if armory.selected==Armory.AXE else 2.25
+	var arc = 0.55 if armory.selected==Armory.AXE else 0.28
 	for i in range(enemies.size()-1,-1,-1):
 		var e = enemies[i]
 		var node = e["node"] as Node3D
 		var d = node.position-player.position
 		d.y = 0
-		if d.length()>2.25 or facing.dot(d.normalized())<0.28 or crosses_house(player.position,node.position):
+		if d.length()>reach or facing.dot(d.normalized())<arc or crosses_house(player.position,node.position):
 			continue
-		damage_enemy(i,Rules.bat_damage(bat_level),d.normalized()*1.15)
+		damage_enemy(i,armory.damage(bat_level),d.normalized()*(1.7 if armory.selected==Armory.AXE else 1.15))
+
+func ranged_attack() -> void:
+	var direction = -player.global_basis.z
+	direction.y = 0.0
+	direction = direction.normalized()
+	var origin = player.position
+	var distance = 13.0
+	# Limit the shot to the first intervening obstacle.
+	for step in range(1,53):
+		var end = origin+direction*float(step)*0.25
+		if blocks_zombie(end):
+			distance = float(step-1)*0.25
+			break
+	var hit = -1
+	for i in range(enemies.size()):
+		var target: Vector3 = enemies[i]["node"].position-origin
+		target.y = 0.0
+		var along = direction.dot(target)
+		var lateral = (target-direction*along).length()
+		if along>0.0 and along<distance and lateral<0.56:
+			hit = i
+			distance = along
+	if hit>=0:
+		damage_enemy(hit,armory.damage(bat_level),direction*0.55)
+	if distance>0.1:
+		create_tracer(origin+Vector3(0,1.15,0),direction,distance)
+
+func create_tracer(origin: Vector3,direction: Vector3,distance: float) -> void:
+	var node = MeshInstance3D.new()
+	var shape = BoxMesh.new()
+	shape.size = Vector3(0.035,0.035,distance)
+	node.mesh = shape
+	var material = StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("#ecd7a0")
+	node.material_override = material
+	add_child(node)
+	node.position = origin+direction*distance*0.5
+	node.look_at(node.position+direction)
+	tracers.append({"node":node,"remaining":0.12})
+
+func update_tracers(delta: float) -> void:
+	for i in range(tracers.size()-1,-1,-1):
+		var tracer = tracers[i]
+		tracer["remaining"] -= delta
+		if tracer["remaining"]<=0.0:
+			tracer["node"].queue_free()
+			tracers.remove_at(i)
 
 func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 	var e = enemies[index]
@@ -733,6 +810,9 @@ func resume_game() -> bool:
 	else:
 		factions.advance_day(wave,wave_seed)
 	companions.policy = data.policy
+	if data.has("armory"):
+		armory.restore(data.armory)
+		visual.set_weapon(armory.selected)
 	for level in range(1,mini(house_level,4)+1):
 		arena.reinforce(level)
 	for trap in data.traps:

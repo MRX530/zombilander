@@ -1,4 +1,4 @@
-# Zombilander · Godot alpha 0.4
+# Zombilander · Godot alpha 0.5
 
 Single-player isometric 3D zombie horde defense for Windows. Godot 4.5.1, GDScript, Compatibility renderer.
 
@@ -21,3 +21,5 @@ Alpha 0.3: autonomous companions gather, repair, fight, retreat and recover. C c
 Local checkpoint: autosave at dawn, optional save-and-exit during daytime, resume from menu. Nighttime quits restore the last daytime checkpoint; defeat clears it. Saves validate the schema and retain a backup.
 
 Companion navigation uses a visibility graph around the house and workbench. Recruits have faction-derived roles: guard, builder, scavenger, medic. Wounded allies retreat and the group loses morale when a teammate falls.
+
+Armory: J cycles equipped weapons, B crafts an axe then a crossbow (from wave two), X crafts six bolts, R reloads the crossbow. Weapon ownership and ammunition are saved. Ranged shots stop at the first target or obstacle.

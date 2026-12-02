@@ -9,6 +9,7 @@ var attack_timer: float = 0.0
 var cycle: float = 0.0
 var zombie: bool = false
 var bat: MeshInstance3D
+var weapon_prop: Node3D
 
 func configure(is_zombie: bool) -> bool:
 	zombie = is_zombie
@@ -86,6 +87,8 @@ func animate(moving: bool, delta: float) -> void:
 		# A lightweight whole-model movement fallback for assets without suitable clips.
 		rotation.z = sin(cycle) * (0.065 if moving else 0.012)
 	rotation.x = -sin(attack_timer / 0.32 * PI) * 0.18 if attack_timer > 0.0 else 0.0
+	if weapon_prop != null:
+		weapon_prop.rotation.x = 0.35+sin(attack_timer / 0.32 * PI)*0.9
 	if bat != null:
 		bat.rotation.x = 0.8 + sin(attack_timer / 0.32 * PI) * 1.4
 		bat.position.z = 0.28 + sin(attack_timer / 0.32 * PI) * 0.4
@@ -99,3 +102,36 @@ func strike() -> void:
 func set_frozen(value: bool) -> void:
 	if animator != null:
 		animator.speed_scale = 0.0 if value else 1.0
+
+func prop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+	var node = MeshInstance3D.new()
+	var shape = BoxMesh.new()
+	shape.size = size
+	node.mesh = shape
+	var material = StandardMaterial3D.new()
+	material.albedo_color = color
+	node.material_override = material
+	parent.add_child(node)
+	node.position = pos
+	return node
+
+func set_weapon(kind: int) -> void:
+	if bat==null:
+		return
+	bat.visible = kind==0
+	if weapon_prop!=null:
+		weapon_prop.queue_free()
+		weapon_prop = null
+	if kind==0:
+		return
+	weapon_prop = Node3D.new()
+	add_child(weapon_prop)
+	weapon_prop.position = Vector3(-0.47,0.85,0.28)
+	if kind==1:
+		prop_box(weapon_prop,Vector3(0.09,0.82,0.09),Vector3(0,0,0),Color("#795837"))
+		prop_box(weapon_prop,Vector3(0.32,0.25,0.11),Vector3(0.08,0.34,0),Color("#929b9d"))
+		weapon_prop.rotation.x = 0.55
+	else:
+		prop_box(weapon_prop,Vector3(0.13,0.13,0.70),Vector3(0,0,0.1),Color("#76543a"))
+		prop_box(weapon_prop,Vector3(0.78,0.07,0.10),Vector3(0,0,0.33),Color("#737d81"))
+		prop_box(weapon_prop,Vector3(0.44,0.025,0.025),Vector3(0,0,-0.02),Color("#d0c5a3"))

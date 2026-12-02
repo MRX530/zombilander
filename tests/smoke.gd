@@ -6,6 +6,7 @@ const Checkpoint = preload("res://scripts/checkpoint.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Arena = preload("res://scripts/arena.gd")
+const Armory = preload("res://scripts/armory.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -108,6 +109,12 @@ func run() -> void:
 	check(game.companions.members.size()==2,"recruit added")
 	for ally in game.companions.members:
 		ally["node"].position = Vector3(-10,0,-10)
+	check(game.armory.craft(game),"craft axe")
+	game.armory.cycle(game)
+	check(game.armory.selected==Armory.AXE and game.armory.damage(0)>Rules.bat_damage(0),"axe equipment and damage")
+	game.armory.cycle(game)
+	check(game.armory.selected==Armory.BAT,"cycle to bat")
+	check(not game.armory.craft(game),"crossbow locked wave one")
 	check(game.save_checkpoint(),"day checkpoint write")
 	var saved = Checkpoint.read(game.checkpoint_path)
 	check(saved.get("wood")==game.wood and saved.get("members",[]).size()==2,"checkpoint captures economy and roster")
@@ -170,6 +177,26 @@ func run() -> void:
 	resumed.checkpoint_path = game.checkpoint_path
 	check(resumed.resume_game(),"checkpoint resume")
 	check(resumed.wave==game.wave and resumed.wood==game.wood and resumed.companions.members.size()==2,"checkpoint restores state")
+	check(resumed.armory.owned[Armory.AXE],"checkpoint restores weapon")
+	resumed.wood = 30
+	resumed.metal = 30
+	resumed.player.position = Vector3(-5,0,2)
+	check(resumed.armory.craft(resumed),"craft crossbow in wave two")
+	check(resumed.armory.craft_ammo(resumed),"craft ammunition")
+	resumed.armory.cycle(resumed)
+	resumed.armory.cycle(resumed)
+	check(resumed.armory.start_reload(resumed),"reload starts")
+	resumed.armory.step(2.0)
+	check(resumed.armory.loaded and resumed.armory.bolts==5,"reload consumes ammunition")
+	resumed.player.position = Vector3(10,0,10)
+	resumed.player.rotation = Vector3.ZERO
+	resumed.begin_night()
+	resumed.spawn_enemy()
+	resumed.enemies[0]["node"].position = Vector3(10,0,3)
+	resumed.enemies[0]["hp"] = 1
+	resumed.attack_clock = 0.0
+	resumed.attack()
+	check(resumed.enemies.is_empty() and not resumed.armory.loaded,"ranged hit and ammunition consumption")
 	resumed.queue_free()
 	game.set_paused(true)
 	check(game.paused,"pause")
