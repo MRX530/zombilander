@@ -161,6 +161,20 @@ func run() -> void:
 	navigation.obstacles.append(Rect2(2,-2,2,4))
 	navigation.obstacles.append(Rect2(5,-4,2,4))
 	navigation.rebuild_index()
+	# Compare optimized queries to brute-force exact geometry across cell
+	# boundaries, negative coordinates and long-path fallback.
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 808
+	for i in range(500):
+		var a = Vector2(rng.randf_range(-16,16),rng.randf_range(-16,16))
+		var b = a+Vector2(rng.randf_range(-12,12),rng.randf_range(-12,12))
+		if i%20==0: b = a+Vector2(200,200)
+		var expected_clear: bool = true
+		var expected_blocked: bool = false
+		for rect in navigation.obstacles:
+			if navigation.segment_hits(a,b,rect): expected_clear = false
+			if rect.has_point(a): expected_blocked = true
+		check(navigation.clear_line(a,b)==expected_clear and navigation.blocked_point(a)==expected_blocked,"indexed geometry agrees with brute force")
 	var path: Array[Vector2] = navigation.build_route(Vector2.ZERO,Vector2(9,0))
 	check(not path.is_empty() and path[-1]==Vector2(9,0),"multi-obstacle route reaches goal")
 	var previous: Vector2 = Vector2.ZERO

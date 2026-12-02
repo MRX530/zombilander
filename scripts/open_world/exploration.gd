@@ -306,7 +306,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST07-persistence-stabilization","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST08-performance-stabilization","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -520,8 +520,11 @@ func _physics_process(delta: float) -> void:
 				player_visual.cancel_strike()
 				var kind: int = survival.weapon_profile().kind
 				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
-	var safe: bool = humans.nearest_threat(world,pos).is_empty()
-	survival.step(delta,pos,humans.supplies,actual_speed>0.10 and not driving,sprinting and actual_speed>0.10,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe,Conditions.weather_at(world_seed,global_sim.clock.seconds),global_sim.clock.hour())
+	var wants_rest: bool = rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)
+	# Safety only affects the existing rest action. Do not search for threats
+	# at player physics rate during ordinary walking or combat.
+	var safe: bool = not wants_rest or humans.nearest_threat(world,pos).is_empty()
+	survival.step(delta,pos,humans.supplies,actual_speed>0.10 and not driving,sprinting and actual_speed>0.10,wants_rest,safe,Conditions.weather_at(world_seed,global_sim.clock.seconds),global_sim.clock.hour())
 	if health<=0.0:
 		enter_death()
 		return

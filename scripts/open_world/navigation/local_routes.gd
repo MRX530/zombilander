@@ -52,8 +52,11 @@ func nearby(a: Vector2,b: Vector2) -> Array[Rect2]:
 	return result
 
 func blocked_point(p: Vector2) -> bool:
-	for rect in nearby(p,p):
-		if rect.has_point(p): return true
+	if indexed_count!=obstacles.size(): rebuild_index()
+	# Single-cell point queries need neither a temporary rectangle array nor
+	# a deduplication dictionary. Bucket entries already contain unique IDs.
+	for index in buckets.get(bucket_at(p),[]):
+		if obstacles[index].has_point(p): return true
 	return false
 
 func segment_hits(a: Vector2,b: Vector2,rect: Rect2) -> bool:
@@ -76,8 +79,26 @@ func segment_hits(a: Vector2,b: Vector2,rect: Rect2) -> bool:
 	return enter<=leave
 
 func clear_line(a: Vector2,b: Vector2) -> bool:
-	for rect in nearby(a,b):
-		if segment_hits(a,b,rect): return false
+	if indexed_count!=obstacles.size(): rebuild_index()
+	var first: Vector2i = bucket_at(a.min(b))
+	var last: Vector2i = bucket_at(a.max(b))
+	# Short steering/contact checks dominate the hot path. Avoid constructing
+	# candidate arrays. The long-path fallback retains the existing bound.
+	if (last.x-first.x+1)*(last.y-first.y+1)>128:
+		for rect in obstacles:
+			if segment_hits(a,b,rect): return false
+		return true
+	if first==last:
+		for index in buckets.get(first,[]):
+			if segment_hits(a,b,obstacles[index]): return false
+		return true
+	var seen: Dictionary = {}
+	for x in range(first.x,last.x+1):
+		for y in range(first.y,last.y+1):
+			for index in buckets.get(Vector2i(x,y),[]):
+				if seen.has(index): continue
+				seen[index] = true
+				if segment_hits(a,b,obstacles[index]): return false
 	return true
 
 func escape_point(p: Vector2) -> Vector2:
