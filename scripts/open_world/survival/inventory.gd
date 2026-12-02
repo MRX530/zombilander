@@ -1,0 +1,37 @@
+extends RefCounted
+## Integer quantities and strict weight capacity. Transactions are all-or-nothing.
+const WEIGHTS: Dictionary = {"food":0.4,"water":0.5,"wood":0.8,"scrap":0.6,"cloth":0.15,"bandage":0.2,"reinforced_bat":1.8}
+var capacity: float = 15.0
+var items: Dictionary = {"food":2,"water":2,"wood":0,"scrap":0,"cloth":0,"bandage":1,"reinforced_bat":0}
+
+func count(item: String) -> int:
+	return int(items.get(item,0))
+
+func weight_of(values: Dictionary) -> float:
+	var total: float = 0.0
+	for item in values: total += float(values[item])*float(WEIGHTS.get(item,0.0))
+	return total
+
+func weight() -> float:
+	return weight_of(items)
+
+func transact(cost: Dictionary,output: Dictionary) -> bool:
+	var next: Dictionary = items.duplicate()
+	for item in cost:
+		if not WEIGHTS.has(item) or not cost[item] is int or int(cost[item])<=0 or count(item)<int(cost[item]): return false
+		next[item] -= cost[item]
+	for item in output:
+		if not WEIGHTS.has(item) or not output[item] is int or int(output[item])<=0: return false
+		next[item] = int(next.get(item,0))+int(output[item])
+	if weight_of(next)>capacity+0.0001: return false
+	items = next
+	return true
+
+func add(item: String,amount: int = 1) -> bool:
+	return transact({},{item:amount})
+
+func remove(item: String,amount: int = 1) -> bool:
+	return transact({item:amount},{})
+
+func snapshot() -> Dictionary:
+	return {"capacity":capacity,"items":items.duplicate()}
