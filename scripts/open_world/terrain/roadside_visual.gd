@@ -8,6 +8,7 @@ const VEHICLES = {
 }
 static var unit_box: BoxMesh
 static var unit_cylinder: CylinderMesh
+static var muted_materials: Dictionary = {}
 var near_details: Array[MeshInstance3D] = []
 var render_parts: Array[MeshInstance3D] = []
 
@@ -70,10 +71,12 @@ func make_vehicle(kind: String,size: Vector3) -> void:
 		for i in range(part.mesh.get_surface_count()):
 			var original = part.get_active_material(i)
 			if original is StandardMaterial3D:
-				var material = original.duplicate() as StandardMaterial3D
-				material.albedo_color *= Color("#b6b4a5")
-				material.roughness = maxf(material.roughness,0.82)
-				part.set_surface_override_material(i,material)
+				if not muted_materials.has(original):
+					var material = original.duplicate() as StandardMaterial3D
+					material.albedo_color *= Color("#b6b4a5")
+					material.roughness = maxf(material.roughness,0.82)
+					muted_materials[original] = material
+				part.set_surface_override_material(i,muted_materials[original])
 
 func make_fixture(kind: String,size: Vector3) -> void:
 	var metal = Color("#696b61")
@@ -121,4 +124,4 @@ func make_fixture(kind: String,size: Vector3) -> void:
 func set_detail(tier: int) -> void:
 	for detail in near_details: detail.visible = tier==0
 	for part in render_parts:
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if tier>=2 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if tier>=2 or near_details.has(part) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

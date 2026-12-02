@@ -35,9 +35,13 @@ var trunk_mesh: CylinderMesh
 var crown_mesh: SphereMesh
 var trunk_mat: StandardMaterial3D
 var crown_mats: Array[StandardMaterial3D] = []
+var solid_shapes: Dictionary = {}
 var quality_level: int = 2
 const Prediction = preload("res://scripts/open_world/streaming/chunk_prediction.gd")
 var prediction = Prediction.new()
+var staged: Dictionary = {}
+var stage_peak_usec: int = 0
+var completed_stages: int = 0
 var last_center: Vector2i = Vector2i(2147483647,2147483647)
 
 func setup(model: WorldModel) -> void:
@@ -91,8 +95,11 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 			cache.store(cell,node)
 			presented.erase(cell)
 	queue.refresh(world.active,presented,center)
-	queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
-		present_cell(cell,world.active[cell]))
+	if prediction.enabled:
+		build_staged(started,time_usec,budget)
+	else:
+		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
+			present_cell(cell,world.active[cell]))
 	for cell in presented:
 		apply_lod(cell,DetailPolicy.tier(cell,center))
 
@@ -101,6 +108,7 @@ func recenter(local: Vector2) -> Vector2:
 	if shift!=Vector2.ZERO:
 		for cell in presented:
 			presented[cell].position = origin.chunk_local(cell)
+		if not staged.is_empty(): staged.node.position = origin.chunk_local(staged.cell)
 	return shift
 
 func set_quality(value: int) -> void:
@@ -134,6 +142,7 @@ func enable_prediction(value: bool) -> void:
 func predict(p: Vector2,direction: Vector2) -> void:
 	if not prediction.enabled: return
 	prediction.poll()
+	if not queue.pending.is_empty() or not staged.is_empty(): return
 	if direction.length_squared()<0.05: return
 	var center: Vector2i = Grid.cell_at(p)
 	var ahead: Vector2i = Grid.cell_at(p+direction.normalized()*20.0)
@@ -166,39 +175,27 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	chunk.position = origin.chunk_local(cell)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
-	for descriptor in buildings:
-		var building = BuildingVisual.new()
-		chunk.add_child(building)
-		building.setup(descriptor)
-		building.set_meta("building_id",descriptor.id)
-		var footprint: Vector2 = descriptor.footprint
-		var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
-		var top: float = float(descriptor.height)
-		# Solid exterior until traversable interiors are implemented.
-		add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
+	for descriptor in buildings: add_building(chunk,descriptor)
 	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
 	var props: Array[Dictionary] = prepared.props if prepared.has("props") else roadside.describe(cell,buildings,trees)
 	chunk.set_meta("roadside_props",props)
-	for descriptor in props:
-		var prop = RoadsideVisual.new()
-		chunk.add_child(prop)
-		prop.setup(cell,descriptor)
+	for descriptor in props: add_prop(chunk,cell,descriptor)
 	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
-	chunk.set_meta("cover_data",cover_data)
-	var cover = CoverVisual.new()
-	chunk.add_child(cover)
-	cover.setup(cell,cover_data)
+	add_cover(chunk,cell,cover_data)
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
 	var body = StaticBody3D.new()
 	body.set_meta("kind",label)
 	body.position = center
 	var collision = CollisionShape3D.new()
-	var shape = BoxShape3D.new()
-	shape.size = size
-	collision.shape = shape
+	if not solid_shapes.has(size):
+		var shape = BoxShape3D.new()
+		shape.size = size
+		if solid_shapes.size()<128: solid_shapes[size] = shape
+		collision.shape = shape
+	else: collision.shape = solid_shapes[size]
 	body.add_child(collision)
 	parent.add_child(body)
 
@@ -239,3 +236,106 @@ func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 		tree.add_child(lobe)
 		lobes.append(lobe)
 	tree.set_meta("tree_lobes",lobes)
+
+func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
+	var building = BuildingVisual.new()
+	chunk.add_child(building)
+	building.setup(descriptor)
+	building.set_meta("building_id",descriptor.id)
+	var footprint: Vector2 = descriptor.footprint
+	var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
+	var top: float = float(descriptor.height)
+	add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
+
+func add_prop(chunk: Node3D,cell: Vector2i,descriptor: Dictionary) -> void:
+	var prop = RoadsideVisual.new()
+	chunk.add_child(prop)
+	prop.setup(cell,descriptor)
+
+func add_cover(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
+	chunk.set_meta("cover_data",data)
+	var cover = CoverVisual.new()
+	chunk.add_child(cover)
+	cover.setup(cell,data)
+
+func build_staged(started: int,time_usec: int,budget: int) -> void:
+	queue.last_built = 0
+	prediction.poll()
+	if not staged.is_empty() and not world.active.has(staged.cell):
+		var abandoned: Node3D = staged.node
+		remove_child(abandoned)
+		abandoned.queue_free()
+		staged.clear()
+	if budget<=0: return
+	# One stage per mobile physics tick; never promote an incomplete chunk.
+	var limit: int = 1 if OS.has_feature("mobile") else 3
+	for i in range(limit):
+		if i>0 and time_usec>0 and Time.get_ticks_usec()-started>=time_usec: break
+		var before: int = Time.get_ticks_usec()
+		if not advance_stage(): break
+		stage_peak_usec = maxi(stage_peak_usec,Time.get_ticks_usec()-before)
+		completed_stages += 1
+	queue.total_built += queue.last_built
+	queue.last_usec = Time.get_ticks_usec()-started
+	queue.peak_usec = maxi(queue.peak_usec,queue.last_usec)
+
+func advance_stage() -> bool:
+	if staged.is_empty():
+		if queue.pending.is_empty(): return false
+		var cell: Vector2i = queue.pending[0]
+		if presented.has(cell):
+			queue.pending.pop_front()
+			return true
+		if cache.entries.has(cell):
+			present_cell(cell,world.active[cell])
+			queue.pending.pop_front()
+			queue.last_built += 1
+			return true
+		var prepared: Dictionary = prediction.take(cell)
+		if prepared.is_empty():
+			prediction.request(world.world_seed,cell)
+			if prediction.worker!=null: return false
+			# Thread unavailable: preserve playability with a synchronous fallback.
+			prepared = Prediction.prepare(world.world_seed,cell)
+		var chunk = TerrainChunk.new()
+		chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
+		chunk.hide()
+		add_child(chunk)
+		chunk.setup(prepared.mesh)
+		chunk.position = origin.chunk_local(cell)
+		chunk.set_meta("trees",prepared.trees)
+		chunk.set_meta("roadside_props",prepared.props)
+		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}
+		return true
+	var chunk: Node3D = staged.node
+	var cell: Vector2i = staged.cell
+	var index: int = staged.index
+	if staged.phase==0:
+		if index<staged.buildings.size():
+			add_building(chunk,staged.buildings[index])
+			staged.index += 1
+		else:
+			staged.phase = 1
+			staged.index = 0
+	elif staged.phase==1:
+		if index<staged.data.trees.size():
+			make_tree(chunk,cell,staged.data.trees[index])
+			staged.index += 1
+		else:
+			staged.phase = 2
+			staged.index = 0
+	elif staged.phase==2:
+		if index<staged.data.props.size():
+			add_prop(chunk,cell,staged.data.props[index])
+			staged.index += 1
+		else:
+			staged.phase = 3
+	else:
+		add_cover(chunk,cell,staged.data.cover)
+		presented[cell] = chunk
+		apply_lod(cell,DetailPolicy.tier(cell,last_center))
+		chunk.show()
+		queue.pending.erase(cell)
+		queue.last_built += 1
+		staged.clear()
+	return true

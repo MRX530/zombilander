@@ -137,6 +137,16 @@ func run() -> void:
 			break
 	check(bounded,"streaming stress bounds")
 	print("Streaming metrics (microseconds, CI only): last=",presenter.queue.last_usec," peak=",presenter.queue.peak_usec," built=",presenter.queue.total_built," cache hits=",presenter.cache.hits)
+	# Stage a new cell from a prepared data bundle; publish only on completion.
+	var stage_cell = Vector2i(900,900)
+	world.load_cell(stage_cell)
+	presenter.prediction.ready[stage_cell] = Prediction.prepare(world.world_seed,stage_cell)
+	presenter.queue.pending.assign([stage_cell])
+	check(presenter.advance_stage() and not presenter.presented.has(stage_cell),"incomplete chunk is not available")
+	for i in range(128):
+		if presenter.presented.has(stage_cell): break
+		presenter.advance_stage()
+	check(presenter.presented.has(stage_cell) and presenter.staged.is_empty(),"staged terrain publishes when complete")
 	presenter.queue_free()
 	await process_frame
 	print("Open world optimization: %d checks, %d failures" % [checks,failures])

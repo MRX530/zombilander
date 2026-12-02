@@ -7,6 +7,7 @@ const Combat = preload("res://scripts/open_world/population/zombie_combat.gd")
 var attacks: Array[String] = []
 var damage_dealt: float = 0.0
 var human_damage: Dictionary = {}
+var tick_index: int = 0
 
 # Bounded simulation: only active zombies hear and move. Existing individuals
 # migrate between loaded cells; their original cell never generates replacements.
@@ -14,8 +15,9 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 	attacks.clear()
 	damage_dealt = 0.0
 	human_damage.clear()
-	var dt: float = clampf(delta,0.0,0.25)
-	if dt<=0.0: return
+	var step_dt: float = clampf(delta,0.0,0.25)
+	if step_dt<=0.0: return
+	tick_index += 1
 	var transfers: Array[Dictionary] = []
 	for key in state.active.keys():
 		var cell: Vector2i = key
@@ -25,6 +27,17 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		for id in zombies.keys():
 			var z: Dictionary = zombies[id]
 			var p: Vector2 = z.position
+			var dt: float = step_dt
+			# Idle distant actors update in four staggered groups. Visible/alerted
+			# or nearby-threat actors keep full rate; never delay an attack.
+			if bool(context.get("distance_lod",false)) and distant_idle(z,p,context,noise):
+				z["lod_debt"] = minf(0.20,float(z.get("lod_debt",0.0))+step_dt)
+				if posmod(hash(id),4)!=posmod(tick_index,4): continue
+				dt = float(z.lod_debt)
+				z.erase("lod_debt")
+			else:
+				dt = minf(0.25,step_dt+float(z.get("lod_debt",0.0)))
+				z.erase("lod_debt")
 			var selected: Dictionary = Senses.select_target(z,context)
 			var target: Vector2 = selected.get("position",Vector2.INF)
 			var event: Dictionary = {}
@@ -88,4 +101,12 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		state.active[item.to].zombies[item.id] = item.zombie
 		state.dirty[item.from] = true
 		state.dirty[item.to] = true
-	noise.advance(dt)
+	noise.advance(step_dt)
+
+func distant_idle(actor: Dictionary,p: Vector2,context: Dictionary,noise: NoiseField) -> bool:
+	if float(actor.memory)>0.0 or float(actor.get("windup",0.0))>0.0 or float(actor.get("cooldown",0.0))>0.0: return false
+	if p.distance_squared_to(context.get("focus",Vector2.INF))<35.0*35.0: return false
+	if not noise.sounds.is_empty(): return false
+	for target in context.get("humans",[]):
+		if p.distance_squared_to(target.position)<18.0*18.0: return false
+	return true
