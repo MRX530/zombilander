@@ -136,3 +136,6 @@ Hierba, arbustos y flores pequeñas por bioma, distribución determinista en gru
 
 ## AV05 — mobiliario urbano
 `roadside_layout.gd` genera props estables con huella rectangular, prueba de pendiente, separación de edificios/árboles y límites de chunk; deja intersecciones libres. `roadside_visual.gd` reutiliza vehículos ya incluidos y materiales/mallas simples; los sólidos se registran también en rutas locales. La cobertura vegetal excluye las huellas. Sin alterar el formato de guardado ni crear nuevos inventarios. Postes sin tendido eléctrico y vehículos estáticos; CI y revisión de alineación/colisiones reales pendientes.
+
+## AV06 — asentamientos
+Se mantienen los sorteos de los cuatro lotes originales y se añaden candidatos 4–7 próximos a núcleos viales, con separación, pendiente y reserva de carretera. Las fachadas tienen materiales y mallas compartidos, variantes de techo, detalles visibles en elevaciones laterales y letreros comerciales; la geometría sólida sigue siendo la caja exterior original. Se amplía la búsqueda de suministros remotos a MAX_BUILDINGS. Los guardados v1 pueden encontrar edificios nuevos; las posiciones de actores históricos no se migran y se resuelven por navegación local. Sin interiores ni prueba de calidad gráfica en dispositivo.

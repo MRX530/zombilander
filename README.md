@@ -97,3 +97,6 @@ Material espacial exclusivo del mundo abierto: texturas distintas de suelo y asf
 
 ### AV05 — mobiliario y vehículos
 Pickup, deportivo y camión importados del paquete existente; normalización a dimensiones objetivo, ruedas conservadas, materiales apagados. Postes, señales, vallas, contenedores y barriles deterministas junto a caminos y edificios. Colisiones y obstáculos de navegación, exclusión de vegetación y cruces, límite de 12 por chunk, detalle reducido lejos. No son conducibles ni saqueables todavía. Pendiente compilación y prueba visual.
+
+### AV06 — barrios y fachadas
+Relleno urbano adicional alrededor de intersecciones, hasta ocho lotes por chunk; los cuatro lotes originales conservan sus IDs, posiciones y sorteos. Fachadas de casas, colmados, farmacias, ferreterías y almacenes con ventanas en cuatro lados, marcos, puertas, techos de concreto o inclinados, letreros y envejecimiento. Nuevos lotes pueden aparecer en guardados existentes; no se migran NPC históricos ni se habilitan interiores. Recursos de los nuevos lotes se inicializan por su ID; simulación remota reconoce hasta ocho lotes. Pendiente validación CI y visual.

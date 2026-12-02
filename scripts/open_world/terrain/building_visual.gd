@@ -1,8 +1,11 @@
 extends Node3D
-## Lightweight exterior proxy. Collisions/interiors belong to later modules.
-## Local placement relative to the owning chunk supports future origin shifts.
+## Stable exterior shells with reusable material and mesh resources.
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var materials: Dictionary = {}
+static var walls: Dictionary = {}
+static var unit_box: BoxMesh
+static var roof_mesh: PrismMesh
+static var wall_detail: ImageTexture
 var details: Array[MeshInstance3D] = []
 
 func set_detail(enabled: bool) -> void:
@@ -16,15 +19,50 @@ static func material_for(tint: Color) -> StandardMaterial3D:
 		materials[tint] = value
 	return materials[tint]
 
-func block(center: Vector3,size: Vector3,tint: Color) -> MeshInstance3D:
+static func wall_material(tint: Color) -> StandardMaterial3D:
+	if wall_detail==null:
+		var image = Image.create(64,64,false,Image.FORMAT_RGB8)
+		for y in range(64):
+			for x in range(64):
+				var n: float = float(posmod(hash([x,y,92]),256))/255.0
+				var weathering: float = 0.08*sin(x*TAU/64.0+sin(y*TAU/32.0))*sin(y*TAU/64.0)
+				var value: float = clampf(0.86+0.14*(n-0.5)+weathering,0.0,1.0)
+				image.set_pixel(x,y,Color(value,value,value))
+		image.generate_mipmaps()
+		wall_detail = ImageTexture.create_from_image(image)
+	if not walls.has(tint):
+		var mat = material_for(tint).duplicate() as StandardMaterial3D
+		mat.albedo_texture = wall_detail
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mat.uv1_scale = Vector3(3,2,1)
+		walls[tint] = mat
+	return walls[tint]
+
+func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
+	if unit_box==null: unit_box = BoxMesh.new()
 	var node = MeshInstance3D.new()
-	var shape = BoxMesh.new()
-	shape.size = size
-	node.mesh = shape
+	node.mesh = unit_box
+	node.scale = size
 	node.material_override = material_for(tint)
 	node.position = center
 	add_child(node)
+	if detail: details.append(node)
 	return node
+
+func facade(front: Vector2,depth: float,offset: float,y: float,width: float,height: float,thickness: float,tint: Color,detail: bool = false) -> MeshInstance3D:
+	var side = Vector2(-front.y,front.x)
+	var p: Vector2 = front*depth+side*offset
+	var dimensions = Vector3(thickness,height,width) if absf(front.x)>0.5 else Vector3(width,height,thickness)
+	return block(Vector3(p.x,y,p.y),dimensions,tint,detail)
+
+func window(front: Vector2,depth: float,offset: float,y: float,width: float,height: float,boarded: bool) -> void:
+	facade(front,depth+0.045,offset,y,width+0.18,height+0.17,0.085,Color("#b4ad96"))
+	facade(front,depth+0.095,offset,y,width,height,0.035,Color("#33443f"))
+	facade(front,depth+0.12,offset,y,0.055,height,0.035,Color("#777e72"),true)
+	facade(front,depth+0.12,offset,y,width,0.055,0.035,Color("#777e72"),true)
+	if boarded:
+		for dy in [-0.20,0.20]:
+			facade(front,depth+0.16,offset,y+dy,width+0.12,0.14,0.08,Color("#78684f"),true)
 
 func setup(data: Dictionary) -> void:
 	assert(get_child_count()==0)
@@ -34,29 +72,64 @@ func setup(data: Dictionary) -> void:
 	var size: Vector2 = data.footprint
 	var h: float = data.height
 	var foundation: float = floor_y-float(data.foundation_y)
-	var tint: Color = [Color("#8e8877"),Color("#a09b83"),Color("#747f7b")][int(data.variant)]
+	var variant: int = data.variant
+	var style: int = posmod(hash(data.id),6)
+	var tint: Color = [Color("#b6b09a"),Color("#a19d83"),Color("#85938b"),Color("#bcaa86"),Color("#9e8c78"),Color("#aab5a4")][style]
+	var front: Vector2 = data.facing
+	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
+	var width: float = size.y if absf(front.x)>0.5 else size.x
 	block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
-	block(Vector3(0,h*0.5,0),Vector3(size.x,h,size.y),tint)
-	if data.kind=="house":
-		var roof_height: float = 0.95
+	var shell = block(Vector3(0,h*0.5,0),Vector3(size.x,h,size.y),tint)
+	shell.material_override = wall_material(tint)
+	# Gables and flat concrete roofs remain within the original solid footprint.
+	if data.kind=="house" and style%3!=0:
+		if roof_mesh==null: roof_mesh = PrismMesh.new()
 		var roof = MeshInstance3D.new()
-		var prism = PrismMesh.new()
-		prism.size = Vector3(size.x+0.4,roof_height,size.y+0.4)
-		roof.mesh = prism
-		roof.position = Vector3(0,h+roof_height*0.5,0)
-		roof.material_override = material_for(Color("#514b45"))
+		roof.mesh = roof_mesh
+		roof.scale = Vector3(size.x+0.25,0.95,size.y+0.25)
+		roof.position = Vector3(0,h+0.475,0)
+		roof.material_override = wall_material(Color("#6e5144") if style%2==0 else Color("#525956"))
 		add_child(roof)
 	else:
-		block(Vector3(0,h+0.12,0),Vector3(size.x+0.3,0.24,size.y+0.3),Color("#525b59"))
-	var front: Vector2 = data.facing
-	var side: Vector2 = Vector2(-front.y,front.x)
-	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
-	var door_width: float = 1.7 if data.kind=="warehouse" else 0.95
-	var door_height: float = 2.35 if data.kind=="warehouse" else 1.95
-	var face_center: Vector2 = front*(depth+0.025)
-	var door_size = Vector3(0.08,door_height,door_width) if absf(front.x)>0.5 else Vector3(door_width,door_height,0.08)
-	details.append(block(Vector3(face_center.x,door_height*0.5,face_center.y),door_size,Color("#41413a")))
-	for offset in [-1.6,1.6]:
-		var window_pos: Vector2 = face_center+side*float(offset)
-		var window_size = Vector3(0.08,0.8,0.85) if absf(front.x)>0.5 else Vector3(0.85,0.8,0.08)
-		details.append(block(Vector3(window_pos.x,1.65,window_pos.y),window_size,Color("#3b494b")))
+		block(Vector3(0,h+0.10,0),Vector3(size.x+0.22,0.20,size.y+0.22),Color("#777b72"))
+		for sign_value in [-1.0,1.0]:
+			block(Vector3(sign_value*(size.x*0.5-0.08),h+0.30,0),Vector3(0.14,0.40,size.y),Color("#8e9186"))
+			block(Vector3(0,h+0.30,sign_value*(size.y*0.5-0.08)),Vector3(size.x,0.40,0.14),Color("#8e9186"))
+		if style%2==0:
+			block(Vector3(-size.x*0.23,h+0.45,-size.y*0.22),Vector3(0.8,0.7,0.8),Color("#464c47"),true)
+	var door_width: float = 2.15 if data.kind=="warehouse" else 1.05
+	var door_height: float = 2.35 if data.kind=="warehouse" else 2.0
+	facade(front,depth+0.035,0,door_height*0.5,door_width+0.20,door_height+0.10,0.08,Color("#bab49e"))
+	facade(front,depth+0.095,0,door_height*0.5,door_width,door_height,0.055,Color("#464c45"))
+	facade(front,depth+0.145,door_width*0.33,1.0,0.07,0.08,0.06,Color("#b4ac85"),true)
+	if data.kind=="warehouse":
+		for y in range(1,8):
+			facade(front,depth+0.13,0,y*0.28,door_width,0.035,0.025,Color("#777d73"),true)
+		facade(front,depth+0.20,0,h-0.45,width*0.82,0.48,0.10,Color("#535b58"))
+	elif data.kind=="shop":
+		for sign_value in [-1.0,1.0]:
+			window(front,depth,sign_value*width*0.27,1.42,width*0.25,1.36,variant==1)
+		facade(front,depth+0.22,0,h-0.33,width*0.90,0.50,0.18,Color("#70654a"))
+		facade(front,depth+0.40,0,h-0.76,width*0.90,0.10,0.65,Color("#525a4e"))
+		var label = Label3D.new()
+		label.text = ["COLMADO","FARMACIA","FERRETERÍA"][variant]
+		label.font_size = 64
+		label.pixel_size = 0.006
+		label.modulate = Color("#e4d8b5")
+		label.outline_size = 0
+		label.position = Vector3(front.x*(depth+0.34),h-0.33,front.y*(depth+0.34))
+		label.rotation.y = atan2(front.x,front.y)
+		add_child(label)
+	else:
+		for sign_value in [-1.0,1.0]:
+			window(front,depth,sign_value*width*0.29,1.52,0.86,0.90,style%2==0)
+		facade(front,depth+0.16,0,h-0.25,width*0.98,0.12,0.16,Color("#b8b19a"))
+	# Side and rear elevations are visible from an isometric camera.
+	for other in [Vector2(-front.y,front.x),Vector2(front.y,-front.x),-front]:
+		var d: float = size.x*0.5 if absf(other.x)>0.5 else size.y*0.5
+		window(other,d,0,1.55,0.88 if data.kind=="house" else 1.20,0.85,style%3==1)
+	# Low wall trim and weathering remain visible at medium/far LOD.
+	for other in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+		var d: float = size.x*0.5 if absf(other.x)>0.5 else size.y*0.5
+		var w: float = size.y if absf(other.x)>0.5 else size.x
+		facade(other,d+0.02,0,0.13,w,0.26,0.045,Color("#77796b"))

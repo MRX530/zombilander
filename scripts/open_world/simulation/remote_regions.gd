@@ -35,7 +35,7 @@ func tick(world: WorldModel,humans: Humans,now: int,journal: Journal,budget: int
 		processed += 1
 
 func stock_id(humans: Humans,cell: Vector2i,resource: String) -> String:
-	for i in range(4):
+	for i in range(preload("res://scripts/open_world/generation/settlement_layout.gd").MAX_BUILDINGS):
 		var key: String = "building:%d:%d:%d" % [cell.x,cell.y,i]
 		if humans.supplies.stores.has(key) and int(humans.supplies.stores[key].get(resource,0))>0: return key
 	return ""

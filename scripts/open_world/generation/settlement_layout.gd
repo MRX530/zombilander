@@ -4,8 +4,8 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
-const MAX_BUILDINGS: int = 4
-const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25)]
+const MAX_BUILDINGS: int = 8
+const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
 const FOOTPRINTS: Array[Vector2] = [Vector2(5,6),Vector2(6,5),Vector2(7,7)]
 const HEIGHTS: Array[float] = [3.0,3.2,4.2]
@@ -13,12 +13,22 @@ var world_seed: int
 var regions: BiomeField
 var roads: RoadNetwork
 var heights: HeightField
+var district_noise: FastNoiseLite
 
 func _init(seed_value: int = 1) -> void:
 	world_seed = seed_value
 	regions = BiomeField.new(seed_value)
 	roads = RoadNetwork.new(seed_value)
 	heights = HeightField.new(seed_value)
+	district_noise = BiomeField.make_field(seed_value ^ 0x689ab,0.008,2)
+
+# Road junctions act as settlement nuclei. Continuous falloff avoids uniform
+# sprawl; original four lots remain exactly as in previous versions.
+func neighborhood_at(p: Vector2) -> float:
+	var distances: Vector2 = roads.distances_at(p.x,p.y)
+	var proximity: float = 1.0-smoothstep(14.0,52.0,distances.length())
+	var regional: float = smoothstep(-0.25,0.35,district_noise.get_noise_2d(p.x,p.y))
+	return proximity*(0.50+0.50*regional)
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -32,13 +42,25 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 		var distance: float = roads.distance_at(p.x,p.y)
 		if distance>32.0: continue
 		var probability: float = 0.07+float(region.structure_suitability)*0.86
+		var neighborhood: float = neighborhood_at(p)
+		if i>=4:
+			if distance>23.0: continue
+			probability = clampf(neighborhood*0.91+float(region.structure_suitability)*0.25,0.0,0.93)
 		if rng.randf()>probability: continue
 		var kind: int = 0
-		if float(region.structure_suitability)>0.35:
+		if float(region.structure_suitability)>0.35 or (i>=4 and neighborhood>0.40):
 			var choice: float = rng.randf()
 			if choice>0.86: kind = 2
 			elif choice>0.53: kind = 1
 		var footprint: Vector2 = FOOTPRINTS[kind]
+		var overlap: bool = false
+		for earlier in result:
+			var delta: Vector2 = (p-earlier.position).abs()
+			var separation: Vector2 = (footprint+earlier.footprint)*0.5+Vector2.ONE*0.8
+			if delta.x<separation.x and delta.y<separation.y:
+				overlap = true
+				break
+		if overlap: continue
 		var distances: Vector2 = roads.distances_at(p.x,p.y)
 		# Centerline meander derivative <= 0.058, so include cross-axis
 		# displacement over the full rectangular footprint plus a 1 m gap.

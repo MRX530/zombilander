@@ -25,6 +25,7 @@ func run() -> void:
 	var valid: bool = true
 	var clear: bool = true
 	var count: int = 0
+	var infill: int = 0
 	for x in range(-20,21):
 		for z in range(-20,21):
 			var cell = Vector2i(x,z)
@@ -35,6 +36,7 @@ func run() -> void:
 			var origin: Vector2 = Vector2(cell)*32.0
 			for item in data:
 				count += 1
+				if int(str(item.id).get_slice(":",3))>=4: infill += 1
 				if sample.is_empty(): sample = item
 				kinds[item.kind] = true
 				if seen.has(item.id): valid = false
@@ -56,6 +58,7 @@ func run() -> void:
 					if delta.x<limit.x and delta.y<limit.y: valid = false
 	check(stable and varied,"seed reproducibility and diversity")
 	check(count>50 and kinds.size()==3,"distributed buildings and three types")
+	check(infill>0 and layout.neighborhood_at(Vector2(16,16))>layout.neighborhood_at(Vector2(80,80)),"infill around settlement nuclei")
 	check(valid,"unique IDs, bounds, foundation and non-overlap")
 	check(clear,"plots preserve road clearance")
 	if not sample.is_empty():
@@ -65,7 +68,10 @@ func run() -> void:
 		node.setup(sample)
 		var local: Vector2 = sample.position-Vector2(sample.cell)*32.0
 		check(node.position.is_equal_approx(Vector3(local.x,sample.floor_y,local.y)),"chunk-local building position")
-		check(node.get_child_count()>=6 and node.get_child(0) is MeshInstance3D,"exterior geometry")
+		check(node.get_child_count()>=12 and node.get_child(0) is MeshInstance3D,"detailed exterior geometry")
+		check(not node.details.is_empty(),"near detail present")
+		node.set_detail(false)
+		check(not node.details[0].visible,"detail LOD hides trim")
 		node.queue_free()
 		await process_frame
 	else:
