@@ -106,3 +106,11 @@ Estado: implementado, pendiente de CI. Facciones locales regionales, sin recluta
 - OW07.4 `event_journal.gd`: registro circular de 64 eventos causales, encuentros, muertes, migraciones, comercio y captura. `global_simulation.gd` coordina reloj y presupuesto.
 - OW07.5 pruebas de reloj, conservación, streaming, recursos y presupuesto. PC 4 regiones/segundo, móvil 2; se escanea como máximo cuatro veces ese presupuesto por tick. Cada región recupera hasta 12 segundos de atraso por turno. Los datos históricos crecen con la exploración; la persistencia en disco y compactación quedan para OW09. No se simulan regiones jamás conocidas ni transcurso con la aplicación cerrada. Los resultados remotos son aproximados; no equivalen a navegación o combate detallado. No hay ciclo de luz diurna todavía.
 Estado: implementado, pendiente de CI.
+
+## OW08 — supervivencia del jugador
+- OW08.1 recursos finitos compartidos con NPC, alimento/agua/madera/chatarra/tela por edificio; alcance y capacidad verificados antes de recoger.
+- OW08.2 inventario de peso limitado (15 kg inicial), cantidades enteras, transacciones atómicas.
+- OW08.3 fabricación de vendas y bate reforzado, sin duplicación; bate reforzado incrementa daño a 45.
+- OW08.4 campamentos exteriores de dos niveles junto a edificios, coste material, representación visual y recuperación mejorada de fatiga; descanso interrumpido por amenazas. No son interiores ni muros defensivos funcionales todavía.
+- OW08.5 hambre, sed, fatiga, salud y resistencia del jugador; comida, agua y vendas consumibles, agotamiento y daño por necesidades críticas. HUD sencillo y mochila con botones. E recoger, I mochila, 1–3 consumir, 4–5 fabricar, R refugio, mantener T descanso. Solo modo abierto; guardado en disco OW09. Parámetros provisionales, no se ha hecho una prueba jugable ni balanceado duración.
+Estado: implementado, pendiente de CI.

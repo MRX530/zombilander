@@ -73,3 +73,6 @@ Afiliación territorial, confianza y hostilidad, trueque finito, reclamación y 
 
 ### OW07 — simulación global experimental
 Las regiones conocidas descargadas evolucionan mediante pasos acotados, con necesidades, migraciones y encuentros simplificados. El reloj y el registro de eventos forman parte del estado en memoria; guardado en disco pendiente.
+
+### OW08 — supervivencia experimental
+En exploración, E recoge un recurso junto a la fachada, I abre la mochila, 1 come, 2 bebe, 3 usa venda, 4 fabrica venda, 5 refuerza el bate, R crea/mejora campamento, T mantenida permite descansar en zona segura. Los recursos se comparten con NPC y no se reponen al descargar. Guardado permanente y control táctil completo pendientes.
