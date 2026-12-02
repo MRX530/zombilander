@@ -18,6 +18,8 @@ var stamina_text: Label
 var attack_text: Label
 var social_text: Label
 var damage_overlay: ColorRect
+var minimap: Control
+const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
 
@@ -27,6 +29,7 @@ func setup(controller) -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	root.theme = make_theme()
 	damage_overlay = ColorRect.new()
 	root.add_child(damage_overlay)
 	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,6 +48,7 @@ func setup(controller) -> void:
 	margin.add_child(content)
 	stats = Label.new()
 	stats.add_theme_font_size_override("font_size",19)
+	stats.add_theme_color_override("font_color",Color("#ead3a2"))
 	content.add_child(stats)
 	health_text = Label.new()
 	content.add_child(health_text)
@@ -77,6 +81,8 @@ func setup(controller) -> void:
 	info = Label.new()
 	content.add_child(info)
 	message = Label.new()
+	message.add_theme_color_override("font_color",Color("#e5bd80"))
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(message)
 	bench = Label.new()
 	content.add_child(bench)
@@ -86,6 +92,15 @@ func setup(controller) -> void:
 	for child in content.get_children():
 		if child is Control:
 			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap = MiniMap.new()
+	root.add_child(minimap)
+	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left = -210.0
+	minimap.offset_right = -16.0
+	minimap.offset_top = 16.0
+	minimap.offset_bottom = 210.0
+	minimap.setup(game)
+	minimap.hide()
 	menu = CenterContainer.new()
 	root.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -100,6 +115,32 @@ func setup(controller) -> void:
 	menu_box = VBoxContainer.new()
 	menu_box.add_theme_constant_override("separation",12)
 	pad.add_child(menu_box)
+
+func style(fill: Color,outline: Color,radius: int) -> StyleBoxFlat:
+	var value = StyleBoxFlat.new()
+	value.bg_color = fill
+	value.border_color = outline
+	value.set_border_width_all(1)
+	value.set_corner_radius_all(radius)
+	value.content_margin_left = 8
+	value.content_margin_right = 8
+	value.content_margin_top = 4
+	value.content_margin_bottom = 4
+	return value
+
+func make_theme() -> Theme:
+	var theme = Theme.new()
+	theme.default_font_size = 15
+	theme.set_color("font_color","Label",Color("#e3dfcc"))
+	theme.set_color("font_color","Button",Color("#e3dfcc"))
+	theme.set_color("font_hover_color","Button",Color("#fff4db"))
+	theme.set_stylebox("panel","PanelContainer",style(Color(0.07,0.09,0.085,0.94),Color("#596c60"),7))
+	theme.set_stylebox("normal","Button",style(Color("#25362e"),Color("#526659"),5))
+	theme.set_stylebox("hover","Button",style(Color("#405446"),Color("#b1c092"),5))
+	theme.set_stylebox("pressed","Button",style(Color("#1d2924"),Color("#a3b586"),5))
+	theme.set_stylebox("focus","Button",style(Color(0,0,0,0),Color("#d7c18d"),5))
+	theme.set_stylebox("background","ProgressBar",style(Color("#1a2421"),Color("#48564c"),4))
+	return theme
 
 func clear_menu() -> void:
 	for child in menu_box.get_children():
@@ -123,6 +164,7 @@ func action(value: String, callback: Callable) -> void:
 
 func show_menu(best: int) -> void:
 	panel.hide()
+	minimap.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
 	heading("ALPHA 0.5 · Defiende tu hogar",17)
@@ -139,6 +181,7 @@ func show_menu(best: int) -> void:
 func show_game() -> void:
 	menu.hide()
 	panel.show()
+	minimap.show()
 	refresh(game)
 
 func show_pause(value: bool) -> void:
@@ -161,6 +204,7 @@ func show_defeat(wave: int,kills: int) -> void:
 
 func show_error(reason: String) -> void:
 	panel.hide()
+	minimap.hide()
 	clear_menu()
 	heading("Recursos no disponibles")
 	var label = Label.new()

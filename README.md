@@ -23,3 +23,5 @@ Local checkpoint: autosave at dawn, optional save-and-exit during daytime, resum
 Companion navigation uses a visibility graph around the house and workbench. Recruits have faction-derived roles: guard, builder, scavenger, medic. Wounded allies retreat and the group loses morale when a teammate falls.
 
 Armory: J cycles equipped weapons, B crafts an axe then a crossbow (from wave two), X crafts six bolts, R reloads the crossbow. Weapon ownership and ammunition are saved. Ranged shots stop at the first target or obstacle.
+
+Visual pass: procedural ground shader, batched grass/rocks and perimeter trees, detailed roof and trim, camp lights, district minimap and dark UI theme. CI additionally attempts graphical screenshot capture under Xvfb; the evidence artifact is separate from the mandatory gameplay checks and Windows export.

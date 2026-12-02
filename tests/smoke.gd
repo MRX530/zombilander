@@ -78,6 +78,7 @@ func run() -> void:
 	check(game.pickups.size()==12,"resource budget")
 	check(game.companions.members.size()==1,"starting companion")
 	check(game.faction_world.actors.size()==3,"physical faction camps")
+	check(game.hud.minimap.visible,"minimap visible in game")
 	game.companions.members[0]["hp"] = 20.0
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Retirarse","injured ally retreats")

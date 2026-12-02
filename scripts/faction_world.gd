@@ -6,6 +6,7 @@ const COLORS = [Color("#a6c18b"),Color("#d2ad72"),Color("#83b8d0")]
 var actors: Array[Dictionary] = []
 var game
 var clock: float = 0.0
+var camp_lights: Array[OmniLight3D] = []
 
 func setup(controller) -> void:
 	game = controller
@@ -55,6 +56,13 @@ func make_camp(base: Vector3,color: Color) -> void:
 	material.emission_enabled = true
 	material.emission = Color("#b54d20")
 	material.emission_energy_multiplier = 0.55
+	var camp_light = OmniLight3D.new()
+	add_child(camp_light)
+	camp_light.position = base+Vector3(1.2,0.7,1.7)
+	camp_light.light_color = Color("#ff9e5d")
+	camp_light.omni_range = 6.0
+	camp_light.light_energy = 0.2
+	camp_lights.append(camp_light)
 
 func refresh() -> void:
 	for actor in actors:
@@ -63,6 +71,8 @@ func refresh() -> void:
 		actor["label"].text = "%s · %s\n%s · %d personas" % [Factions.NAMES[index],game.factions.relation(index),state.action,state.population]
 
 func set_day(day: bool) -> void:
+	for camp_light in camp_lights:
+		camp_light.light_energy = 0.2 if day else 1.3
 	for actor in actors:
 		actor["node"].visible = day
 		actor["visual"].set_frozen(not day)

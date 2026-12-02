@@ -39,6 +39,18 @@ jobs:
           set -o pipefail
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/smoke.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/smoke.log; then exit 1; fi
+      - name: Capture graphical evidence
+        continue-on-error: true
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/visual_capture.gd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Zombilander-visual-evidence
+          path: build/evidence/
+          if-no-files-found: warn
       - name: Export Windows alpha
         run: |
           mkdir -p build/windows
@@ -57,6 +69,7 @@ jobs:
             export_presets.cfg
             scenes/
             scripts/
+            shaders/
             assets/
             tools/
             tests/
