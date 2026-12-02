@@ -7,3 +7,5 @@ The source code is MIT. The bundled characters retain their respective CC0 licen
 - Characters are stylized, not semi-realistic. Jake was not included because original-file redistribution permission was not verified.
 
 - Kenney texture atlas: https://github.com/shorepine/kenney pinned at 3694c6879e487c108f55677be7dd2ca75b07cc3b; the zombie GLB is byte-identical to the first mirror.
+
+- Apocalypse models and animations: Quaternius Zombie Apocalypse Kit, CC0 1.0, https://quaternius.com/packs/zombieapocalypsekit.html. Mirror https://github.com/agentkaerf/FreeModels pinned at db3df04d1e4714298a09510b26fb6de6645138a2. Exact Git blob hashes and embedded dependencies verified by tools/fetch_apocalypse.py.

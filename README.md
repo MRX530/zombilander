@@ -37,3 +37,6 @@ Modo horda: facciones reservadas para el futuro mundo abierto; sin campamentos, 
 
 ### MVP 1.4 — animaciones
 Selección de clips disponibles, preparación/contacto/recuperación, poses procedurales por arma y tipo, alternancia de bate, recarga, reacciones, ataques de jefe sincronizados y muerte con clip disponible o caída procedural. Sin nuevos archivos mocap ni cambios en la geometría de personajes.
+
+### MVP 1.5 asset pass
+Four survivors and three zombie meshes selected from the CC0 Zombie Apocalypse Kit. Bat and axe visual models replace primitives when present; knife and spear are reserved assets, not playable weapons yet. Crossbow stays procedural. Original assets are fallbacks. CI bundles verified assets; game never downloads models at runtime. Grip orientation and foot placement require visual testing.

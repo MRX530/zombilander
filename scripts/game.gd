@@ -715,7 +715,7 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 		node.rotation.y = restored.yaw
 	var model = Visual.new()
 	node.add_child(model)
-	if not model.configure(kind!=4):
+	if not model.configure(kind!=4,kind):
 		node.queue_free()
 		phase = Phase.ERROR
 		touch_controls.update_visibility()

@@ -33,10 +33,17 @@ var reload_clip: StringName
 var death_clip: StringName
 var weapon_clips: Array[StringName] = [&"", &"", &""]
 var active_attack_clip: StringName
+var asset_path: String = ""
+var native_rig: bool = false
+var imported_weapon: Node3D
 
-func configure(is_zombie: bool) -> bool:
+func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 	zombie = is_zombie
-	var path = "res://assets/models/zombie.glb" if zombie else "res://assets/models/survivor.glb"
+	var asset_name = ["walker","walker","heavy","heavy","walker","mutant","mutant"][clampi(variant_id,0,6)] if zombie else ["matt","shaun","sam","lis"][posmod(variant_id,4)]
+	var preferred = "res://assets/models/apocalypse/"+asset_name+".gltf"
+	var path = preferred if ResourceLoader.exists(preferred) else ("res://assets/models/zombie.glb" if zombie else "res://assets/models/survivor.glb")
+	asset_path = path
+	native_rig = path==preferred
 	if not ResourceLoader.exists(path):
 		push_error("Missing character model: " + path + ". Run tools/fetch_assets.py first.")
 		return false
@@ -47,12 +54,17 @@ func configure(is_zombie: bool) -> bool:
 	if model == null:
 		return false
 	add_child(model)
+	if native_rig and not zombie:
+		for part in model.find_children("*","MeshInstance3D",true,false):
+			var part_name = String(part.name).to_lower()
+			for key in ["knife","woodenbat","guitar","spear","axe","pistol","rifle","shotgun","smg"]:
+				if part_name.contains(key): part.hide()
 	# Normalize visual bounds independently from the gameplay body.
 	var bounds = AABB()
 	var found = false
 	for item in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh = item as MeshInstance3D
-		if mesh.mesh == null:
+		if mesh.mesh == null or not mesh.visible:
 			continue
 		var local_bounds = model.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
 		bounds = bounds.merge(local_bounds) if found else local_bounds
@@ -74,7 +86,8 @@ func configure(is_zombie: bool) -> bool:
 		dodge_clip = find_clip(["dodge","roll"])
 		reload_clip = find_clip(["reload"])
 		death_clip = find_clip(["death","die","dead"])
-		weapon_clips = [find_clip(["bat","swing","melee"]),find_clip(["axe","chop","slash"]),find_clip(["crossbow","shoot","fire"])]
+		weapon_clips = [find_clip(["slash","bat","swing","melee"]),find_clip(["slash","axe","chop"]),find_clip(["shoot","fire","crossbow"])]
+		if native_rig and zombie: attack_clip = find_clip(["idle_attack","punch"])
 		for clip_name in [idle_clip, walk_clip, run_clip]:
 			if clip_name != &"":
 				animator.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
@@ -97,7 +110,8 @@ func configure(is_zombie: bool) -> bool:
 			if "hand" in bone_name and ("right" in bone_name or bone_name.ends_with(".r") or bone_name.ends_with("_r")) and not "finger" in bone_name:
 				hand_index = i
 				break
-	set_variant(0 if not zombie else 4)
+		if native_rig and hand_index<0: hand_index = skeleton.find_bone("Middle1.L")
+	set_variant(variant_id if not zombie else 4+variant_id%4)
 	if not zombie:
 		bat = MeshInstance3D.new()
 		var cylinder = CylinderMesh.new()
@@ -111,6 +125,7 @@ func configure(is_zombie: bool) -> bool:
 		add_child(bat)
 		bat.position = Vector3(-0.48, 0.85, 0.28)
 		bat.rotation.x = 0.8
+		set_weapon(0)
 	return true
 
 func set_variant(index: int) -> void:
@@ -127,6 +142,9 @@ func react_dodge() -> void:
 	dodge_timer = 0.24
 
 func find_clip(terms: Array) -> StringName:
+	for term in terms:
+		for key in animator.get_animation_list():
+			if String(key).to_lower()==term: return key
 	for term in terms:
 		for key in animator.get_animation_list():
 			if String(key).to_lower().contains(term):
@@ -216,6 +234,14 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 				weapon_prop.rotation.x += sin(reload_fraction*PI)*0.75
 				weapon_prop.position.y -= sin(reload_fraction*PI)*0.14
 
+	if is_instance_valid(imported_weapon):
+		imported_weapon.position = hand
+		imported_weapon.rotation = Vector3(0.8+swing*0.75,0,swing*1.2*alternate)
+		if weapon_kind==1: imported_weapon.rotation = Vector3(0.55+swing*1.65,0,swing*0.28)
+		if native_rig and skeleton!=null and hand_index>=0:
+			var grip = global_transform.affine_inverse()*skeleton.global_transform*skeleton.get_bone_global_pose(hand_index)
+			imported_weapon.transform = Transform3D(grip.basis.orthonormalized(),grip.origin)
+
 func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
 	attack_style = style
 	attack_alternate = not attack_alternate
@@ -261,6 +287,9 @@ func prop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> Mesh
 	return node
 
 func set_weapon(kind: int) -> void:
+	if is_instance_valid(imported_weapon):
+		imported_weapon.queue_free()
+		imported_weapon = null
 	weapon_kind = kind
 	cancel_strike()
 	if bat==null:
@@ -269,6 +298,28 @@ func set_weapon(kind: int) -> void:
 	if weapon_prop!=null:
 		weapon_prop.queue_free()
 		weapon_prop = null
+	if kind in [0,1]:
+		var path = "res://assets/models/apocalypse/"+("bat" if kind==0 else "axe")+".gltf"
+		if ResourceLoader.exists(path):
+			var resource = load(path) as PackedScene
+			if resource!=null:
+				imported_weapon = Node3D.new()
+				add_child(imported_weapon)
+				var prop = resource.instantiate() as Node3D
+				imported_weapon.add_child(prop)
+				var bounds = AABB()
+				var found = false
+				for item in prop.find_children("*","MeshInstance3D",true,false):
+					var b = prop.global_transform.affine_inverse()*item.global_transform*item.get_aabb()
+					bounds = bounds.merge(b) if found else b
+					found = true
+				if found:
+					var extent = maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
+					if extent>0.001:
+						prop.scale *= 0.82/extent
+						prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
+				imported_weapon.position = Vector3(-0.48,0.85,0.28)
+				bat.hide()
 	if kind==0:
 		return
 	weapon_prop = Node3D.new()
@@ -278,6 +329,7 @@ func set_weapon(kind: int) -> void:
 		prop_box(weapon_prop,Vector3(0.09,0.82,0.09),Vector3(0,0,0),Color("#795837"))
 		prop_box(weapon_prop,Vector3(0.32,0.25,0.11),Vector3(0.08,0.34,0),Color("#929b9d"))
 		weapon_prop.rotation.x = 0.55
+		if is_instance_valid(imported_weapon): weapon_prop.hide()
 	else:
 		prop_box(weapon_prop,Vector3(0.13,0.13,0.70),Vector3(0,0,0.1),Color("#76543a"))
 		prop_box(weapon_prop,Vector3(0.78,0.07,0.10),Vector3(0,0,0.33),Color("#737d81"))

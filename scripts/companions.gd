@@ -28,7 +28,7 @@ func recruit(faction: int = -1,selected_role: int = -1) -> bool:
 	body.position = Vector3(-2.0+members.size()*1.4,0,5.5)
 	var visual = Visual.new()
 	body.add_child(visual)
-	if not visual.configure(false):
+	if not visual.configure(false,members.size()%4):
 		body.queue_free()
 		return false
 	var label = Label3D.new()
