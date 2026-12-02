@@ -34,3 +34,6 @@ Golpes de bate/hacha con preparación de 0.10/0.18 s y dirección fija hasta el 
 Selección de objetivos por visibilidad, salud, tipo, memoria y distribución de amenazas; corredores/saqueadores se acercan por carriles laterales y gritones siguen el asalto. Brutos y Colosos presionan el refugio. Compañeros reevalúan amenazas, evitan sectores de ataques anunciados, protegen al jugador, reservan botín, respetan órdenes y el médico puede atender durante la noche si la zona es segura. Facciones eligen acciones económicas por necesidades, reputación y amenazas, y sus representantes usan navegación. Se conserva la simulación económica existente; no se incorporan ejércitos físicos ni aprendizaje automático.
 
 Modo horda: facciones reservadas para el futuro mundo abierto; sin campamentos, comercio, reputación ni saqueadores. Reclutamiento en la mesa. Roles guardados independientemente; viejos saqueadores se convierten en zombis comunes. Las pruebas de facciones quedan fuera de CI de horda.
+
+### MVP 1.4 — animaciones
+Selección de clips disponibles, preparación/contacto/recuperación, poses procedurales por arma y tipo, alternancia de bate, recarga, reacciones, ataques de jefe sincronizados y muerte con clip disponible o caída procedural. Sin nuevos archivos mocap ni cambios en la geometría de personajes.

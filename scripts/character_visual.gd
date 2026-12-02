@@ -19,6 +19,20 @@ var mesh_materials: Array[StandardMaterial3D] = []
 var original_tints: Array[Color] = []
 var skeleton: Skeleton3D
 var hand_index: int = -1
+var weapon_kind: int = 0
+var enemy_kind: int = 0
+var attack_duration: float = 0.32
+var contact_time: float = 0.10
+var attack_style: int = 0
+var attack_alternate: bool = false
+var reload_fraction: float = -1.0
+var frozen: bool = false
+var hurt_clip: StringName
+var dodge_clip: StringName
+var reload_clip: StringName
+var death_clip: StringName
+var weapon_clips: Array[StringName] = [&"", &"", &""]
+var active_attack_clip: StringName
 
 func configure(is_zombie: bool) -> bool:
 	zombie = is_zombie
@@ -56,6 +70,11 @@ func configure(is_zombie: bool) -> bool:
 		walk_clip = find_clip(["walk", "move", "run"])
 		run_clip = find_clip(["run","sprint"])
 		attack_clip = find_clip(["attack", "melee", "punch", "bite"])
+		hurt_clip = find_clip(["hitreact","hit_react","hurt","damage"])
+		dodge_clip = find_clip(["dodge","roll"])
+		reload_clip = find_clip(["reload"])
+		death_clip = find_clip(["death","die","dead"])
+		weapon_clips = [find_clip(["bat","swing","melee"]),find_clip(["axe","chop","slash"]),find_clip(["crossbow","shoot","fire"])]
 		for clip_name in [idle_clip, walk_clip, run_clip]:
 			if clip_name != &"":
 				animator.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
@@ -114,51 +133,120 @@ func find_clip(terms: Array) -> StringName:
 				return key
 	return &""
 
+func set_enemy_kind(kind: int) -> void:
+	enemy_kind = kind
+
+func set_reload(clock: float) -> void:
+	reload_fraction = clampf(1.0-clock/1.25,0.0,1.0) if clock>0.0 else -1.0
+
+func attack_phase() -> float:
+	return clampf(attack_duration-attack_timer,0.0,attack_duration)
+
+func attack_pose() -> float:
+	if attack_timer<=0.0: return 0.0
+	var elapsed = attack_phase()
+	if contact_time>0.001 and elapsed<contact_time:
+		return -0.6*smoothstep(0.0,contact_time,elapsed)
+	var fraction = clampf((elapsed-contact_time)/maxf(0.001,attack_duration-contact_time),0.0,1.0)
+	return 1.0-smoothstep(0.0,1.0,fraction)
+
 func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
-	if model == null:
-		return
-	cycle += delta * (9.0*pace if moving else 2.0)
-	attack_timer = maxf(0.0, attack_timer - delta)
+	if model==null or frozen: return
+	cycle += delta*(9.0*pace if moving else 2.0)
+	attack_timer = maxf(0.0,attack_timer-delta)
 	hit_timer = maxf(0.0,hit_timer-delta)
 	dodge_timer = maxf(0.0,dodge_timer-delta)
 	blend = lerpf(blend,1.0 if moving else 0.0,1.0-exp(-14.0*delta))
 	var clip = walk_clip if moving else idle_clip
+	var speed = clampf(pace,0.35,1.8) if moving else 1.0
 	if moving and pace>1.25 and run_clip!=&"": clip = run_clip
-	if animator != null and attack_timer > 0.0 and attack_clip != &"":
-		clip = attack_clip
-	if animator != null and clip != &"":
-		if animator.current_animation != clip:
-			animator.play(clip, 0.12)
-		animator.speed_scale = pace if moving and attack_timer<=0.0 else 1.0
-		rotation.z = 0.0
+	if animator!=null:
+		if attack_timer>0.0 and active_attack_clip!=&"":
+			clip = active_attack_clip
+			speed = animator.get_animation(clip).length/maxf(0.1,attack_duration)
+		elif dodge_timer>0.0 and dodge_clip!=&"":
+			clip = dodge_clip
+			speed = animator.get_animation(clip).length/0.24
+		elif hit_timer>0.0 and hurt_clip!=&"":
+			clip = hurt_clip
+			speed = animator.get_animation(clip).length/0.18
+		elif reload_fraction>=0.0 and reload_clip!=&"":
+			clip = reload_clip
+			speed = animator.get_animation(clip).length/1.25
+		if clip!=&"":
+			if animator.current_animation!=clip:
+				animator.play(clip,0.08)
+			animator.speed_scale = speed
+	var swing = attack_pose()
+	var alternate = -1.0 if attack_alternate else 1.0
+	var lean = (0.12 if zombie else 0.04)*blend
+	var roll = sin(cycle)*blend*(0.035 if zombie else 0.012)
+	var twist = 0.0
+	if zombie:
+		if enemy_kind==1: lean += 0.16*blend
+		if enemy_kind in [2,3]: roll *= 1.5
+		lean += swing*(0.42 if attack_style==5 else 0.26)
+		twist = swing*0.40 if attack_style==4 else 0.0
 	else:
-		# A lightweight whole-model movement fallback for assets without suitable clips.
-		rotation.z = sin(cycle) * (0.025 if moving else 0.008)
-	var lean = -sin(attack_timer / 0.32 * PI)*0.18 if attack_timer>0.0 else (0.07*blend if zombie else 0.025*blend)
-	lean += sin(hit_timer/0.18*PI)*0.18
-	if dodge_timer>0.0: lean -= sin(dodge_timer/0.24*PI)*0.35
-	rotation.x = lerpf(rotation.x,lean,1.0-exp(-24.0*delta))
-	if skeleton!=null and hand_index>=0 and bat!=null:
-		var hand = to_local(skeleton.to_global(skeleton.get_bone_global_pose(hand_index).origin))
-		if hand.is_finite() and hand.length()<3.0:
-			bat.position = hand
-			if weapon_prop!=null: weapon_prop.position = hand
-	if weapon_prop != null:
-		weapon_prop.rotation.x = 0.35+sin(attack_timer / 0.32 * PI)*0.9
-	if bat != null:
-		bat.rotation.x = 0.8 + sin(attack_timer / 0.32 * PI) * 1.4
-		if hand_index<0:
-			bat.position.z = 0.28 + sin(attack_timer / 0.32 * PI) * 0.4
+		match attack_style:
+			0: twist = swing*0.42*alternate; roll += swing*0.10*alternate
+			1: lean += swing*0.30; twist = swing*0.12
+			2: lean -= swing*0.10
+	if hit_timer>0.0: lean -= sin(hit_timer/0.18*PI)*0.22
+	if dodge_timer>0.0:
+		lean += sin(dodge_timer/0.24*PI)*0.60
+		roll += sin(dodge_timer/0.24*PI)*0.15
+	rotation.x = lerpf(rotation.x,lean,1.0-exp(-28.0*delta))
+	rotation.z = lerpf(rotation.z,roll,1.0-exp(-28.0*delta))
+	rotation.y = lerp_angle(rotation.y,PI+twist,1.0-exp(-28.0*delta))
+	var hand = Vector3(-0.48,0.85,0.28)
+	if skeleton!=null and hand_index>=0:
+		var candidate = to_local(skeleton.to_global(skeleton.get_bone_global_pose(hand_index).origin))
+		if candidate.is_finite() and candidate.length()<3.0: hand = candidate
+	if bat!=null:
+		bat.position = hand+Vector3(0,0.06*absf(swing),0.04)
+		bat.rotation = Vector3(0.8+swing*0.75,0,swing*1.2*alternate)
+	if weapon_prop!=null:
+		weapon_prop.position = hand
+		if weapon_kind==1:
+			weapon_prop.rotation = Vector3(0.55+swing*1.65,0,swing*0.28)
+		else:
+			weapon_prop.rotation = Vector3(-0.12-swing*0.30,0,PI*0.5)
+			if reload_fraction>=0.0:
+				weapon_prop.rotation.x += sin(reload_fraction*PI)*0.75
+				weapon_prop.position.y -= sin(reload_fraction*PI)*0.14
 
-func strike() -> void:
-	attack_timer = 0.32
-	if animator != null and attack_clip != &"":
+func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
+	attack_style = style
+	attack_alternate = not attack_alternate
+	contact_time = maxf(0.0,windup)
+	attack_duration = maxf(0.1,windup+recovery)
+	attack_timer = attack_duration
+	active_attack_clip = attack_clip
+	if not zombie and style>=0 and style<weapon_clips.size() and weapon_clips[style]!=&"": active_attack_clip = weapon_clips[style]
+	if animator!=null and active_attack_clip!=&"":
 		animator.stop()
-		animator.play(attack_clip)
+		animator.speed_scale = 1.0
+		animator.play(active_attack_clip,0.04,1.0)
+		animator.speed_scale = animator.get_animation(active_attack_clip).length/attack_duration
+
+func cancel_strike() -> void:
+	attack_timer = 0.0
+	active_attack_clip = &""
+
+func begin_death() -> bool:
+	cancel_strike()
+	frozen = false
+	if animator!=null and death_clip!=&"":
+		animator.play(death_clip,0.08)
+		animator.speed_scale = 1.0
+		return true
+	set_frozen(true)
+	return false
 
 func set_frozen(value: bool) -> void:
-	if animator != null:
-		animator.speed_scale = 0.0 if value else 1.0
+	frozen = value
+	if animator!=null: animator.speed_scale = 0.0 if value else 1.0
 
 func prop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var node = MeshInstance3D.new()
@@ -173,6 +261,8 @@ func prop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> Mesh
 	return node
 
 func set_weapon(kind: int) -> void:
+	weapon_kind = kind
+	cancel_strike()
 	if bat==null:
 		return
 	bat.visible = kind==0

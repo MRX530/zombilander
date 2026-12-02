@@ -490,6 +490,7 @@ func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
 	var actual = (player.position-previous_position)/maxf(delta,0.0001)
 	motion.after_collision(actual)
 	var speed = Vector2(actual.x,actual.z).length()
+	visual.set_reload(armory.reload_clock)
 	visual.animate(speed>0.1,delta,clampf(speed/PlayerMotion.WALK_SPEED,0.35,1.6))
 	foot_distance += speed*delta
 	if foot_distance>=0.88 and motion.dodge_time<=0.0:
@@ -521,7 +522,7 @@ func attack() -> void:
 				notify("Ballesta vacía. R: recargar.")
 			return
 		attack_clock = armory.interval(bat_level)
-		visual.strike()
+		visual.strike(Armory.CROSSBOW,0.0,0.20)
 		audio_feedback.play_effect("shot")
 		ranged_attack()
 		return
@@ -529,10 +530,11 @@ func attack() -> void:
 	melee_clock = armory.windup()
 	melee_weapon = armory.selected
 	melee_direction = CombatGeometry.flat(-player.global_basis.z).normalized()
-	visual.strike()
+	visual.strike(melee_weapon,melee_clock,0.30 if melee_weapon==Armory.AXE else 0.22)
 	audio_feedback.play_effect("swing")
 
 func cancel_melee() -> void:
+	if melee_clock>0.0 and visual!=null: visual.cancel_strike()
 	melee_clock = 0.0
 	melee_weapon = -1
 
@@ -632,6 +634,7 @@ func damage_enemy(index: int, amount: float, impulse: Vector3, player_hit: bool 
 		e["pattern"] = Pattern.NONE
 		e["barrier_id"] = -1
 		e.warning.hide()
+		e.visual.cancel_strike()
 		e["cooldown"] = maxf(e["cooldown"],0.20 if heavy else 0.35)
 	var resistance = 0.0 if heavy and e.windup>0.0 else (0.20 if e.kind==3 else (0.40 if heavy else 1.0))
 	var knocked = CombatGeometry.knockback(node.position,impulse*resistance)
@@ -742,6 +745,7 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 		model.scale = Vector3(1.12,0.92,1.12)
 		label.modulate = Color("#a8df78")
 	model.set_variant(1 if kind==4 else 4+kind%4)
+	model.set_enemy_kind(kind)
 	var kind_name = Rules.kind_name(kind)
 	if kind==4:
 		var raids: Array = wave_plan.get("raiders",[])
@@ -757,6 +761,7 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 			if restored.has(key): enemy[key] = restored[key]
 		if enemy.windup>0.0 and enemy.pattern!=Pattern.NONE:
 			Pattern.show_warning(warning,enemy.pattern,enemy.kind==3 and enemy.hp<=enemy.max_hp*0.5)
+			model.strike(enemy.pattern,enemy.windup,0.25)
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
@@ -818,7 +823,7 @@ func update_enemies(delta: float) -> void:
 				node.look_at(node.position+actual)
 			else:
 				e["route_clock"] = 0.0
-			v.animate(actual.length_squared()>0.000001,delta)
+			v.animate(actual.length_squared()>0.000001,delta,clampf(actual.length()/maxf(0.0001,delta*1.9),0.5,1.7))
 		else:
 			v.animate(false,delta)
 			if e["cooldown"]<=0.0 and decision.visible:
@@ -851,6 +856,7 @@ func start_enemy_attack(e: Dictionary,actor: int,target: Vector3,barrier_id: int
 	e.windup = Pattern.windup(e.kind,pattern,enraged)
 	e.cooldown = e.windup+Pattern.recovery(e.kind,pattern,enraged)
 	Pattern.show_warning(e.warning,pattern,enraged)
+	e.visual.strike(pattern,e.windup,0.32 if e.kind==3 else 0.20)
 	refresh_enemy_label(e)
 
 func enemy_can_hit(e: Dictionary,target: Vector3) -> bool:
@@ -870,7 +876,6 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 	var node: Node3D = e.node
 	var pattern = int(e.get("pattern",Pattern.NONE))
 	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e.kind)*Pattern.multiplier(pattern)
-	e.visual.strike()
 	var wide = pattern==Pattern.SLAM or pattern==Pattern.SWEEP
 	if wide:
 		combat_fx.burst(node.position+Vector3(0,0.12,0),Color("#a39477"),16)
@@ -1294,7 +1299,7 @@ func resume_game() -> bool:
 		melee_clock = night.get("melee_clock",0.0)
 		melee_weapon = night.get("melee_weapon",-1)
 		melee_direction = night.get("melee_direction",Vector3.FORWARD)
-		if melee_clock>0.0: visual.strike()
+		if melee_clock>0.0: visual.strike(melee_weapon,melee_clock,0.22)
 		armory.reload_clock = night.reload_clock
 		player_invulnerability = night.invulnerability
 		for item in night.enemies:

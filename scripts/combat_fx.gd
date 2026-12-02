@@ -42,11 +42,11 @@ func fallen(body: Node3D,visual) -> void:
 		return
 	for label in body.find_children("*","Label3D",true,false):
 		label.hide()
-	visual.set_frozen(true)
+	var animated = visual.begin_death()
 	if corpses.size()>= (5 if OS.has_feature("mobile") else 12):
 		corpses[0].node.queue_free()
 		corpses.pop_front()
-	corpses.append({"node":body,"age":0.0,"start":body.position})
+	corpses.append({"node":body,"age":0.0,"start":body.position,"animated":animated})
 
 func step(delta: float) -> void:
 	for i in range(effects.size()-1,-1,-1):
@@ -58,7 +58,8 @@ func step(delta: float) -> void:
 		var corpse = corpses[i]
 		corpse.age += delta
 		var body = corpse.node
-		body.rotation.x = lerpf(body.rotation.x,-PI*0.47,1.0-exp(-12.0*delta))
+		if not corpse.animated:
+			body.rotation.x = lerpf(body.rotation.x,-PI*0.47,1.0-exp(-9.0*delta))
 		if corpse.age>3.0:
 			body.position.y = corpse.start.y-minf(1.2,(corpse.age-3.0)*0.7)
 		if corpse.age>5.0:
