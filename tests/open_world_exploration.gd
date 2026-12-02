@@ -76,7 +76,7 @@ func run() -> void:
 	check(presenter.presented.size()==2 and not presenter.presented.has(Vector2i.ZERO) and (not is_instance_valid(first_chunk) or first_chunk.get_parent()==null),"old chunk nodes detach immediately")
 	for i in range(ceili(float(expected)/2.0)): presenter.sync_at(start,2)
 	check(presenter.presented.has(Vector2i.ZERO) and presenter.presented.size()==expected,"return regenerates scene")
-	check(ProjectSettings.get_setting("application/run/main_scene")=="res://scenes/arena.tscn","horde remains default")
+	check(ProjectSettings.get_setting("application/run/main_scene")=="res://scenes/main_menu.tscn" and ResourceLoader.exists("res://scenes/arena.tscn"),"both modes accessible from launcher")
 	scene.queue_free()
 	await process_frame
 	print("Open world exploration: %d checks, %d failures" % [checks,failures])

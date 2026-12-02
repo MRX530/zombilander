@@ -150,7 +150,10 @@ func _physics_process(delta: float) -> void:
 	if queued_action!="":
 		var action: String = queued_action
 		queued_action = ""
-		if action=="save":
+		if action=="menu":
+			get_tree().call_deferred("change_scene_to_file","res://scenes/main_menu.tscn")
+			return
+		elif action=="save":
 			save_game(pos)
 		elif action=="load":
 			load_game()
@@ -192,6 +195,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R: queued_action = "upgrade"
 		KEY_F2: queued_action = "save"
 		KEY_F3: queued_action = "load"
+		KEY_ESCAPE: queued_action = "menu"
 
 func save_game(position_2d: Vector2) -> bool:
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)

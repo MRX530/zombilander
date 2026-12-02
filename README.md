@@ -79,3 +79,6 @@ En exploración, E recoge un recurso junto a la fachada, I abre la mochila, 1 co
 
 ### OW09 — guardado del mundo abierto
 F2 guarda la partida y F3 la carga (tambien desde la mochila). Una ranura manual `user://open_world_v1.sav`, independiente de hordas, con respaldo `.bak`. Se conserva la ultima copia valida; una carga invalida no cambia el mundo actual. Los ataques pendientes se reinician al cargar. Sin guardado automatico todavia.
+
+### Alpha 1.7 experimental
+F5 abre el selector de modos. Mundo abierto: nueva partida o continuar guardado validado. Esc vuelve al menú sin guardar; F2 guarda manualmente. Hordas conserva su escena propia.

@@ -2,9 +2,9 @@ config_version=5
 
 [application]
 config/name="Zombilander"
-run/main_scene="res://scenes/arena.tscn"
+run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/version="1.6.1-mvp"
+config/version="1.7.0-alpha"
 
 [display]
 window/size/viewport_width=1280

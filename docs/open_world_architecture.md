@@ -121,3 +121,6 @@ Estado: implementado, pendiente de CI.
 - OW09.3 `save_store.gd`: archivo temporal validado, promocion por rename, copia .bak de la ultima partida valida. No es garantia de durabilidad ante fallo fisico de disco; escritura sincrona y limite de tamano.
 - OW09.4 rechazo de corrupcion, versiones no soportadas e invariantes invalidas; fallback a copia anterior. Primera version de guardado en disco, no existe formato anterior para migrar. Hash no autentica archivos manipulados.
 - OW09.5 F2 guarda, F3 carga, botones en mochila; reconstruye escena para restaurar estado sin referencias antiguas. Pruebas de roundtrip, datos invalidos, copia y recuperacion. Modo hordas intacto. Guardado manual de una ranura; no guardado automatico ni pruebas reales en iPhone. Corregida indentacion de descarga en OW07. Estado: implementado, pendiente de CI.
+
+## OW10.1 — lanzador de modos
+Escena principal `main_menu.tscn`, selección de hordas, mundo abierto nuevo y continuación validada. Salida de exploración sin guardado implícito. OW10.2–5 pendientes de validación e implementación adicional. El fallo de parseo de OW07/08 se corrigió en OW09; pendiente confirmar CI.
