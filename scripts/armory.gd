@@ -90,7 +90,7 @@ func interval(bat_level: int) -> float:
 
 func status() -> String:
 	if selected==CROSSBOW:
-		return "%s · %s · %d reserva" % [NAMES[selected],"Recargando" if reload_clock>0 else ("Cargada" if loaded else "R: recargar"),bolts]
+		return "%s %d/%d · %s" % [NAMES[selected],1 if loaded else 0,bolts,"Recarga" if reload_clock>0 else ("Lista" if loaded else "R")]
 	return NAMES[selected]
 
 func snapshot() -> Dictionary:

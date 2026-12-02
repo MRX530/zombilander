@@ -67,15 +67,16 @@ static func capture(game) -> Dictionary:
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
 		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
 
+static func read_candidate(path: String) -> Dictionary:
+	var config = ConfigFile.new()
+	if config.load(path)!=OK:
+		return {}
+	var data = config.get_value("checkpoint","state",{})
+	return data if data is Dictionary and valid(data) else {}
+
 static func read(path: String = DEFAULT_PATH) -> Dictionary:
-	for candidate in [path,path+".bak"]:
-		var config = ConfigFile.new()
-		if config.load(candidate)!=OK:
-			continue
-		var data = config.get_value("checkpoint","state",{})
-		if data is Dictionary and valid(data):
-			return data
-	return {}
+	var primary = read_candidate(path)
+	return primary if not primary.is_empty() else read_candidate(path+".bak")
 
 static func write(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	if not valid(data):
@@ -88,10 +89,15 @@ static func write(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	var dest = ProjectSettings.globalize_path(path)
 	var backup = ProjectSettings.globalize_path(path+".bak")
 	if FileAccess.file_exists(path):
-		if FileAccess.file_exists(path+".bak"):
-			DirAccess.remove_absolute(backup)
-		if DirAccess.rename_absolute(dest,backup)!=OK:
-			return false
+		if read_candidate(path).is_empty():
+			# Never replace a usable backup with an invalid primary.
+			if DirAccess.remove_absolute(dest)!=OK:
+				return false
+		else:
+			if FileAccess.file_exists(path+".bak") and DirAccess.remove_absolute(backup)!=OK:
+				return false
+			if DirAccess.rename_absolute(dest,backup)!=OK:
+				return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),dest)!=OK:
 		if FileAccess.file_exists(path+".bak"):
 			DirAccess.rename_absolute(backup,dest)

@@ -306,7 +306,7 @@ func refresh(state) -> void:
 	var active = not state.paused and (state.phase==1 or state.phase==2)
 	context_panel.visible = active and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
 	if state.phase==1 and state.near_bench():
-		context_text.text = "E Reforzar   Q Mejorar bate   F Reparar\nB Fabricar arma   X Munición   G Reclutar   Tab: detalles"
+		context_text.text = "E Reforzar   Q Mejorar armas   F Reparar\nB Fabricar arma   X Munición   G Reclutar   Tab: detalles"
 	elif state.phase==1 and state.near_faction()>=0:
 		var index = state.near_faction()
 		context_text.text = "%s · %s\n%d: %s" % [Factions.NAMES[index],state.factions.relation(index),index+1,state.factions.offer_text(index)]

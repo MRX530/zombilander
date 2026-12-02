@@ -132,7 +132,9 @@ func start_game(level: int) -> void:
 	difficulty = clampi(level,0,2)
 	companions.recruit()
 	begin_day()
-	save_checkpoint()
+	attack_release_required = true
+	if not save_checkpoint():
+		notify("No se pudo guardar el inicio de partida.")
 	hud.show_game()
 
 func begin_day() -> void:
@@ -744,11 +746,11 @@ func upgrade_bat() -> bool:
 	if not can_build():
 		return false
 	if metal<Rules.bat_cost(bat_level):
-		notify("Mejorar bate: %d metal." % Rules.bat_cost(bat_level))
+		notify("Mejorar armas: %d metal." % Rules.bat_cost(bat_level))
 		return false
 	metal -= Rules.bat_cost(bat_level)
 	bat_level += 1
-	notify("Bate mejorado.")
+	notify("Armas mejoradas.")
 	return true
 
 func repair_house() -> bool:
@@ -777,7 +779,8 @@ func finish_wave() -> void:
 	companions.dawn()
 	wave += 1
 	begin_day()
-	save_checkpoint()
+	if not save_checkpoint():
+		notify("No se pudo guardar el nuevo día.")
 
 func defeat() -> void:
 	if phase!=Phase.DAY and phase!=Phase.NIGHT:
@@ -891,6 +894,7 @@ func resume_game() -> bool:
 	refresh_forecast()
 	faction_world.set_day(true)
 	arena.set_night(false)
+	attack_release_required = true
 	notify("Partida recuperada.")
 	hud.show_game()
 	return true

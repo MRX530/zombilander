@@ -29,3 +29,5 @@ Visual pass: procedural ground shader, batched grass/rocks and perimeter trees, 
 Playability hotfix: compact vitals HUD, Tab opens tactical details, M toggles minimap; fixed camera orientation with synchronized ground-plane aim; companion target persistence, follow policy, injury recovery hysteresis, formation spacing and melee standoff.
 
 ZL01–06: acceleration and braking, Space dodge (24 stamina, 0.75 s cooldown), fixed camera and single physics-tick aim, smaller vitals rows, input buffering, obstruction-aware melee and ranged collision, heavy enemy stagger resistance, modular movement/view/combat geometry, pause and checkpoint fixes. Automated checks cover geometry and state; manual Windows playtesting remains required.
+
+Playability integration tests exercise actual CharacterBody3D movement, braking and wall collision, screen/aim round trips, measured compact HUD layout, dodge damage immunity, pause input isolation and recovery of a valid checkpoint backup. Q upgrades all currently equipped weapon types (the legacy save key bat_level remains compatible).
