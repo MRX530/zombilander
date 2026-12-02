@@ -6,7 +6,7 @@ namespace Zombilander
 {
     public sealed class HordeGame : MonoBehaviour
     {
-        private enum Phase { Preparation, Horde, Defeat }
+        private enum Phase { Menu, Preparation, Horde, Defeat }
         private sealed class Enemy
         {
             public Transform Root;
@@ -32,6 +32,10 @@ namespace Zombilander
         private float playerHp = 100, houseHp = 150, houseMax = 150, remaining, nextSpawn, attackCooldown, messageTime;
         private string message = "";
         private bool paused;
+        private AlphaAudio audio;
+        private int difficulty=1;
+        private float hitFlash;
+        private GUIStyle titleStyle, labelStyle, buttonStyle;
         private const float Limit = 17.5f;
         private const float AttackRange = 2.25f;
 
@@ -39,7 +43,9 @@ namespace Zombilander
         {
             Application.targetFrameRate = 60;
             BuildWorld();
-            BeginDay();
+            audio=gameObject.AddComponent<AlphaAudio>();
+            phase=Phase.Menu;
+            Notify("Alpha 0.1");
         }
 
         private void BuildWorld()
@@ -83,9 +89,21 @@ namespace Zombilander
             view.transform.position=player.position-view.transform.forward*25;
             view.clearFlags=CameraClearFlags.SolidColor;
             view.backgroundColor=new Color(.10f,.13f,.15f);
+            view.nearClipPlane=.1f; view.farClipPlane=80f;
+            RenderSettings.fog=true; RenderSettings.fogColor=view.backgroundColor;
+            RenderSettings.fogMode=FogMode.Linear; RenderSettings.fogStartDistance=30; RenderSettings.fogEndDistance=57;
+            RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Flat;
             sun = new GameObject("Sun").AddComponent<Light>();
             sun.type=LightType.Directional; sun.transform.rotation=Quaternion.Euler(48,-35,0);
-            sun.shadows=LightShadows.Soft;
+            sun.shadows=LightShadows.Soft; sun.intensity=1.15f;
+            RenderSettings.ambientLight=new Color(.48f,.49f,.50f);
+            // Lightweight outdoor details, kept out of the navigation area.
+            for(int i=0;i<10;i++)
+            {
+                float z=-15+i*3.2f;
+                Box("Grass verge",new Vector3(-17.7f,.02f,z),new Vector3(.48f,.04f,2.8f),new Color(.18f,.23f,.13f),false);
+                Box("Grass verge",new Vector3(17.7f,.02f,z),new Vector3(.48f,.04f,2.8f),new Color(.18f,.23f,.13f),false);
+            }
         }
 
         private Transform Box(string name, Vector3 position, Vector3 scale, Color color, bool collision=true)
@@ -120,7 +138,8 @@ namespace Zombilander
 
         private void BeginNight()
         {
-            phase=Phase.Horde; pending=HordeRules.Count(wave); nextSpawn=0;
+            phase=Phase.Horde; pending=HordeRules.Count(wave,difficulty); nextSpawn=0;
+            audio.Play(AlphaAudio.Cue.Horde);
             sun.color=new Color(.52f,.65f,1); sun.intensity=.65f;
             RenderSettings.ambientLight=new Color(.30f,.33f,.40f);
             Notify("¡Se acerca la horda!");
@@ -128,15 +147,17 @@ namespace Zombilander
 
         private void Update()
         {
+            if(phase==Phase.Menu) return;
             if(phase==Phase.Defeat)
             {
-                if(Input.GetKeyDown(KeyCode.R)) SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+                if(Input.GetKeyDown(KeyCode.R)) Restart();
                 return;
             }
-            if(Input.GetKeyDown(KeyCode.Escape)) paused=!paused;
+            if(Input.GetKeyDown(KeyCode.Escape)) SetPaused(!paused);
             if(paused) return;
             float dt=Time.deltaTime;
             messageTime=Mathf.Max(0,messageTime-dt);
+            hitFlash=Mathf.Max(0,hitFlash-dt);
             MovePlayer(dt);
             Collect();
             if(phase==Phase.Preparation)
@@ -157,11 +178,13 @@ namespace Zombilander
                 UpdateEnemies(dt);
                 if(playerHp<=0 || houseHp<=0)
                 {
-                    phase=Phase.Defeat; playerVisual.Die();
+                    phase=Phase.Defeat; playerVisual.Die(); audio.Play(AlphaAudio.Cue.Defeat);
+                    PlayerPrefs.SetInt("Zombilander.BestWave",Mathf.Max(wave-1,PlayerPrefs.GetInt("Zombilander.BestWave",0))); PlayerPrefs.Save();
                 }
                 else if(pending==0 && enemies.Count==0)
                 {
-                    wood+=2; metal++; playerHp=Mathf.Min(100,playerHp+20); wave++; BeginDay();
+                    PlayerPrefs.SetInt("Zombilander.BestWave",Mathf.Max(wave,PlayerPrefs.GetInt("Zombilander.BestWave",0))); PlayerPrefs.Save();
+                    wood+=2; metal++; playerHp=Mathf.Min(100,playerHp+20); wave++; audio.Play(AlphaAudio.Cue.Upgrade); BeginDay();
                 }
             }
         }
@@ -196,13 +219,14 @@ namespace Zombilander
 
         private void Attack()
         {
-            attackCooldown=.65f; playerVisual.Strike();
+            attackCooldown=.65f; playerVisual.Strike(); audio.Play(AlphaAudio.Cue.Swing);
             for(int i=enemies.Count-1;i>=0;i--)
             {
                 var e=enemies[i];
                 Vector3 delta=e.Root.position-player.position; delta.y=0;
                 if(delta.sqrMagnitude>AttackRange*AttackRange || Vector3.Dot(player.forward,delta.normalized)<.35f) continue;
-                e.Hp-=HordeRules.BatDamage(batLevel);
+                if(CrossesHouse(player.position,e.Root.position)) continue;
+                e.Hp-=HordeRules.BatDamage(batLevel); e.Visual.Flash(); audio.Play(AlphaAudio.Cue.Hit);
                 if(e.Hp>0) continue;
                 kills++;
                 if(kills%2==0) AddPickup(e.Root.position,kills%4==0);
@@ -218,7 +242,7 @@ namespace Zombilander
                 0=>new Vector3(-17,0,t),1=>new Vector3(17,0,t),2=>new Vector3(t,0,-17),_=>new Vector3(t,0,17)
             };
             var root=new GameObject("Zombie").transform; root.SetParent(transform,false); root.position=p;
-            enemies.Add(new Enemy{Root=root,Visual=new CharacterVisual(root,true),Hp=HordeRules.Health(wave)});
+            enemies.Add(new Enemy{Root=root,Visual=new CharacterVisual(root,true),Hp=HordeRules.Health(wave,difficulty)});
         }
 
         private bool InHouse(Vector3 p,float margin)
@@ -257,6 +281,8 @@ namespace Zombilander
                     Vector3 movement=Vector3.ClampMagnitude(direction+separation*.75f,1);
                     Vector3 next=p+movement*Mathf.Min((1.65f+Mathf.Min(wave,10)*.06f)*dt,Mathf.Max(0,distance-reach));
                     if(!InHouse(next,.25f)) e.Root.position=next;
+                    else if(!InHouse(new Vector3(next.x,0,p.z),.25f)) e.Root.position=new Vector3(next.x,0,p.z);
+                    else if(!InHouse(new Vector3(p.x,0,next.z),.25f)) e.Root.position=new Vector3(p.x,0,next.z);
                     if(direction.sqrMagnitude>.01f) e.Root.rotation=Quaternion.LookRotation(direction);
                     e.Visual.Animate(.6f,dt,true);
                 }
@@ -266,8 +292,9 @@ namespace Zombilander
                     if(e.AttackCooldown<=0)
                     {
                         e.AttackCooldown=1.15f; e.Visual.Strike();
-                        if(targetPlayer) playerHp=Mathf.Max(0,playerHp-8);
-                        else houseHp=Mathf.Max(0,houseHp-5);
+                        float damage=HordeRules.EnemyDamage(difficulty);
+                        if(targetPlayer) { playerHp=Mathf.Max(0,playerHp-8*damage); hitFlash=.2f; audio.Play(AlphaAudio.Cue.Hit); }
+                        else houseHp=Mathf.Max(0,houseHp-5*damage);
                     }
                 }
             }
@@ -293,6 +320,7 @@ namespace Zombilander
                 var item=pickups[i]; Vector3 d=item.Root.position-player.position; d.y=0;
                 if(d.sqrMagnitude>1.15f*1.15f) continue;
                 if(item.Metal) metal++; else wood++;
+                audio.Play(AlphaAudio.Cue.Pickup);
                 Destroy(item.Root.gameObject); pickups.RemoveAt(i);
             }
         }
@@ -305,40 +333,106 @@ namespace Zombilander
             wood-=cost; metal--; houseLevel++; houseMax+=45; houseHp=Mathf.Min(houseMax,houseHp+45);
             door.localScale=new Vector3(.94f,2.14f,.22f);
             var block=new MaterialPropertyBlock(); block.SetColor("_Color",new Color(.32f,.37f,.38f)); door.GetComponent<Renderer>().SetPropertyBlock(block);
-            Notify("Casa reforzada.");
+            audio.Play(AlphaAudio.Cue.Upgrade); Notify("Casa reforzada.");
         }
         private void UpgradeBat()
         {
             int cost=HordeRules.BatUpgradeCost(batLevel);
             if(!NearBench() || metal<cost) { Notify("Acércate a la mesa: "+cost+" metal."); return; }
-            metal-=cost; batLevel++; Notify("Bate mejorado.");
+            metal-=cost; batLevel++; audio.Play(AlphaAudio.Cue.Upgrade); Notify("Bate mejorado.");
         }
         private void RepairHouse()
         {
             if(!NearBench() || wood<2 || houseHp>=houseMax) { Notify("Reparar requiere daño, mesa y 2 madera."); return; }
-            wood-=2; houseHp=Mathf.Min(houseMax,houseHp+35); Notify("Casa reparada.");
+            wood-=2; houseHp=Mathf.Min(houseMax,houseHp+35); audio.Play(AlphaAudio.Cue.Upgrade); Notify("Casa reparada.");
         }
         private void Notify(string value){message=value;messageTime=4;}
+        private void SetPaused(bool value)
+        {
+            paused=value;
+            playerVisual.SetPaused(value);
+            foreach(var enemy in enemies) enemy.Visual.SetPaused(value);
+        }
+
+        private void Restart()
+        {
+            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        private void StartMatch(int level)
+        {
+            difficulty=Mathf.Clamp(level,0,2);
+            BeginDay();
+        }
+
+        private static void Fill(Rect rect,Color color)
+        {
+            Color previous=GUI.color;
+            GUI.color=color;
+            GUI.DrawTexture(rect,Texture2D.whiteTexture);
+            GUI.color=previous;
+        }
+
+        private void Bar(Rect rect,float fraction,Color color,string label)
+        {
+            Fill(rect,new Color(.05f,.06f,.07f,.95f));
+            Fill(new Rect(rect.x,rect.y,rect.width*Mathf.Clamp01(fraction),rect.height),color);
+            GUI.Label(new Rect(rect.x+7,rect.y,rect.width-14,rect.height),label,labelStyle);
+        }
+
         private void OnGUI()
         {
-            float scale=Mathf.Clamp(Screen.height/800f,.75f,1.5f);
+            if(titleStyle==null)
+            {
+                titleStyle=new GUIStyle(GUI.skin.label){fontSize=26,fontStyle=FontStyle.Bold,alignment=TextAnchor.MiddleCenter};
+                labelStyle=new GUIStyle(GUI.skin.label){fontSize=13,alignment=TextAnchor.MiddleLeft};
+                buttonStyle=new GUIStyle(GUI.skin.button){fontSize=15,fontStyle=FontStyle.Bold};
+            }
+            float scale=Mathf.Min(Screen.width/900f,Screen.height/620f);
             Matrix4x4 previous=GUI.matrix;
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
-            var panel=new Rect(16,16,340,210);
-            GUI.Box(panel,"ZOMBILANDER");
-            GUI.Label(new Rect(30,45,300,24),"Oleada "+wave+" | "+(phase==Phase.Preparation?"Preparación":phase==Phase.Horde?"Horda":"Derrota"));
-            GUI.Label(new Rect(30,69,300,24),"Vida: "+Mathf.CeilToInt(playerHp)+" / 100");
-            GUI.Label(new Rect(30,93,300,24),"Casa: "+Mathf.CeilToInt(houseHp)+" / "+houseMax);
-            GUI.Label(new Rect(30,117,300,24),"Madera: "+wood+" | Metal: "+metal+" | Bajas: "+kills);
-            GUI.Label(new Rect(30,141,310,24),phase==Phase.Preparation?"Noche en "+Mathf.CeilToInt(remaining)+" s  [Enter]": "Enemigos restantes: "+(pending+enemies.Count));
-            GUI.Label(new Rect(30,165,310,24),"WASD mover | Ratón apuntar | Clic atacar");
-            GUI.Label(new Rect(30,189,320,24),"Mesa: E casa / Q bate / F reparar");
-            if(messageTime>0) GUI.Box(new Rect(16,234,360,32),message);
+            float w=Screen.width/scale,h=Screen.height/scale;
+            if(phase==Phase.Menu)
+            {
+                Fill(new Rect(0,0,w,h),new Color(.035f,.045f,.05f,.80f));
+                float x=w/2-190,y=h/2-180;
+                GUI.Label(new Rect(x,y,380,52),"ZOMBILANDER",titleStyle);
+                GUI.Label(new Rect(x+20,y+54,340,28),"ALPHA 0.1   |   Defiende tu hogar",labelStyle);
+                GUI.Label(new Rect(x+20,y+84,340,28),"Récord: "+PlayerPrefs.GetInt("Zombilander.BestWave",0)+" oleadas superadas",labelStyle);
+                if(GUI.Button(new Rect(x+20,y+120,340,46),"Fácil",buttonStyle)) StartMatch(0);
+                if(GUI.Button(new Rect(x+20,y+176,340,46),"Normal",buttonStyle)) StartMatch(1);
+                if(GUI.Button(new Rect(x+20,y+232,340,46),"Difícil",buttonStyle)) StartMatch(2);
+                GUI.Label(new Rect(x+20,y+288,340,32),"WASD · Ratón · Clic izquierdo",labelStyle);
+                if(GUI.Button(new Rect(x+20,y+332,340,38),"Salir",buttonStyle)) Application.Quit();
+                GUI.matrix=previous; return;
+            }
+            if(hitFlash>0) Fill(new Rect(0,0,w,h),new Color(.7f,.04f,.03f,hitFlash*.5f));
+            Fill(new Rect(14,14,320,222),new Color(.045f,.055f,.065f,.92f));
+            GUI.Label(new Rect(26,22,296,28),"OLEADA "+wave+"  /  "+(phase==Phase.Preparation?"DÍA":phase==Phase.Horde?"NOCHE":"DERROTA"),labelStyle);
+            Bar(new Rect(26,56,296,25),playerHp/100,new Color(.40f,.15f,.14f),"Vida   "+Mathf.CeilToInt(playerHp)+" / 100");
+            Bar(new Rect(26,87,296,25),houseHp/houseMax,new Color(.25f,.37f,.28f),"Casa   "+Mathf.CeilToInt(houseHp)+" / "+houseMax);
+            GUI.Label(new Rect(26,116,296,28),"Madera "+wood+"   Metal "+metal+"   Bajas "+kills,labelStyle);
+            GUI.Label(new Rect(26,143,296,28),"Casa Nv. "+houseLevel+"  |  Bate Nv. "+batLevel,labelStyle);
+            GUI.Label(new Rect(26,170,296,28),phase==Phase.Preparation?"Noche en "+Mathf.CeilToInt(remaining)+" s  [Enter]":"Enemigos restantes: "+(pending+enemies.Count),labelStyle);
+            GUI.Label(new Rect(26,197,296,28),"Esc: pausa   |   Clic: atacar",labelStyle);
+            if(messageTime>0) { Fill(new Rect(14,244,350,36),new Color(.04f,.05f,.06f,.94f)); GUI.Label(new Rect(22,244,336,36),message,labelStyle); }
+            if(phase==Phase.Preparation && NearBench())
+            {
+                Fill(new Rect(w-320,h-142,306,128),new Color(.04f,.05f,.06f,.94f));
+                GUI.Label(new Rect(w-308,h-136,292,28),"MESA DE TRABAJO",labelStyle);
+                GUI.Label(new Rect(w-308,h-107,292,24),"E  Casa: "+HordeRules.HouseUpgradeCost(houseLevel)+" madera + 1 metal",labelStyle);
+                GUI.Label(new Rect(w-308,h-82,292,24),"Q  Bate: "+HordeRules.BatUpgradeCost(batLevel)+" metal",labelStyle);
+                GUI.Label(new Rect(w-308,h-57,292,24),"F  Reparar: 2 madera",labelStyle);
+            }
             if(paused || phase==Phase.Defeat)
             {
-                float w=Screen.width/scale,h=Screen.height/scale;
-                GUI.Box(new Rect(w/2-160,h/2-55,320,110),paused?"PAUSA":"FIN DE PARTIDA");
-                GUI.Label(new Rect(w/2-135,h/2-10,300,28),paused?"Esc para continuar":"Oleada "+wave+" | R para reiniciar");
+                Fill(new Rect(0,0,w,h),new Color(.02f,.025f,.03f,.80f));
+                float x=w/2-165,y=h/2-110;
+                GUI.Label(new Rect(x,y,330,45),paused?"PAUSA":"FIN DE PARTIDA",titleStyle);
+                if(!paused) GUI.Label(new Rect(x+15,y+48,300,30),"Oleada "+wave+"  |  Bajas "+kills,labelStyle);
+                if(paused && GUI.Button(new Rect(x,y+64,330,45),"Continuar",buttonStyle)) SetPaused(false);
+                if(!paused && GUI.Button(new Rect(x,y+85,330,45),"Volver al menú [R]",buttonStyle)) Restart();
+                if(paused && GUI.Button(new Rect(x,y+120,330,45),"Abandonar partida",buttonStyle)) Restart();
             }
             GUI.matrix=previous;
         }

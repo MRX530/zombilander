@@ -5,10 +5,10 @@ Juego 3D isométrico de defensa de una casa, para PC, Unity 6000.6.11f1 y C#.
 ## Abrir y jugar
 
 1. Clonar el repositorio y abrir su carpeta raíz en Unity Hub con Unity 6.6.
-2. Abrir Assets/Zombilander/Scenes/Arena.unity y pulsar Play.
+2. Abrir Assets/Zombilander/Scenes/Arena.unity y pulsar Play. Elegir dificultad en el menú.
 3. Si el editor muestra un error del sistema de entrada, seleccionar Project Settings > Player > Active Input Handling: Input Manager (Old) o Both y reiniciar el editor.
 
-WASD: movimiento relativo a cámara. Ratón: orientación. Clic izquierdo: bate. Durante el día, recoger madera y metal acercándose a ellos. E refuerza la casa, Q mejora el bate, F repara la casa; las tres acciones requieren estar junto a la mesa de trabajo. Enter empieza la noche antes de tiempo. Esc pausa. R reinicia tras derrota.
+WASD: movimiento relativo a cámara. Ratón: orientación. Clic izquierdo: bate. Durante el día, recoger madera y metal acercándose a ellos. E refuerza la casa, Q mejora el bate, F repara la casa; las tres acciones requieren estar junto a la mesa de trabajo. Enter empieza la noche antes de tiempo. Esc pausa. R vuelve al menú tras derrota. El récord local de oleadas se conserva mediante PlayerPrefs.
 
 La casa y el jugador deben sobrevivir; las oleadas aumentan en cantidad y salud. Los materiales recogidos durante la noche se conservan, y cada día aparecen nuevos recursos. El terreno se limita al patio.
 
@@ -23,4 +23,10 @@ El modelo de Jake no anuncia animación de ataque. Mientras se obtiene una compa
 
 ## Estado
 
-Primera implementación, no validada en el editor Unity ni compilada en este entorno. El escenario se genera en ejecución. La IA usa aproximación y separación local, no NavMesh. Casa y escenario son provisionales. No hay guardado, audio final ni menú principal. No se han descargado o incorporado archivos binarios de terceros.
+Primera implementación, no validada en el editor Unity ni compilada en este entorno. El escenario se genera en ejecución. La IA usa aproximación y separación local, no NavMesh. Casa y escenario son provisionales. Hay menú, tres dificultades, récord local, interfaz y sonidos sintetizados provisionales. No hay guardado de partidas ni audio artístico final. No se han descargado o incorporado archivos binarios de terceros.
+
+## Comprobación de alpha
+
+En Unity, ejecutar Zombilander > Validate alpha (comprobaciones de reglas y escena; no sustituye Play Mode). Alternativa por CLI: `Unity.exe -batchmode -nographics -quit -projectPath <ruta> -executeMethod Zombilander.Editor.AlphaValidation.Run -logFile alpha-validation.log`.
+
+Prueba manual: iniciar Normal; recoger materiales; verificar que E/Q/F solo funcionan cerca de la mesa; atacar a un zombi sin atravesar paredes; completar dos noches; confirmar escalada, pausa, derrota, récord y retorno al menú. Repetir con los dos modelos instalados. Exportar Windows x86_64 con Arena en Build Profiles. No declarar release validada antes de completar estas pruebas.

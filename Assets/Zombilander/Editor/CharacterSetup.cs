@@ -14,7 +14,7 @@ namespace Zombilander.Editor
 
         private static void Install(string role)
         {
-            var model=Selection.activeObject as GameObject;
+            var model=Selection.activeObject as GameObject ?? Selection.objects.OfType<GameObject>().FirstOrDefault();
             if(model==null || !EditorUtility.IsPersistent(model))
             {
                 EditorUtility.DisplayDialog("Zombilander","Selecciona un FBX o prefab en Project, no en Hierarchy.","OK");
@@ -28,6 +28,8 @@ namespace Zombilander.Editor
             try
             {
                 var instance=Object.Instantiate(model,root.transform);
+                // Imported prefab scripts are not needed by the game's visual-only character.
+                foreach(var behaviour in instance.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(behaviour);
                 instance.name="Model";
                 var renderers=instance.GetComponentsInChildren<Renderer>(true);
                 if(renderers.Length==0) { Debug.LogError("El modelo no tiene renderers."); return; }

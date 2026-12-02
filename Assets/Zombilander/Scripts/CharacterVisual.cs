@@ -8,7 +8,7 @@ namespace Zombilander
         private Animator animator;
         private Transform leftArm, rightArm, leftLeg, rightLeg;
         private bool speedParam, attackParam, deadParam;
-        private float phase, swing;
+        private float phase, swing, flash;
         private static readonly int Speed = Animator.StringToHash("Speed");
         private static readonly int Attack = Animator.StringToHash("Attack");
         private static readonly int Dead = Animator.StringToHash("Dead");
@@ -76,6 +76,7 @@ namespace Zombilander
 
         public void Animate(float speed, float dt, bool zombie)
         {
+            if(flash>0) { flash=Mathf.Max(0,flash-dt); Root.localScale=Vector3.one*(1+.055f*flash/.16f); }
             if (animator != null && speedParam) animator.SetFloat(Speed,speed,.12f,dt);
             if (leftArm == null) return;
             phase += dt * (speed > .05f ? 9f : 2f);
@@ -86,6 +87,9 @@ namespace Zombilander
             leftArm.localRotation = Quaternion.Euler(zombie ? -55 + walk*.25f : -walk,0,0);
             rightArm.localRotation = Quaternion.Euler(swing > 0 ? -100*Mathf.Sin(swing/.32f*Mathf.PI) : zombie ? -55-walk*.25f : walk,0,0);
         }
+
+        public void Flash()=>flash=.16f;
+        public void SetPaused(bool value) { if(animator!=null) animator.speed=value?0:1; }
 
         public void Strike()
         {
