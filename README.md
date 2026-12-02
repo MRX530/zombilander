@@ -67,3 +67,6 @@ La escena de exploración incorpora zombis de población finita, visión y ruido
 
 ### OW05 — supervivientes experimentales
 NPC autónomos con necesidades, suministros finitos, cooperación local y combate frente a zombis. La población se conserva en memoria al descargar chunks. Sin facciones hostiles ni simulación distante todavía.
+
+### OW06 — facciones experimentales
+Afiliación territorial, confianza y hostilidad, trueque finito, reclamación y captura de chunks y conflictos de supervivientes que generan ruido. Solo en exploración. Simulación distante y guardado permanente pendientes.

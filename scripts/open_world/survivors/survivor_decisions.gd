@@ -17,6 +17,14 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 		var site: String = supplies.nearest(p,resource)
 		if site!="":
 			return {"task":"scavenge","goal":supplies.active[site].position,"site":site,"resource":resource}
+	# Collect small surpluses for barter without emptying all available stores.
+	if actor.role=="scavenger" and int(actor.food)+int(actor.water)<3:
+		var reserve: String = "food" if int(actor.food)<=int(actor.water) else "water"
+		var source: String = supplies.nearest(p,reserve)
+		if source=="":
+			reserve = "water" if reserve=="food" else "food"
+			source = supplies.nearest(p,reserve)
+		if source!="": return {"task":"scavenge","goal":supplies.active[source].position,"site":source,"resource":reserve}
 	if actor.task=="patrol" and p.distance_to(actor.goal)>0.7:
 		return {"task":"patrol","goal":actor.goal}
 	var angle: float = float(posmod(hash([actor.id,int(actor.clock/4.0)]),360))*PI/180.0
@@ -24,7 +32,7 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 	return {"task":"patrol","goal":home+Vector2(cos(angle),sin(angle))*6.0}
 
 static func share(donor: Dictionary,recipient: Dictionary) -> bool:
-	if donor.group!=recipient.group or float(donor.generosity)<0.4 or donor.position.distance_to(recipient.position)>2.0: return false
+	if (donor.group!=recipient.group and (donor.get("faction","")=="" or donor.get("faction","")!=recipient.get("faction",""))) or float(donor.generosity)<0.4 or donor.position.distance_to(recipient.position)>2.0: return false
 	for resource in ["water","food"]:
 		if int(donor[resource])>1 and int(recipient[resource])==0:
 			donor[resource] -= 1
@@ -33,7 +41,7 @@ static func share(donor: Dictionary,recipient: Dictionary) -> bool:
 	return false
 
 static func aid(medic: Dictionary,recipient: Dictionary) -> bool:
-	if medic.role!="medic" or medic.group!=recipient.group or medic.cooldown>0.0 or recipient.hp>=75.0 or medic.position.distance_to(recipient.position)>2.0: return false
+	if medic.role!="medic" or (medic.group!=recipient.group and (medic.get("faction","")=="" or medic.get("faction","")!=recipient.get("faction",""))) or medic.cooldown>0.0 or recipient.hp>=75.0 or medic.position.distance_to(recipient.position)>2.0: return false
 	recipient.hp = minf(100.0,float(recipient.hp)+8.0*float(medic.skill))
 	medic.cooldown = 8.0
 	return true

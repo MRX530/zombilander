@@ -90,3 +90,11 @@ Estado: implementado, pendiente de CI. Sin oleadas infinitas; la población dist
 - OW05.4 `survivors/survivor_population.gd`: grupos locales, compartir recursos y ayuda médica, defensa contra zombis, migración de registros, actividad sonora agrupada. Los zombis eligen objetivos humanos visibles, incluido el jugador; el daño se dirige a la víctima seleccionada.
 - `survivor_presenter.gd`: personajes importados, visuales acotados (10 PC/5 móvil), integración con exploración. `tests/open_world_survivors.gd` verifica necesidades, decisiones, recursos, cooperación, ruido, combate y streaming.
 Estado: implementado, pendiente de CI. Los supervivientes descargados quedan dormidos; no hay facciones hostiles, guerra entre humanos, economía global, interiores ni persistencia en disco. Roles de trabajador/recolector aún no tienen progresión de habilidades. La cooperación médica no consume botiquines todavía. El modo hordas no cambia.
+
+## OW06 — facciones territoriales
+- OW06.1 `factions/membership.gd`: identidad regional estable, afiliación registrada por hogar, grupos locales conservados y bajas registradas.
+- OW06.2 `factions/diplomacy.gd`: relaciones simétricas entre -100 y 100, neutrales de inicio; comercio mejora confianza, presión sostenida empeora relaciones.
+- OW06.3 `factions/territory.gd`: reclamación de hogares por chunk, captura por ocupación hostil exclusiva durante 15 s simulados, sin sobrescritura instantánea.
+- OW06.4 `factions/barter.gd`: trueque complementario de alimento/agua sin creación de recursos; búsqueda de contraparte y reservas pequeñas de recolectores.
+- OW06.5 `factions/conflict.gd` y `faction_system.gd`: escasez en territorio ajeno genera presión, hostilidad permite combate autónomo con daño diferido y ruido. El ruido atrae zombis existentes. Estado de facciones en snapshot y pruebas de integración.
+Estado: implementado, pendiente de CI. Facciones locales regionales, sin reclutamiento del jugador, negociación UI, rutas comerciales largas, producción, facciones remotas activas ni guardado en disco. La política regional es descriptiva por ahora. Modo hordas intacto.

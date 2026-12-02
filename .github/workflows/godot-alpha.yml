@@ -168,6 +168,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_survivors.gd 2>&1 | tee /tmp/survivors.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survivors.log; then exit 1; fi
+      - name: Test open-world factions, barter, claims and conflict
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_factions.gd 2>&1 | tee /tmp/factions-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/factions-world.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

@@ -7,6 +7,8 @@ const Needs = preload("res://scripts/open_world/survivors/needs.gd")
 const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
+const FactionSystem = preload("res://scripts/open_world/factions/faction_system.gd")
+var factions: FactionSystem
 var world_seed: int
 var active: Dictionary = {}
 var dormant: Dictionary = {}
@@ -18,6 +20,7 @@ var last_cells: Array = []
 
 func _init(seed_value: int = 1) -> void:
 	world_seed = seed_value
+	factions = FactionSystem.new(seed_value)
 
 func sync(world: WorldModel,available: Dictionary) -> void:
 	var cells: Array = available.keys()
@@ -49,6 +52,7 @@ func sync(world: WorldModel,available: Dictionary) -> void:
 			var position: Vector2 = home+Vector2(-building.facing.y,building.facing.x)*float(i)*0.85
 			if not available.has(Grid.cell_at(position)): position = home
 			active[id] = Traits.create(world_seed,id,position,home,group)
+			factions.register(active[id])
 
 func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
 	var best: Dictionary = {}
@@ -71,7 +75,9 @@ func targets() -> Array[Dictionary]:
 func hurt(id: String,damage: float) -> void:
 	if not active.has(id) or damage<=0.0: return
 	active[id].hp = maxf(0.0,float(active[id].hp)-damage)
-	if active[id].hp<=0.0: active.erase(id)
+	if active[id].hp<=0.0:
+		active.erase(id)
+		factions.remove(id)
 
 func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
 	var dt: float = clampf(delta,0.0,0.25)
@@ -83,6 +89,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	var line: Callable = context.get("line_clear",Callable())
 	var steer: Callable = context.get("steer",Callable())
 	var noisy: Dictionary = {}
+	var human_hits: Dictionary = {}
+	for id in active:
+		factions.register(active[id])
 	for id in active.keys():
 		var actor: Dictionary = active[id]
 		actor.clock += dt
@@ -90,20 +99,27 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		Needs.advance(actor,dt)
 		if actor.hp<=0.0:
 			active.erase(id)
+			factions.remove(id)
 			continue
 		Needs.consume(actor)
 		var p: Vector2 = actor.position
 		var threat: Dictionary = nearest_threat(world,p)
+		var enemy: Dictionary = factions.nearest_enemy(actor,active)
+		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
+			threat = enemy
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
 		var allies: int = 0
 		for other_id in active:
 			if other_id==id: continue
 			var other: Dictionary = active[other_id]
-			if other.group==actor.group and p.distance_to(other.position)<5.0:
+			if (other.group==actor.group or factions.diplomacy.allied(actor.faction,other.faction)) and p.distance_to(other.position)<5.0:
 				allies += 1
 				Decisions.share(actor,other)
 				Decisions.aid(actor,other)
 		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies)
+		if decision.task=="patrol" or decision.task=="scavenge":
+			var trade: Dictionary = factions.trade_goal(actor,active)
+			if not trade.is_empty(): decision = trade
 		actor.task = decision.task
 		actor.goal = decision.goal
 		if actor.task=="rest" and p.distance_to(actor.goal)<1.0:
@@ -113,7 +129,11 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if supplies.take(decision.site,resource): actor[resource] += 1
 		elif actor.task=="fight" and p.distance_to(threat_position)<1.8 and (not line.is_valid() or bool(line.call(p,threat_position))):
 			if actor.cooldown<=0.0:
-				ZombieCombat.hurt(world.state,threat.cell,threat.id,18.0+float(actor.skill)*12.0)
+				if bool(threat.get("human",false)):
+					human_hits[threat.id] = float(human_hits.get(threat.id,0.0))+12.0+float(actor.skill)*10.0
+					factions.conflict_hits += 1
+				else:
+					ZombieCombat.hurt(world.state,threat.cell,threat.id,18.0+float(actor.skill)*12.0)
 				actor.cooldown = 1.15
 				attacks.append(id)
 				world.report_activity(p,allies+1,true)
@@ -131,9 +151,12 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			noisy[cell].count += 1
 			noisy[cell].sum += actor.position
 			noisy[cell].fighting = bool(noisy[cell].fighting) or actor.task=="fight"
+	for id in human_hits:
+		hurt(id,float(human_hits[id]))
+	factions.step(active,dt)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]
 		world.report_activity(event.sum/float(event.count),event.count,event.fighting)
 
 func snapshot() -> Dictionary:
-	return {"version":1,"seed":world_seed,"active":active.duplicate(true),"dormant":dormant.duplicate(true),"visited":visited.duplicate(true),"stores":supplies.stores.duplicate(true)}
+	return {"version":1,"seed":world_seed,"active":active.duplicate(true),"dormant":dormant.duplicate(true),"visited":visited.duplicate(true),"stores":supplies.stores.duplicate(true),"factions":factions.snapshot()}

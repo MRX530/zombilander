@@ -122,4 +122,4 @@ func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	status.text = "Vida %d | Chunk %s | Zombis %d | Supervivientes %d | WASD / Shift / clic" % [int(health),str(cell),world.population(),humans.active.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."
+	status.text = "Vida %d | Chunk %s | Zombis %d | NPC %d | Facciones %d | WASD / Shift / clic" % [int(health),str(cell),world.population(),humans.active.size(),humans.factions.membership.factions.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."
