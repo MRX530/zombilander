@@ -11,7 +11,7 @@ Monolito modular. El modo hordas conserva su escena, director y guardados. El mu
 - OW01.6: population/zombie_population.gd — movimiento y migración de individuos existentes.
 - OW01.7: chunk_world.gd — fachada de composición, pruebas unitarias e integración.
 
-Estado: código de OW01 implementado; aprobación condicionada a CI. No hay todavía escena abierta jugable.
+Estado: OW01 aprobado en CI (commit 1c7e37d). No hay todavía escena abierta jugable.
 
 ## Dependencias
 Grid no depende de nadie. Generator depende de Grid. State depende de Grid y Generator. Streamer depende de State y Grid. Noise no depende de nadie. Population depende de State, Noise y Grid. La fachada compone los módulos. Ningún módulo depende de la fachada ni de las hordas.
@@ -31,3 +31,10 @@ Grid no depende de nadie. Generator depende de Grid. State depende de Grid y Gen
 
 ## Reglas de trabajo
 Una subfase por cambio revisable cuando sea viable. Tests de módulo más integración, sin romper regresiones del modo hordas. No introducir facciones en hordas. No activar sistemas experimentales en producción sin validación. Priorizar comportamiento y legibilidad sobre realismo gráfico.
+
+## OW02.1 — terreno base
+- `terrain/height_field.gd`: campo continuo de elevaciones por semilla.
+- `terrain/chunk_mesh.gd`: malla local indexada de 289 vértices, 512 triángulos; normales en coordenadas globales para bordes continuos. La colisión usa los mismos triángulos.
+- `terrain/terrain_chunk.gd`: adaptador visual y físico, sin lógica de streaming.
+- `tests/open_world_terrain.gd`: determinismo, bordes, normales, índices, geometría y raycast físico.
+Estado: implementado, pendiente de CI. No hay todavía escena de exploración conectada al streamer ni biomas, carreteras o estructuras. Resolución fija de 2 m; no se ha medido rendimiento móvil.

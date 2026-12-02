@@ -1,0 +1,53 @@
+extends RefCounted
+## Pure geometry builder. Heights and normals are sampled in world space;
+## vertices remain local to the chunk for future floating-origin support.
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
+const SEGMENTS: int = 16
+const SPACING: float = Grid.CHUNK_SIZE/SEGMENTS
+
+static func build(field: HeightField,cell: Vector2i) -> Dictionary:
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	var uv = PackedVector2Array()
+	var indices = PackedInt32Array()
+	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
+	var width: int = SEGMENTS+1
+	for z in range(width):
+		for x in range(width):
+			var local_x: float = x*SPACING
+			var local_z: float = z*SPACING
+			var wx: float = origin.x+local_x
+			var wz: float = origin.y+local_z
+			vertices.append(Vector3(local_x,field.height_at(wx,wz),local_z))
+			normals.append(field.normal_at(wx,wz))
+			uv.append(Vector2(local_x,local_z)/Grid.CHUNK_SIZE)
+	for z in range(SEGMENTS):
+		for x in range(SEGMENTS):
+			var a: int = z*width+x
+			var b: int = a+1
+			var c: int = a+width
+			var d: int = c+1
+			# Godot uses clockwise front faces; this winding faces up.
+			indices.append_array(PackedInt32Array([a,b,c,b,d,c]))
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return {"cell":cell,"origin":origin,"arrays":arrays}
+
+static func to_mesh(data: Dictionary) -> ArrayMesh:
+	var result = ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data.arrays)
+	return result
+
+static func collision_faces(data: Dictionary) -> PackedVector3Array:
+	var faces = PackedVector3Array()
+	var vertices: PackedVector3Array = data.arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = data.arrays[Mesh.ARRAY_INDEX]
+	faces.resize(indices.size())
+	for i in range(indices.size()):
+		faces[i] = vertices[indices[i]]
+	return faces
