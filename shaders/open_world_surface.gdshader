@@ -3,8 +3,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // UV spans a periodic 128m domain, rather than repeating the same
 // macro ground stain in every 32m chunk. Geometry and UV2 roads are unchanged.
-uniform sampler2D soil_detail : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D asphalt_detail : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D soil_detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2D asphalt_detail : filter_linear_mipmap, repeat_enable;
 uniform vec4 asphalt_tint : source_color = vec4(0.38,0.40,0.40,1.0);
 uniform vec4 gravel_tint : source_color = vec4(0.47,0.43,0.34,1.0);
 uniform vec4 dry_earth : source_color = vec4(0.53,0.46,0.31,1.0);
@@ -18,7 +18,7 @@ void fragment() {
 	float aa = max(fwidth(distance_to_road),0.025);
 	vec3 soil = texture(soil_detail,p/4.0).rgb;
 	vec3 asphalt = texture(asphalt_detail,p/8.0).rgb;
-	vec3 macro = texture(soil_detail,p/32.0).rgb;
+	vec3 macro = texture(soil_detail,p/128.0).rgb;
 	// Gradual, asymmetric patches. Keep the regional vertex palette, with
 	// exposed earth and smaller strokes rather than a binary checkerboard.
 	float dry = smoothstep(0.43,0.78,macro.r + (soil.r-0.55)*0.22);

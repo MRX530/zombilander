@@ -1,6 +1,7 @@
 extends Node3D
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Building = preload("res://scripts/open_world/terrain/building_visual.gd")
+const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const VEHICLES = {
 	"pickup":preload("res://assets/models/apocalypse/pickup.gltf"),
 	"sports":preload("res://assets/models/apocalypse/sports.gltf"),
@@ -75,7 +76,19 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0) -> void:
 			var original = part.get_active_material(i)
 			if original is StandardMaterial3D:
 				var tone: Color = [Color("#c9c5b9"),Color("#b4c1b6"),Color("#c3b5a6"),Color("#aab5bf")][variant]
-				var key: Array = [original,variant]
+				var painted: bool = VEHICLES.has(kind) and original.albedo_texture!=null and original.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
+				var key: Array = [original,variant,painted]
+				if painted:
+					if not muted_materials.has(key):
+						var illustrated = ShaderMaterial.new()
+						illustrated.shader = preload("res://shaders/open_world_vehicle_painted.gdshader")
+						illustrated.set_shader_parameter("base_atlas",original.albedo_texture)
+						illustrated.set_shader_parameter("wear_map",Surfaces.tile("soil"))
+						illustrated.set_shader_parameter("paint_tone",original.albedo_color*tone)
+						illustrated.set_shader_parameter("wear_phase",float(variant)*0.173)
+						muted_materials[key] = illustrated
+					part.set_surface_override_material(i,muted_materials[key])
+					continue
 				if not muted_materials.has(key):
 					var material = original.duplicate() as StandardMaterial3D
 					material.albedo_color *= tone

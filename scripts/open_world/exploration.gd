@@ -219,6 +219,7 @@ func _ready() -> void:
 	survival_hud.quality_requested.connect(select_quality)
 	survival_hud.diagnostic_requested.connect(start_diagnostic)
 	overlay.add_child(survival_hud)
+	survival_hud.attach_status(status)
 	touch = Touch.new()
 	overlay.add_child(touch)
 	touch.set_active(false)
@@ -311,7 +312,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX01-04-art-pass","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX-art-pass-01","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:

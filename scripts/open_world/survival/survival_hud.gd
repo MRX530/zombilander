@@ -14,6 +14,7 @@ var context_label: Label
 var bag: VBoxContainer
 var bag_scroll: ScrollContainer
 var hud_column: VBoxContainer
+var header_text: VBoxContainer
 var bag_label: Label
 var storage_item: OptionButton
 var loot_item: OptionButton
@@ -32,24 +33,41 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var root = VBoxContainer.new()
 	hud_column = root
-	root.position = Vector2(16,44)
+	root.position = Vector2(12,12)
+	root.add_theme_constant_override("separation",6)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	var header = PanelContainer.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_stylebox_override("panel",panel_style(Color(0.08,0.11,0.095,0.86)))
+	root.add_child(header)
+	header_text = VBoxContainer.new()
+	header_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_text.add_theme_constant_override("separation",4)
+	header.add_child(header_text)
 	summary = Label.new()
+	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	root.add_child(summary)
+	summary.add_theme_color_override("font_color",Color("#d7d4bc"))
+	header_text.add_child(summary)
 	context_label = Label.new()
+	context_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	root.add_child(context_label)
+	context_label.add_theme_color_override("font_color",Color("#c0c7b6"))
+	header_text.add_child(context_label)
 	toggle = Button.new()
-	toggle.text = "" if mobile_mode else "Mochila / I"
+	toggle.text = "" if mobile_mode else "Mochila [I]"
 	toggle.icon = preload("res://assets/ui/open_world/bag.svg")
-	toggle.expand_icon = true
-	toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toggle.expand_icon = false
+	toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if mobile_mode else HORIZONTAL_ALIGNMENT_LEFT
 	toggle.custom_minimum_size = Vector2(62,56) if mobile_mode else Vector2(148,40)
 	toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	toggle.tooltip_text = "Mochila"
-	toggle.add_theme_constant_override("icon_max_width",36)
+	toggle.add_theme_constant_override("icon_max_width",24)
+	toggle.add_theme_constant_override("h_separation",8)
+	toggle.add_theme_stylebox_override("normal",panel_style(Color(0.10,0.14,0.12,0.90)))
+	toggle.add_theme_stylebox_override("hover",panel_style(Color(0.18,0.23,0.18,0.95)))
+	toggle.add_theme_stylebox_override("pressed",panel_style(Color(0.25,0.28,0.20,0.95)))
 	toggle.pressed.connect(toggle_bag)
 	root.add_child(toggle)
 	diagnostic_banner = Label.new()
@@ -61,6 +79,7 @@ func _ready() -> void:
 	scroll.custom_minimum_size = Vector2(0,100)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
+	scroll.add_theme_stylebox_override("panel",panel_style(Color(0.075,0.10,0.09,0.96)))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 	scroll.add_child(bag)
@@ -147,9 +166,29 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(layout_column)
 	layout_column()
 
+static func panel_style(tint: Color) -> StyleBoxFlat:
+	var style = StyleBoxFlat.new()
+	style.bg_color = tint
+	style.border_color = Color(0.45,0.49,0.36,0.70)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 7.0
+	style.content_margin_bottom = 7.0
+	return style
+
+func attach_status(status: Label) -> void:
+	status.reparent(header_text,false)
+	header_text.move_child(status,0)
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_color_override("font_color",Color("#f3e8d1"))
+	status.add_theme_font_size_override("font_size",18)
+
 func layout_column() -> void:
 	var available: Vector2 = get_viewport_rect().size
-	hud_column.size = Vector2(minf(420.0,maxf(160.0,available.x-32.0)),maxf(180.0,available.y-60.0))
+	hud_column.size = Vector2(minf(398.0,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
 
 func toggle_bag() -> void:
 	bag.visible = not bag.visible
@@ -157,7 +196,7 @@ func toggle_bag() -> void:
 func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float) -> void:
 	var n = model.needs
 	var inv = model.inventory
-	summary.text = "Hambre %d | Sed %d | Fatiga %d | Energía %d" % [int(n.hunger),int(n.thirst),int(n.fatigue),int(n.stamina)]
+	summary.text = "Hambre %d · Sed %d · Fatiga %d · Energía %d" % [int(n.hunger),int(n.thirst),int(n.fatigue),int(n.stamina)]
 	var detail: String = "Busca recursos en edificios, árboles y plantas."
 	if site!="":
 		detail = "E: recoger | R: refugio | Comida %d Agua %d Madera %d Chatarra %d Tela %d" % [int(stock.get("food",0)),int(stock.get("water",0)),int(stock.get("wood",0)),int(stock.get("scrap",0)),int(stock.get("cloth",0))]

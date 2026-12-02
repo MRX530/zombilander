@@ -2,6 +2,7 @@ extends SceneTree
 const Palm = preload("res://scripts/open_world/terrain/palm_mesh.gd")
 const FX = preload("res://scripts/open_world/environment/visual_fx.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
+const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -15,6 +16,17 @@ func run() -> void:
 	for path in ["wildlife/shepherd","apocalypse/roadside_barrel","apocalypse/roadside_lamp","apocalypse/roadside_barrier"]:
 		var scene = load("res://assets/models/"+path+".gltf") as PackedScene
 		check(scene!=null,"imported "+path)
+	var truck = Roadside.new()
+	root.add_child(truck)
+	truck.make_vehicle("truck",Vector3(2,2.8,6),0)
+	var painted: bool = false
+	for part in truck.render_parts:
+		for i in range(part.mesh.get_surface_count()):
+			var material = part.get_active_material(i)
+			if material is ShaderMaterial:
+				painted = painted or material.get_shader_parameter("base_atlas") is Texture2D
+	check(painted,"weathered vehicle uses original atlas")
+	truck.free()
 	var fx = FX.new()
 	root.add_child(fx)
 	fx.setup()
