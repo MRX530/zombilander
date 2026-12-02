@@ -40,7 +40,10 @@ func _draw() -> void:
 		var point = map_position(Arena.OUTPOSTS[i],area)
 		var reputation = game.factions.reputation[i]
 		var color = Color("#82c8e0") if reputation>=30 else (Color("#df7666") if reputation<=-25 else Color("#d1b27c"))
-		draw_circle(point,5.0,color)
+		var influence = game.factions.territory_radius(i)*area.size.x/(Arena.LIMIT*2.0)
+		draw_circle(point,influence,Color(color.r,color.g,color.b,0.14))
+		draw_arc(point,influence,0,TAU,24,Color(color.r,color.g,color.b,0.55),1.0)
+		draw_circle(point,4.0,color)
 		draw_string(font,point+Vector2(7,4),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,11,color)
 	for pickup in game.pickups:
 		draw_circle(map_position(pickup["node"].position,area),1.2,Color("#a99c70"))
@@ -51,6 +54,11 @@ func _draw() -> void:
 			draw_circle(map_position(member["node"].position,area),3.0,Color("#80d4f1"))
 	for enemy in game.enemies:
 		draw_circle(map_position(enemy["node"].position,area),4.0 if enemy["kind"]==3 else 2.7,Color("#ed705f"))
+	if game.companions.policy==1:
+		var rally_point = map_position(game.companions.rally,area)
+		draw_arc(rally_point,5.0,0,TAU,20,Color("#d6d4f9"),1.5)
+		draw_line(rally_point-Vector2(3,0),rally_point+Vector2(3,0),Color("#d6d4f9"),1.0)
+		draw_line(rally_point-Vector2(0,3),rally_point+Vector2(0,3),Color("#d6d4f9"),1.0)
 	var player_point = map_position(game.player.position,area)
 	var direction = -game.player.global_basis.z
 	var forward = Vector2(direction.x,direction.z).normalized()

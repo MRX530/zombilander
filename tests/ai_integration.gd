@@ -33,8 +33,11 @@ func run() -> void:
 	var region = game.ai_navigation.region as NavigationRegion3D
 	var map = region.get_navigation_map()
 	check(map.is_valid() and NavigationServer3D.map_get_iteration_id(map)>0,"navigation map synchronized")
-	var route = NavigationServer3D.map_get_path(map,Vector3(-9,0,-3),Vector3(9,0,-3),true)
-	check(route.size()>=3,"native navigation path around house")
+	# Force initial region/map synchronization before deterministic headless assertions.
+	NavigationServer3D.map_force_update(map)
+	var route = NavigationServer3D.map_get_path(map,Vector3(-9,0,-3),Vector3(9,0,-3),false)
+	print("Native route: ",route," region count: ",NavigationServer3D.map_get_regions(map).size())
+	check(route.size()>=3 and route[-1].distance_to(Vector3(9,0,-3))<0.5,"native navigation path around house")
 	var p = Vector3(-9,0,-3)
 	var goal = Vector3(9,0,-3)
 	var routing_state = {}

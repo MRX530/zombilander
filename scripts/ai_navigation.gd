@@ -14,8 +14,8 @@ func _ready() -> void:
 
 static func build_mesh() -> NavigationMesh:
 	var mesh = NavigationMesh.new()
-	var xs = [-30.0,-6.40,-3.60,-3.40,3.40,30.0]
-	var zs = [-30.0,-5.90,-0.10,1.05,2.95,30.0]
+	var xs = [-30.0,-6.5,-3.5,3.5,30.0]
+	var zs = [-30.0,-6.0,0.0,1.0,3.0,30.0]
 	var vertices = PackedVector3Array()
 	for z in zs:
 		for x in xs:
@@ -24,10 +24,12 @@ static func build_mesh() -> NavigationMesh:
 	for row in range(zs.size()-1):
 		for col in range(xs.size()-1):
 			var midpoint = Vector3((xs[col]+xs[col+1])*0.5,0,(zs[row]+zs[row+1])*0.5)
-			if Navigation.inside(midpoint,Arena.HOUSE,Vector2(3.4,2.9)) or Navigation.inside(midpoint,Arena.BENCH,Vector2(1.4,0.95)):
+			if Navigation.inside(midpoint,Arena.HOUSE,Vector2(3.5,3.0)) or Navigation.inside(midpoint,Arena.BENCH,Vector2(1.5,1.0)):
 				continue
 			var a = row*xs.size()+col
-			mesh.add_polygon(PackedInt32Array([a,a+xs.size(),a+xs.size()+1,a+1]))
+			# Triangles share exact edges and all boundaries lie on the navigation raster grid.
+			mesh.add_polygon(PackedInt32Array([a,a+xs.size(),a+xs.size()+1]))
+			mesh.add_polygon(PackedInt32Array([a,a+xs.size()+1,a+1]))
 	return mesh
 
 func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
@@ -38,14 +40,15 @@ func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
 		return end
 	var map = region.get_navigation_map()
 	if map.is_valid() and NavigationServer3D.map_get_iteration_id(map)>0:
-		var route = NavigationServer3D.map_get_path(map,start,end,true)
-		if route.size()>=2 and route[0].distance_to(start)<0.8 and route[-1].distance_to(end)<0.8:
-			for p in route:
-				if p.distance_to(start)>0.22:
-					if not Navigation.blocked(start,p):
-						navmesh_queries += 1
-						return p
-					break
+		for optimize in [true,false]:
+			var route = NavigationServer3D.map_get_path(map,start,end,optimize)
+			if route.size()>=2 and route[0].distance_to(start)<0.8 and route[-1].distance_to(end)<0.8:
+				for p in route:
+					if p.distance_to(start)>0.22:
+						if not Navigation.blocked(start,p):
+							navmesh_queries += 1
+							return p
+						break
 	# During synchronization or if the route crosses an edge, use the exact
 	# visibility graph rather than send an actor through a wall.
 	return Navigation.waypoint(origin,goal)
