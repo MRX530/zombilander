@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MAX_ALIVE = 32
+const TRAP_DAMAGE = 38.0
 
 static func wave_count(wave: int, difficulty: int) -> int:
 	return clampi(4 + clampi(wave, 1, 40) * 3 + (clampi(difficulty, 0, 2) - 1) * 3, 4, 100)
@@ -12,10 +13,38 @@ static func spawn_interval(wave: int) -> float:
 	return maxf(0.48, 1.6 - 0.08 * wave)
 
 static func bat_damage(level: int) -> float:
-	return 25.0 + 12.0 * level
+	return 35.0 + 13.0 * level
 
 static func house_cost(level: int) -> int:
 	return 5 + 3 * level
 
 static func bat_cost(level: int) -> int:
 	return 4 + 3 * level
+
+static func day_duration(wave: int) -> float:
+	return 60.0 if wave == 1 else 45.0
+
+static func attack_interval(level: int) -> float:
+	return maxf(0.40,0.65-0.035*level)
+
+static func stamina_after(current: float, sprint: bool, delta: float) -> float:
+	return clampf(current + (-26.0 if sprint else 19.0)*maxf(delta,0.0),0.0,100.0)
+
+static func enemy_kind(wave: int, roll: float) -> int:
+	if wave >= 4 and roll < 0.18:
+		return 2
+	if wave >= 2 and roll < 0.40:
+		return 1
+	return 0
+
+static func kind_name(kind: int) -> String:
+	return "CORREDOR" if kind == 1 else ("BRUTO" if kind == 2 else "ZOMBI")
+
+static func kind_health(kind: int) -> float:
+	return 0.72 if kind == 1 else (1.85 if kind == 2 else 1.0)
+
+static func kind_speed(kind: int) -> float:
+	return 1.55 if kind == 1 else (0.68 if kind == 2 else 1.0)
+
+static func kind_damage(kind: int) -> float:
+	return 0.80 if kind == 1 else (1.65 if kind == 2 else 1.0)

@@ -21,6 +21,15 @@ func run() -> void:
 	check(Rules.enemy_health(2,1)>Rules.enemy_health(1,1),"health")
 	check(Rules.spawn_interval(100)>=0.48,"spawn interval")
 	check(Rules.bat_damage(1)>Rules.bat_damage(0),"bat upgrade")
+	check(Rules.bat_damage(0)>=Rules.enemy_health(1,1),"normal first wave one-hit")
+	check(Rules.day_duration(1)>Rules.day_duration(2),"first day onboarding")
+	check(Rules.stamina_after(10,true,1)==0,"stamina clamps")
+	check(Rules.stamina_after(95,false,1)==100,"stamina recovery")
+	check(Rules.enemy_kind(1,0.0)==0,"no special enemies in wave one")
+	check(Rules.enemy_kind(2,0.1)==1,"runner introduced")
+	check(Rules.enemy_kind(4,0.1)==2,"brute introduced")
+	check(Rules.kind_speed(1)>Rules.kind_speed(0),"runner speed")
+	check(Rules.kind_health(2)>Rules.kind_health(0),"brute health")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -43,6 +52,9 @@ func run() -> void:
 	game.metal = 20
 	game.player.position = Vector3(12,0,12)
 	check(not game.upgrade_house(),"remote upgrade rejected")
+	check(game.place_trap(),"place trap")
+	check(game.wood==17 and game.metal==19,"trap cost")
+	check(not game.place_trap(),"overlapping trap rejected")
 	game.player.position = Vector3(-5,0,2)
 	check(game.upgrade_house(),"workbench house upgrade")
 	check(game.house_max==195,"house durability")
@@ -62,7 +74,15 @@ func run() -> void:
 		game.attack_clock = 0
 		game.attack()
 		check(game.enemies.is_empty(),"bat combat and removal")
+	game.spawn_enemy()
+	if game.enemies.size()==1:
+		game.enemies[0]["node"].position = game.traps[0]["node"].position
+		game.enemies[0]["hp"] = 1
+		game.update_traps()
+		check(game.enemies.is_empty(),"trap combat")
+		check(game.traps[0]["charges"]==2,"trap charge consumed")
 	check(not game.upgrade_house(),"night upgrade blocked")
+	check(not game.place_trap(),"night trap blocked")
 	game.pending = 0
 	game.finish_wave()
 	check(game.wave==2 and game.phase==1,"next day")

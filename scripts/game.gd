@@ -4,6 +4,7 @@ const Rules = preload("res://scripts/rules.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const HUD = preload("res://scripts/hud.gd")
+const SFX = preload("res://scripts/sfx.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -34,6 +35,13 @@ var rng = RandomNumberGenerator.new()
 var message: String = ""
 var message_clock: float = 0.0
 var models_ready: bool = false
+var stamina: float = 100.0
+var exhausted: bool = false
+var player_invulnerability: float = 0.0
+var sprinting: bool = false
+var audio_feedback
+var aim_marker: MeshInstance3D
+var traps: Array[Dictionary] = []
 
 func _ready() -> void:
 	rng.randomize()
@@ -41,6 +49,19 @@ func _ready() -> void:
 	arena = Arena.new()
 	add_child(arena)
 	arena.build()
+	audio_feedback = SFX.new()
+	add_child(audio_feedback)
+	aim_marker = MeshInstance3D.new()
+	var ring = TorusMesh.new()
+	ring.inner_radius = 0.15
+	ring.outer_radius = 0.21
+	aim_marker.mesh = ring
+	var aim_mat = StandardMaterial3D.new()
+	aim_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	aim_mat.albedo_color = Color("#e0d6ac")
+	aim_marker.material_override = aim_mat
+	aim_marker.visible = false
+	add_child(aim_marker)
 	player = CharacterBody3D.new()
 	player.name = "Survivor"
 	player.position = Vector3(0,0,4)
@@ -80,18 +101,23 @@ func start_game(level: int) -> void:
 
 func begin_day() -> void:
 	phase = Phase.DAY
-	remaining = 35
+	remaining = Rules.day_duration(wave)
 	pending = 0
+	stamina = 100.0
+	exhausted = false
+	sprinting = false
 	arena.set_night(false)
-	for item in pickups:
-		item["node"].queue_free()
-	pickups.clear()
+	# Keep combat loot until the next preparation phase; replace old day supplies.
+	for i in range(pickups.size()-1,-1,-1):
+		if not pickups[i].get("loot",false):
+			pickups[i]["node"].queue_free()
+			pickups.remove_at(i)
 	for i in range(12):
 		var p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		add_pickup(p, i%3==0)
-	notify("Recoge recursos. Prepara la casa.")
+	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. +2 madera, +1 metal, +20 vida.")
 
 func begin_night() -> void:
 	if phase != Phase.DAY:
@@ -120,6 +146,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				if not paused:
 					repair_house()
+			KEY_T:
+				if not paused:
+					place_trap()
 			KEY_R:
 				if phase == Phase.DEFEAT:
 					restart()
@@ -130,6 +159,7 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		return
 	message_clock = maxf(0,message_clock-delta)
+	player_invulnerability = maxf(0.0,player_invulnerability-delta)
 	move_player(delta)
 	collect()
 	if phase == Phase.DAY:
@@ -140,9 +170,12 @@ func _physics_process(delta: float) -> void:
 		spawn_clock -= delta
 		if pending > 0 and enemies.size() < Rules.MAX_ALIVE and spawn_clock <= 0:
 			spawn_enemy()
+			if phase == Phase.ERROR:
+				return
 			pending -= 1
 			spawn_clock = Rules.spawn_interval(wave)
 		update_enemies(delta)
+		update_traps()
 		if player_hp <= 0 or house_hp <= 0:
 			defeat()
 		elif pending == 0 and enemies.is_empty():
@@ -154,6 +187,7 @@ func _process(delta: float) -> void:
 		return
 	camera.position = camera.position.lerp(player.position+Vector3(12,18,12),1-exp(-6*delta))
 	camera.look_at(player.position+Vector3(0,0.5,0))
+	arena.set_house_faded(crosses_house(camera.position,player.position))
 
 func move_player(delta: float) -> void:
 	var x = float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
@@ -163,15 +197,23 @@ func move_player(delta: float) -> void:
 	var forward = -camera.global_basis.z
 	forward.y = 0
 	var direction = (right.normalized()*x+forward.normalized()*y).limit_length(1)
-	player.velocity = direction * 4.7
+	if exhausted and stamina >= 35.0:
+		exhausted = false
+	sprinting = Input.is_physical_key_pressed(KEY_SHIFT) and direction.length_squared() > 0.01 and not exhausted and stamina > 0.0
+	stamina = Rules.stamina_after(stamina,sprinting,delta)
+	if stamina <= 0.0:
+		exhausted = true
+	player.velocity = direction * (6.9 if sprinting else 4.7)
 	player.velocity.y = -2
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x,-Arena.LIMIT,Arena.LIMIT)
 	player.position.z = clampf(player.position.z,-Arena.LIMIT,Arena.LIMIT)
 	var mouse = get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
+	aim_marker.visible = hit is Vector3
 	if hit is Vector3:
 		var target: Vector3 = hit
+		aim_marker.position = Vector3(target.x,0.07,target.z)
 		target.y = player.position.y
 		if player.position.distance_squared_to(target)>0.02:
 			player.look_at(target)
@@ -183,8 +225,9 @@ func move_player(delta: float) -> void:
 func attack() -> void:
 	if attack_clock>0 or paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
 		return
-	attack_clock = 0.65
+	attack_clock = Rules.attack_interval(bat_level)
 	visual.strike()
+	audio_feedback.play_effect("swing")
 	var facing = -player.global_basis.z
 	for i in range(enemies.size()-1,-1,-1):
 		var e = enemies[i]
@@ -193,13 +236,33 @@ func attack() -> void:
 		d.y = 0
 		if d.length()>2.25 or facing.dot(d.normalized())<0.28 or crosses_house(player.position,node.position):
 			continue
-		e["hp"] -= Rules.bat_damage(bat_level)
-		if e["hp"] <= 0:
-			kills += 1
-			if kills%2==0:
-				add_pickup(node.position,kills%4==0)
-			node.queue_free()
-			enemies.remove_at(i)
+		damage_enemy(i,Rules.bat_damage(bat_level),d.normalized()*1.15)
+
+func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
+	var e = enemies[index]
+	var node = e["node"] as Node3D
+	e["hp"] -= amount
+	audio_feedback.play_effect("hit")
+	if e["hp"] <= 0:
+		kills += 1
+		if kills%2==0:
+			add_pickup(node.position,kills%4==0,true)
+		node.queue_free()
+		enemies.remove_at(index)
+		return
+	e["stagger"] = 0.20
+	e["cooldown"] = maxf(e["cooldown"],0.35)
+	var target = node.position+impulse
+	if not inside_house(target,0.32):
+		node.position = Vector3(clampf(target.x,-Arena.LIMIT,Arena.LIMIT),0,clampf(target.z,-Arena.LIMIT,Arena.LIMIT))
+	refresh_enemy_label(e)
+
+func refresh_enemy_label(e: Dictionary) -> void:
+	var label = e["label"] as Label3D
+	var ratio = clampf(float(e["hp"])/float(e["max_hp"]),0.0,1.0)
+	var filled = ceili(ratio*8)
+	label.text = String(e["kind_name"])+"\n"+"■".repeat(filled)+"□".repeat(8-filled)
+	label.modulate = Color("#dbebc4") if ratio > 0.5 else Color("#ff9c7e")
 
 func inside_house(p: Vector3, margin: float = 0.0) -> bool:
 	var v = p-Arena.HOUSE
@@ -230,13 +293,33 @@ func spawn_enemy() -> void:
 		phase = Phase.ERROR
 		hud.show_error("No se pudo cargar el zombi.")
 		return
-	enemies.append({"node":node,"visual":model,"hp":Rules.enemy_health(wave,difficulty),"cooldown":0.0})
+	var kind = Rules.enemy_kind(wave,rng.randf())
+	var hp = Rules.enemy_health(wave,difficulty)*Rules.kind_health(kind)
+	var label = Label3D.new()
+	label.position.y = 2.05
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 36
+	label.pixel_size = 0.005
+	label.outline_size = 8
+	node.add_child(label)
+	if kind == 1:
+		model.scale = Vector3(0.86,0.94,0.86)
+	elif kind == 2:
+		model.scale = Vector3(1.18,1.14,1.18)
+		label.position.y = 2.3
+	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
+	enemies.append(enemy)
+	refresh_enemy_label(enemy)
 
 func update_enemies(delta: float) -> void:
 	for i in range(enemies.size()):
 		var e = enemies[i]
 		var node = e["node"] as Node3D
 		var v = e["visual"]
+		e["stagger"] = maxf(0.0,float(e["stagger"])-delta)
+		if e["stagger"] > 0.0:
+			v.animate(false,delta)
+			continue
 		var p = node.position
 		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position)
 		var target = player.position if target_player else house_contact(p)
@@ -254,7 +337,7 @@ func update_enemies(delta: float) -> void:
 				var dist = diff.length()
 				if dist>0.01 and dist<0.7:
 					sep += diff.normalized()*(0.7-dist)
-			var step = (d.normalized()+sep*0.7).limit_length(1)*minf((1.6+minf(wave,10)*0.06)*delta,d.length()-reach)
+			var step = (d.normalized()+sep*0.7).limit_length(1)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,d.length()-reach)
 			var next = p+step
 			if not inside_house(next,0.22):
 				node.position = next
@@ -270,15 +353,57 @@ func update_enemies(delta: float) -> void:
 			if e["cooldown"]<=0:
 				e["cooldown"] = 1.15
 				v.strike()
-				var factor = 0.75+0.25*difficulty
+				var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
 				if target_player:
-					player_hp = maxf(0,player_hp-8*factor)
+					if player_invulnerability <= 0.0:
+						player_hp = maxf(0,player_hp-8*factor)
+						player_invulnerability = 0.45
+						audio_feedback.play_effect("hurt")
 				else:
 					house_hp = maxf(0,house_hp-5*factor)
+					audio_feedback.play_effect("house")
 
-func add_pickup(pos: Vector3,is_metal: bool) -> void:
-	var node = arena.box(Vector3(pos.x,0.22,pos.z),Vector3(0.42,0.36,0.42),Color("#a5afb3") if is_metal else Color("#a77b47"),false)
-	pickups.append({"node":node,"metal":is_metal})
+func place_trap() -> bool:
+	if paused or phase != Phase.DAY:
+		return false
+	if wood < 3 or metal < 1:
+		notify("Trampa: necesitas 3 madera y 1 metal.")
+		return false
+	if traps.size() >= 8:
+		notify("Máximo de 8 trampas activas.")
+		return false
+	var p = player.position
+	if inside_house(p,0.75) or p.distance_to(Arena.BENCH)<1.6:
+		notify("Busca un espacio libre para la trampa.")
+		return false
+	for trap in traps:
+		if trap["node"].position.distance_to(p)<1.5:
+			notify("Separa las trampas.")
+			return false
+	wood -= 3
+	metal -= 1
+	var node = arena.make_trap(p)
+	traps.append({"node":node,"charges":3})
+	notify("Trampa colocada: 3 usos.")
+	return true
+
+func update_traps() -> void:
+	for i in range(traps.size()-1,-1,-1):
+		var trap = traps[i]
+		var node = trap["node"] as Node3D
+		for j in range(enemies.size()-1,-1,-1):
+			var enemy_node = enemies[j]["node"] as Node3D
+			if enemy_node.position.distance_to(node.position) < 0.95:
+				damage_enemy(j,Rules.TRAP_DAMAGE,(enemy_node.position-node.position).normalized()*0.8)
+				trap["charges"] -= 1
+				if trap["charges"] <= 0:
+					node.queue_free()
+					traps.remove_at(i)
+				break
+
+func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
+	var node = arena.make_pickup(pos,is_metal)
+	pickups.append({"node":node,"metal":is_metal,"loot":loot})
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
@@ -290,14 +415,27 @@ func collect() -> void:
 			metal += 1
 		else:
 			wood += 1
+		audio_feedback.play_effect("pickup")
 		node.queue_free()
 		pickups.remove_at(i)
 
 func near_bench() -> bool:
 	return player.position.distance_to(Arena.BENCH)<2.8
 
+func can_build() -> bool:
+	if paused or phase != Phase.DAY:
+		notify("Las mejoras se realizan durante el día.")
+		return false
+	if not near_bench():
+		notify("Acércate a la mesa de trabajo.")
+		return false
+	return true
+
 func upgrade_house() -> bool:
-	if phase!=Phase.DAY or not near_bench() or wood<Rules.house_cost(house_level) or metal<1:
+	if not can_build():
+		return false
+	if wood<Rules.house_cost(house_level) or metal<1:
+		notify("Reforzar: %d madera y 1 metal." % Rules.house_cost(house_level))
 		return false
 	wood -= Rules.house_cost(house_level)
 	metal -= 1
@@ -309,7 +447,10 @@ func upgrade_house() -> bool:
 	return true
 
 func upgrade_bat() -> bool:
-	if phase!=Phase.DAY or not near_bench() or metal<Rules.bat_cost(bat_level):
+	if not can_build():
+		return false
+	if metal<Rules.bat_cost(bat_level):
+		notify("Mejorar bate: %d metal." % Rules.bat_cost(bat_level))
 		return false
 	metal -= Rules.bat_cost(bat_level)
 	bat_level += 1
@@ -317,7 +458,13 @@ func upgrade_bat() -> bool:
 	return true
 
 func repair_house() -> bool:
-	if phase!=Phase.DAY or not near_bench() or wood<2 or house_hp>=house_max:
+	if not can_build():
+		return false
+	if house_hp>=house_max:
+		notify("La casa ya está al máximo de vida.")
+		return false
+	if wood<2:
+		notify("Reparar: necesitas 2 madera.")
 		return false
 	wood -= 2
 	house_hp = minf(house_max,house_hp+35)
@@ -335,6 +482,7 @@ func finish_wave() -> void:
 
 func defeat() -> void:
 	phase = Phase.DEFEAT
+	aim_marker.hide()
 	visual.set_frozen(true)
 	for e in enemies:
 		e["visual"].set_frozen(true)
@@ -346,6 +494,7 @@ func notify(value: String) -> void:
 
 func set_paused(value: bool) -> void:
 	paused = value
+	aim_marker.visible = not value and (phase == Phase.DAY or phase == Phase.NIGHT)
 	visual.set_frozen(value)
 	for e in enemies:
 		e["visual"].set_frozen(value)

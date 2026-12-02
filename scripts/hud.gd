@@ -11,6 +11,11 @@ var message: Label
 var health: ProgressBar
 var house: ProgressBar
 var bench: Label
+var stamina_bar: ProgressBar
+var health_text: Label
+var house_text: Label
+var stamina_text: Label
+const Rules = preload("res://scripts/rules.gd")
 
 func setup(controller) -> void:
 	game = controller
@@ -32,13 +37,28 @@ func setup(controller) -> void:
 	stats = Label.new()
 	stats.add_theme_font_size_override("font_size",19)
 	content.add_child(stats)
+	health_text = Label.new()
+	content.add_child(health_text)
 	health = ProgressBar.new()
 	health.max_value = 100
 	health.custom_minimum_size.y = 22
 	content.add_child(health)
+	house_text = Label.new()
+	content.add_child(house_text)
 	house = ProgressBar.new()
 	house.custom_minimum_size.y = 22
 	content.add_child(house)
+	stamina_text = Label.new()
+	content.add_child(stamina_text)
+	stamina_bar = ProgressBar.new()
+	stamina_bar.max_value = 100
+	stamina_bar.custom_minimum_size.y = 15
+	content.add_child(stamina_bar)
+	for bar in [health,house,stamina_bar]:
+		bar.show_percentage = false
+		var fill = StyleBoxFlat.new()
+		fill.bg_color = Color("#ad514b") if bar == health else (Color("#799b6c") if bar == house else Color("#c7ac64"))
+		bar.add_theme_stylebox_override("fill",fill)
 	resources = Label.new()
 	content.add_child(resources)
 	info = Label.new()
@@ -48,7 +68,7 @@ func setup(controller) -> void:
 	bench = Label.new()
 	content.add_child(bench)
 	var controls = Label.new()
-	controls.text = "WASD · Ratón · Clic · Esc"
+	controls.text = "WASD · Shift: correr · Clic: atacar · Esc"
 	content.add_child(controls)
 	for child in content.get_children():
 		if child is Control:
@@ -92,7 +112,7 @@ func show_menu(best: int) -> void:
 	panel.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.1 · Defiende tu hogar",17)
+	heading("ALPHA 0.2 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	action("Fácil",func(): game.start_game(0))
 	action("Normal",func(): game.start_game(1))
@@ -132,10 +152,21 @@ func show_error(reason: String) -> void:
 
 func refresh(state) -> void:
 	stats.text = "OLEADA %d · %s" % [state.wave,"DÍA" if state.phase==1 else "NOCHE"]
+	health_text.text = "SUPERVIVIENTE  %d / 100" % ceili(state.player_hp)
 	health.value = state.player_hp
+	house_text.text = "CASA  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
+	stamina_text.text = "RESISTENCIA  %d%%" % ceili(state.stamina)
+	stamina_bar.value = state.stamina
 	house.max_value = state.house_max
 	house.value = state.house_hp
 	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]
 	info.text = "Noche en %ds [Enter]" % ceili(state.remaining) if state.phase==1 else "Enemigos: %d" % (state.pending+state.enemies.size())
 	message.text = state.message if state.message_clock>0 else ""
-	bench.text = "E: reforzar · Q: bate · F: reparar" if state.phase==1 and state.near_bench() else "Casa Nv. %d · Bate Nv. %d" % [state.house_level,state.bat_level]
+	if state.phase == 1:
+		bench.text = "T: trampa (3 madera, 1 metal) · %d/8" % state.traps.size()
+		if state.near_bench():
+			bench.text += "\nE: reforzar (%d madera, 1 metal)\nQ: bate (%d metal) · F: reparar (2 madera)" % [Rules.house_cost(state.house_level),Rules.bat_cost(state.bat_level)]
+		else:
+			bench.text += "\nVe a la mesa para mejorar o reparar"
+	else:
+		bench.text = "Casa Nv. %d · Bate Nv. %d · Trampas %d" % [state.house_level,state.bat_level,state.traps.size()]

@@ -7,6 +7,10 @@ var light: DirectionalLight3D
 var environment: Environment
 var door: MeshInstance3D
 var barricades: Array[Node3D] = []
+var house_meshes: Array[MeshInstance3D] = []
+var house_faded: bool = false
+var porch_light: OmniLight3D
+var bench_light: OmniLight3D
 
 func build() -> void:
 	var world_env = WorldEnvironment.new()
@@ -27,6 +31,7 @@ func build() -> void:
 	add_child(light)
 	box(Vector3(0,-0.25,0),Vector3(38,0.5,38),Color("#48503b"))
 	box(Vector3(0,0.015,6),Vector3(2.8,0.03,16),Color("#77705c"),false)
+	var first_house_child = get_child_count()
 	# House exterior: separate timber siding, foundation, roof, door and windows.
 	box(HOUSE+Vector3(0,0.19,0),Vector3(6.25,0.38,5.25),Color("#585955"))
 	box(HOUSE+Vector3(0,1.6,0),Vector3(6,2.8,5),Color("#8b8271"))
@@ -45,6 +50,28 @@ func build() -> void:
 		box(HOUSE+Vector3(x,1.65,2.59),Vector3(1.22,0.93,0.12),Color("#302e28"),false)
 		box(HOUSE+Vector3(x,1.65,2.67),Vector3(1.02,0.73,0.07),Color("#38494d"),false)
 		box(HOUSE+Vector3(x,1.65,2.73),Vector3(0.07,0.78,0.07),Color("#5c5142"),false)
+	for index in range(first_house_child,get_child_count()):
+		var mesh = get_child(index) as MeshInstance3D
+		if mesh != null:
+			house_meshes.append(mesh)
+	porch_light = OmniLight3D.new()
+	porch_light.position = HOUSE+Vector3(0,2.65,3.1)
+	porch_light.light_color = Color("#ffc080")
+	porch_light.omni_range = 8.0
+	porch_light.shadow_enabled = true
+	add_child(porch_light)
+	bench_light = OmniLight3D.new()
+	bench_light.position = BENCH+Vector3(0,2.5,0)
+	bench_light.light_color = Color("#ffdfad")
+	bench_light.omni_range = 5.0
+	add_child(bench_light)
+	var sign_label = Label3D.new()
+	sign_label.position = BENCH+Vector3(0,1.6,0)
+	sign_label.text = "MESA DE TRABAJO"
+	sign_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_label.font_size = 36
+	sign_label.pixel_size = 0.007
+	add_child(sign_label)
 	for i in range(-16,17,2):
 		for z in [-18.0,18.0]:
 			box(Vector3(i,0.62,z),Vector3(0.18,1.24,0.18),Color("#544638"),false)
@@ -91,6 +118,8 @@ func set_night(night: bool) -> void:
 	light.light_energy = 0.48 if night else 1.18
 	environment.ambient_light_energy = 0.35 if night else 0.65
 	environment.background_color = Color("#161d2b") if night else Color("#435052")
+	porch_light.light_energy = 1.6 if night else 0.0
+	bench_light.light_energy = 1.15 if night else 0.0
 
 func reinforce(level: int) -> void:
 	if level > 4:
@@ -99,3 +128,62 @@ func reinforce(level: int) -> void:
 		var plank = box(HOUSE+Vector3(x,1.36+0.16*level,2.78),Vector3(1.45,0.14,0.12),Color("#78573c"),false)
 		plank.rotation.z = -0.13 if level%2==0 else 0.13
 		barricades.append(plank)
+		house_meshes.append(plank)
+		if house_faded:
+			fade_mesh(plank,true)
+
+func fade_mesh(mesh: MeshInstance3D, faded: bool) -> void:
+	var material = mesh.material_override as StandardMaterial3D
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if faded else BaseMaterial3D.TRANSPARENCY_DISABLED
+	var color = material.albedo_color
+	color.a = 0.22 if faded else 1.0
+	material.albedo_color = color
+
+func set_house_faded(faded: bool) -> void:
+	if faded == house_faded:
+		return
+	house_faded = faded
+	for mesh in house_meshes:
+		fade_mesh(mesh,faded)
+
+func make_pickup(pos: Vector3, is_metal: bool) -> Node3D:
+	var root = Node3D.new()
+	add_child(root)
+	root.position = Vector3(pos.x,0.0,pos.z)
+	var color = Color("#a5c3d8") if is_metal else Color("#c5995f")
+	for i in range(3):
+		var piece = box(Vector3.ZERO,Vector3(0.56,0.11,0.16) if is_metal else Vector3(0.68,0.12,0.21),color.lightened(i*0.08),false)
+		piece.reparent(root,false)
+		piece.position = Vector3(0,0.12+i*0.10,0)
+		piece.rotation.y = i*0.55
+	var label = Label3D.new()
+	label.text = "METAL" if is_metal else "MADERA"
+	label.position.y = 0.62
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 28
+	label.pixel_size = 0.005
+	label.modulate = color.lightened(0.45)
+	root.add_child(label)
+	return root
+
+func make_trap(pos: Vector3) -> Node3D:
+	var root = Node3D.new()
+	add_child(root)
+	root.position = Vector3(pos.x,0,pos.z)
+	var base = box(Vector3.ZERO,Vector3(1.1,0.10,1.1),Color("#65462d"),false)
+	base.reparent(root,false)
+	base.position.y = 0.05
+	for x in [-0.35,0.0,0.35]:
+		for z in [-0.35,0.0,0.35]:
+			var spike = MeshInstance3D.new()
+			var cone = CylinderMesh.new()
+			cone.top_radius = 0.0
+			cone.bottom_radius = 0.10
+			cone.height = 0.35
+			spike.mesh = cone
+			var mat = StandardMaterial3D.new()
+			mat.albedo_color = Color("#aeb0ad")
+			spike.material_override = mat
+			root.add_child(spike)
+			spike.position = Vector3(x,0.25,z)
+	return root
