@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+config/name="Zombilander"
+run/main_scene="res://scenes/arena.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/version="0.1.0-alpha"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false

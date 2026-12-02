@@ -1,0 +1,141 @@
+extends CanvasLayer
+
+var game: Node3D
+var panel: PanelContainer
+var menu: CenterContainer
+var menu_box: VBoxContainer
+var stats: Label
+var resources: Label
+var info: Label
+var message: Label
+var health: ProgressBar
+var house: ProgressBar
+var bench: Label
+
+func setup(controller: Node3D) -> void:
+	game = controller
+	var root = Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	panel = PanelContainer.new()
+	panel.position = Vector2(16,16)
+	panel.custom_minimum_size = Vector2(340,0)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panel)
+	var margin = MarginContainer.new()
+	for side in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+side,12)
+	panel.add_child(margin)
+	var content = VBoxContainer.new()
+	margin.add_child(content)
+	stats = Label.new()
+	stats.add_theme_font_size_override("font_size",19)
+	content.add_child(stats)
+	health = ProgressBar.new()
+	health.max_value = 100
+	health.custom_minimum_size.y = 22
+	content.add_child(health)
+	house = ProgressBar.new()
+	house.custom_minimum_size.y = 22
+	content.add_child(house)
+	resources = Label.new()
+	content.add_child(resources)
+	info = Label.new()
+	content.add_child(info)
+	message = Label.new()
+	content.add_child(message)
+	bench = Label.new()
+	content.add_child(bench)
+	var controls = Label.new()
+	controls.text = "WASD · Ratón · Clic · Esc"
+	content.add_child(controls)
+	for child in content.get_children():
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu = CenterContainer.new()
+	root.add_child(menu)
+	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var card = PanelContainer.new()
+	card.custom_minimum_size = Vector2(390,0)
+	menu.add_child(card)
+	var pad = MarginContainer.new()
+	for side in ["left","right","top","bottom"]:
+		pad.add_theme_constant_override("margin_"+side,24)
+	card.add_child(pad)
+	menu_box = VBoxContainer.new()
+	menu_box.add_theme_constant_override("separation",12)
+	pad.add_child(menu_box)
+
+func clear_menu() -> void:
+	for child in menu_box.get_children():
+		menu_box.remove_child(child)
+		child.queue_free()
+	menu.show()
+
+func heading(value: String, size: int = 24) -> void:
+	var label = Label.new()
+	label.text = value
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",size)
+	menu_box.add_child(label)
+
+func action(value: String, callback: Callable) -> void:
+	var button = Button.new()
+	button.text = value
+	button.custom_minimum_size.y = 44
+	button.pressed.connect(callback)
+	menu_box.add_child(button)
+
+func show_menu(best: int) -> void:
+	panel.hide()
+	clear_menu()
+	heading("ZOMBILANDER",32)
+	heading("ALPHA 0.1 · Defiende tu hogar",17)
+	heading("Récord: %d oleadas" % best,16)
+	action("Fácil",func(): game.start_game(0))
+	action("Normal",func(): game.start_game(1))
+	action("Difícil",func(): game.start_game(2))
+	action("Salir",func(): get_tree().quit())
+
+func show_game() -> void:
+	menu.hide()
+	panel.show()
+	refresh(game)
+
+func show_pause(value: bool) -> void:
+	if not value:
+		menu.hide()
+		return
+	clear_menu()
+	heading("PAUSA")
+	action("Continuar",func(): game.set_paused(false))
+	action("Abandonar partida",func(): game.restart())
+
+func show_defeat(wave: int,kills: int) -> void:
+	clear_menu()
+	heading("FIN DE PARTIDA",28)
+	heading("Oleada %d · %d bajas" % [wave,kills],18)
+	action("Volver al menú",func(): game.restart())
+
+func show_error(reason: String) -> void:
+	panel.hide()
+	clear_menu()
+	heading("Recursos no disponibles")
+	var label = Label.new()
+	label.text = reason
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 350
+	menu_box.add_child(label)
+	action("Salir",func(): get_tree().quit(1))
+
+func refresh(state: Node3D) -> void:
+	stats.text = "OLEADA %d · %s" % [state.wave,"DÍA" if state.phase==1 else "NOCHE"]
+	health.value = state.player_hp
+	house.max_value = state.house_max
+	house.value = state.house_hp
+	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]
+	info.text = "Noche en %ds [Enter]" % ceili(state.remaining) if state.phase==1 else "Enemigos: %d" % (state.pending+state.enemies.size())
+	message.text = state.message if state.message_clock>0 else ""
+	bench.text = "E: reforzar · Q: bate · F: reparar" if state.phase==1 and state.near_bench() else "Casa Nv. %d · Bate Nv. %d" % [state.house_level,state.bat_level]

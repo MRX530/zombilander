@@ -1,0 +1,5 @@
+.godot/
+build/
+assets/models/*.glb
+assets/models/*.glb.import
+*.tmp

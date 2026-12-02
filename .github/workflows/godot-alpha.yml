@@ -1,0 +1,66 @@
+name: Godot alpha
+on:
+  push:
+    branches: [main, feat/godot-alpha]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  alpha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: "4.5.1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch verified CC0 characters
+        run: python3 tools/fetch_assets.py
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x "/tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          echo "/tmp/godot-bin" >> "$GITHUB_PATH"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable/"
+      - name: Import project
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee /tmp/import.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" /tmp/import.log; then exit 1; fi
+      - name: Test gameplay
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/smoke.log; then exit 1; fi
+      - name: Export Windows alpha
+        run: |
+          mkdir -p build/windows
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --export-debug "Windows Desktop" build/windows/Zombilander.exe
+          test -s build/windows/Zombilander.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombilander-Windows-alpha
+          path: build/windows/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombilander-Godot-project
+          path: |
+            project.godot
+            export_presets.cfg
+            scenes/
+            scripts/
+            assets/
+            tools/
+            tests/
+            README.md
+            LICENSE
+            ATTRIBUTION.md
+          if-no-files-found: error
