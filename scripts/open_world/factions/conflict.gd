@@ -14,10 +14,10 @@ static func pressure(a: Dictionary,b: Dictionary,territory: Territory) -> float:
 	if trespass and shortage: return -8.0
 	return 0.0
 
-static func nearest_enemy(actor: Dictionary,actors: Dictionary,diplomacy: Diplomacy) -> Dictionary:
+static func nearest_enemy(actor: Dictionary,actors: Dictionary,diplomacy: Diplomacy,candidates: Variant = null) -> Dictionary:
 	var result: Dictionary = {}
 	var best: float = 81.0
-	for id in actors:
+	for id in (actors.keys() if candidates==null else candidates):
 		if id==actor.id: continue
 		var other: Dictionary = actors[id]
 		if not diplomacy.hostile(actor.get("faction",""),other.get("faction","")): continue

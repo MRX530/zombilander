@@ -1,0 +1,3 @@
+# AI02 — Spatial entity broad phase
+
+8 m uniform buckets. Human index rebuilt once per simulation update, updated after each movement or death, preserving original iteration order and radius semantics. Allies (5 m), enemies (9 m), trade (10 m) use local candidates; faction API retains full-scan fallback. Zombie target index built once per step; perception (14 m) uses local candidates but locked windup retains victim lookup regardless of range. Player remains separately considered. Existing zombie threat chunk queries and faction periodic pair loop unchanged. Tests cover negative cells, radius boundary, ordering, relocation and deletion. Compare AI01 and AI02 on identical device scenarios; no measured speedup claimed.

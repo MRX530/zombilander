@@ -22,13 +22,13 @@ func register(actor: Dictionary) -> void:
 func remove(id: String) -> void:
 	membership.remove(id)
 
-func nearest_enemy(actor: Dictionary,actors: Dictionary) -> Dictionary:
-	return Conflict.nearest_enemy(actor,actors,diplomacy)
+func nearest_enemy(actor: Dictionary,actors: Dictionary,candidates: Variant = null) -> Dictionary:
+	return Conflict.nearest_enemy(actor,actors,diplomacy,candidates)
 
-func trade_goal(actor: Dictionary,actors: Dictionary) -> Dictionary:
+func trade_goal(actor: Dictionary,actors: Dictionary,candidates: Variant = null) -> Dictionary:
 	var best: float = 100.0
 	var result: Dictionary = {}
-	for id in actors:
+	for id in (actors.keys() if candidates==null else candidates):
 		if id==actor.id: continue
 		var other: Dictionary = actors[id]
 		if diplomacy.hostile(actor.get("faction",""),other.get("faction","")): continue

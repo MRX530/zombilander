@@ -1,5 +1,6 @@
 extends RefCounted
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
@@ -20,6 +21,14 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 	if step_dt<=0.0: return
 	var profiler: Capture = context.get("ai_capture")
 	var timing: int = -1
+	var target_index = EntityIndex.new()
+	var target_by_id: Dictionary = {}
+	if profiler!=null: timing = profiler.stamp()
+	for candidate in context.get("humans",[]):
+		target_index.put(str(candidate.id),candidate.position)
+		target_by_id[str(candidate.id)] = candidate
+	if profiler!=null: profiler.mark("ai.zombie.spatial_index",timing)
+	var local_context: Dictionary = context.duplicate()
 	tick_index += 1
 	var transfers: Array[Dictionary] = []
 	for key in state.active.keys():
@@ -45,7 +54,14 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 				dt = minf(0.25,step_dt+float(z.get("lod_debt",0.0)))
 				z.erase("lod_debt")
 			if profiler!=null: timing = profiler.stamp()
-			var selected: Dictionary = Senses.select_target(z,context)
+			var nearby_targets: Array = []
+			if float(z.get("windup",0.0))>0.0:
+				var victim_id: String = str(z.get("attack_target","player"))
+				if target_by_id.has(victim_id): nearby_targets.append(target_by_id[victim_id])
+			else:
+				for target_id in target_index.query(p,Senses.SIGHT_RANGE): nearby_targets.append(target_by_id[target_id])
+			local_context["humans"] = nearby_targets
+			var selected: Dictionary = Senses.select_target(z,local_context)
 			if profiler!=null: timing = profiler.mark("ai.zombie.target_search",timing)
 			var target: Vector2 = selected.get("position",Vector2.INF)
 			var event: Dictionary = {}

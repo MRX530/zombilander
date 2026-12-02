@@ -1,4 +1,5 @@
 extends SceneTree
+const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
 const Needs = preload("res://scripts/open_world/survivors/needs.gd")
 const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
@@ -16,6 +17,16 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var index = EntityIndex.new()
+	index.put("far",Vector2(20,0))
+	index.put("first",Vector2(-1,0))
+	index.put("edge",Vector2(5,0))
+	check(index.query(Vector2.ZERO,5.0)==["first","edge"],"index radius, negative coordinates and stable ordering")
+	index.put("far",Vector2(2,0))
+	check(index.query(Vector2.ZERO,5.0)==["far","first","edge"],"moving index entry preserves order")
+	index.remove("first")
+	index.put("edge",Vector2(30,0))
+	check(index.query(Vector2.ZERO,5.0)==["far"],"removed and relocated entries excluded")
 	var a: Dictionary = Traits.create(7,"a",Vector2(3,3),Vector2(3,3),"g")
 	var b: Dictionary = Traits.create(7,"b",Vector2(4,3),Vector2(3,3),"g")
 	check(a==Traits.create(7,"a",Vector2(3,3),Vector2(3,3),"g") and a!=b,"seeded traits")
