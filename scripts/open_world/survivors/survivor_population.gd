@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const Strategy = preload("res://scripts/open_world/factions/collective_strategy.gd")
 const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
 const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
@@ -21,6 +22,7 @@ var scheduler = Scheduler.new()
 var perception = HumanSenses.new()
 var cooperation = Cooperation.new()
 var jobs = Jobs.new()
+var strategy = Strategy.new()
 var pending_strikes: Dictionary = {}
 var lod_debts: Dictionary = {}
 var lod_tick: int = 0
@@ -253,6 +255,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	if cooperative: cooperation.begin(active,step_dt)
 	var functional_jobs: bool = bool(context.get("functional_jobs",false))
 	if functional_jobs: jobs.prune(active)
+	var collective: bool = bool(context.get("collective_ai",false))
+	if collective: strategy.step(active,resident_assignments,supplies,cooperation.reports,step_dt)
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
@@ -354,7 +358,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if functional_jobs and threat.is_empty() and not assignment.is_empty():
 				var job_trade: Dictionary = {}
 				if assignment.job=="merchant": job_trade = factions.trade_goal(actor,active,entity_index.query(p,10.0))
-				var work: Dictionary = jobs.choose(actor,assignment,supplies,job_trade,float(context.get("hour",12.0)))
+				var group_plan: Dictionary = strategy.for_actor(actor,assignment) if collective else {}
+				var work: Dictionary = jobs.choose(actor,assignment,supplies,job_trade,float(context.get("hour",12.0)),group_plan)
 				if not work.is_empty(): decision = work
 			if cooperative and threat.is_empty() and str(assignment.get("job",actor.role))=="medic" and float(actor.cooldown)<=0.0:
 				var assistance: Dictionary = cooperation.patient(actor,active,entity_index,factions.diplomacy)
@@ -433,7 +438,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	for id in human_hits:
 		hurt(id,float(human_hits[id]))
 	if profiler!=null: timing = profiler.stamp()
-	factions.step(active,step_dt,available)
+	factions.step(active,step_dt,available,entity_index if collective else null)
 	if profiler!=null: profiler.mark("ai.human.factions_step",timing)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]

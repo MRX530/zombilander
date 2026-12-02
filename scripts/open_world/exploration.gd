@@ -300,7 +300,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"AI09-jobs","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"AI10-collective","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -323,6 +323,7 @@ func sample_diagnostic() -> void:
 			"ai_scheduler":humans.scheduler.stats(),
 			"ai_cooperation":humans.cooperation.stats(),
 			"ai_jobs":humans.jobs.stats(),
+			"ai_collective":humans.strategy.stats(),
 			"ai_navigation":zombies.routes.route_stats(),
 			"travel_m":snappedf(diagnostic_travel,0.01),"new_chunks":presenter.queue.total_built-diagnostic_chunks_start,"new_stages":presenter.completed_stages-diagnostic_stages_start,"prediction_hits_in_capture":presenter.prediction.hits-diagnostic_prediction_hits_start,
 			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
@@ -509,6 +510,7 @@ func _physics_process(delta: float) -> void:
 		context["hour"] = global_sim.clock.hour()
 		zombies.routes.begin_tick()
 		context["advanced_steer"] = zombies.routes.advance
+		context["collective_ai"] = true
 		context["functional_jobs"] = true
 		context["cooperative_ai"] = true
 		context["tactical_combat"] = true

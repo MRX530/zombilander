@@ -45,17 +45,21 @@ func exchange_now(a: Dictionary,b: Dictionary) -> bool:
 	diplomacy.adjust(a.get("faction",""),b.get("faction",""),5.0)
 	return true
 
-func step(actors: Dictionary,dt: float,scope: Dictionary = {}) -> void:
+func step(actors: Dictionary,dt: float,scope: Dictionary = {},index: Variant = null) -> void:
 	territory.update(actors,dt,diplomacy.hostile,scope)
 	clock += dt
 	if clock<4.0: return
 	clock = 0.0
 	var ids: Array = actors.keys()
 	var pressured: Dictionary = {}
+	var ranks: Dictionary = {}
+	for i in range(ids.size()): ranks[ids[i]] = i
 	for i in range(ids.size()):
 		var a: Dictionary = actors[ids[i]]
-		for j in range(i+1,ids.size()):
-			var b: Dictionary = actors[ids[j]]
+		var candidates: Array = ids.slice(i+1) if index==null else index.query(a.position,8.0)
+		for other_id in candidates:
+			if int(ranks.get(other_id,-1))<=i: continue
+			var b: Dictionary = actors[other_id]
 			var af: String = a.get("faction","")
 			var bf: String = b.get("faction","")
 			if af=="" or bf=="": continue

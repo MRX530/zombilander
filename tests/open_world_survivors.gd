@@ -1,4 +1,5 @@
 extends SceneTree
+const Strategy = preload("res://scripts/open_world/factions/collective_strategy.gd")
 const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
 const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
 const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
@@ -23,6 +24,21 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var strategy = Strategy.new()
+	var resident: Dictionary = Traits.create(7,"resident",Vector2.ZERO,Vector2.ZERO,"team")
+	resident.food = 0
+	resident.water = 0
+	resident["faction"] = "f"
+	var collective_stock = Supplies.new()
+	collective_stock.active["home"] = {"position":Vector2.ZERO}
+	collective_stock.stores["home"] = {"food":5,"water":0}
+	var assignment: Dictionary = {"settlement":"s","building":"home","home":Vector2.ZERO}
+	strategy.step({"resident":resident},{"resident":assignment},collective_stock,{},2.0)
+	check(strategy.for_actor(resident,assignment).priority=="water","collective water shortage priority")
+	strategy.step({"resident":resident},{"resident":assignment},collective_stock,{"resident":{"position":Vector2(5,0)}},2.0)
+	check(strategy.for_actor(resident,assignment).priority=="defense","direct reports prioritize defense")
+	strategy.step({}, {},collective_stock,{},2.0)
+	check(strategy.plans.is_empty(),"unloaded group plans cleared")
 	var jobs = Jobs.new()
 	var worker: Dictionary = Traits.create(7,"worker_test",Vector2.ZERO,Vector2.ZERO,"team")
 	worker.hp = 100.0
