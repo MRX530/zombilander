@@ -34,7 +34,7 @@ func clear_at(p: Vector2,buildings: Array,trees: Array,clearance: float) -> bool
 		if p.distance_squared_to(tree_pos)<pow(0.55+clearance,2.0): return false
 	return true
 
-func describe(cell: Vector2i,buildings: Array,trees: Array) -> Dictionary:
+func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) -> Dictionary:
 	var result: Dictionary = {"grass":[],"shrubs":[],"flowers":[]}
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	for kind in range(3):
@@ -56,6 +56,13 @@ func describe(cell: Vector2i,buildings: Array,trees: Array) -> Dictionary:
 			if kind==1: chance = weights.dot(Vector3(0.28,0.66,0.07))*(0.65+patch*0.5)
 			elif kind==2: chance = weights.dot(Vector3(0.42,0.22,0.09))*patch
 			if rng.randf()>chance or not clear_at(p,buildings,trees,clearance): continue
+			var occupied: bool = false
+			for prop in props:
+				var rect: Rect2 = prop.rect
+				if rect.grow(clearance).has_point(p):
+					occupied = true
+					break
+			if occupied: continue
 			var palette: Array[Color] = GRASS_COLORS if kind==0 else (SHRUB_COLORS if kind==1 else FLOWER_COLORS)
 			var factor: float = rng.randf_range(0.65,1.40)
 			result[key].append({"position":p,"ground":heights.height_at(p.x,p.y),"scale":factor,"angle":rng.randf_range(0.0,TAU),"color":palette[rng.randi_range(0,palette.size()-1)]})

@@ -11,6 +11,8 @@ const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
+const RoadsideLayout = preload("res://scripts/open_world/generation/roadside_layout.gd")
+const RoadsideVisual = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 var world: WorldModel
 var field: HeightField
@@ -18,6 +20,7 @@ var regions: BiomeField
 var roads: RoadNetwork
 var vegetation: Vegetation
 var ground_cover: CoverLayout
+var roadside: RoadsideLayout
 var presented: Dictionary = {}
 const BuildQueue = preload("res://scripts/open_world/streaming/chunk_build_queue.gd")
 const NodeCache = preload("res://scripts/open_world/streaming/chunk_node_cache.gd")
@@ -42,6 +45,7 @@ func setup(model: WorldModel) -> void:
 	roads = RoadNetwork.new(world.world_seed)
 	vegetation = Vegetation.new(world.world_seed)
 	ground_cover = CoverLayout.new(world.world_seed)
+	roadside = RoadsideLayout.new(world.world_seed)
 	trunk_mesh = CylinderMesh.new()
 	trunk_mesh.top_radius = 0.13
 	trunk_mesh.bottom_radius = 0.24
@@ -96,6 +100,8 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	for child in chunk.get_children():
 		if child.has_meta("building_id"):
 			child.set_detail(tier==DetailPolicy.NEAR)
+		elif child.has_meta("roadside_prop"):
+			child.set_detail(tier)
 		elif child.has_meta("ground_cover"):
 			child.set_detail(tier)
 		elif child.has_meta("tree_crown"):
@@ -134,7 +140,13 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var trees: Array[Dictionary] = vegetation.describe(cell,buildings)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
-	var cover_data: Dictionary = ground_cover.describe(cell,buildings,trees)
+	var props: Array[Dictionary] = roadside.describe(cell,buildings,trees)
+	chunk.set_meta("roadside_props",props)
+	for descriptor in props:
+		var prop = RoadsideVisual.new()
+		chunk.add_child(prop)
+		prop.setup(cell,descriptor)
+	var cover_data: Dictionary = ground_cover.describe(cell,buildings,trees,props)
 	chunk.set_meta("cover_data",cover_data)
 	var cover = CoverVisual.new()
 	chunk.add_child(cover)

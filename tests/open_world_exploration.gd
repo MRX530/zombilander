@@ -2,6 +2,7 @@ extends SceneTree
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const Cover = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
+const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -28,13 +29,25 @@ func run() -> void:
 	var cover_total: int = 0
 	var cover_ok: bool = true
 	var cover_layout = Cover.new(scene.world_seed)
+	var roadside = Roadside.new(scene.world_seed)
+	var prop_total: int = 0
+	var props_ok: bool = true
 	for cell in presenter.presented:
 		var chunk: Node3D = presenter.presented[cell]
 		var trees: Array = chunk.get_meta("trees")
 		var buildings: Array = scene.world.active[cell].buildings
 		if trees!=vegetation.describe(cell,buildings): clear = false
 		var cover: Dictionary = chunk.get_meta("cover_data")
-		if cover!=cover_layout.describe(cell,buildings,trees): cover_ok = false
+		var props: Array = chunk.get_meta("roadside_props")
+		if props!=roadside.describe(cell,buildings,trees) or props.size()>Roadside.MAX_PROPS: props_ok = false
+		prop_total += props.size()
+		var prop_nodes: int = 0
+		for child in chunk.get_children():
+			if child.has_meta("roadside_prop"):
+				prop_nodes += 1
+				if child.find_children("*","StaticBody3D",true,false).is_empty(): props_ok = false
+		if prop_nodes!=props.size(): props_ok = false
+		if cover!=cover_layout.describe(cell,buildings,trees,props): cover_ok = false
 		for kind in cover:
 			for item in cover[kind]:
 				cover_total += 1
@@ -50,6 +63,13 @@ func run() -> void:
 				if d.x<half.x and d.y<half.y: clear = false
 	check(clear and total>0,"vegetation deterministic and avoids roads and buildings")
 	check(cover_ok and cover_total>100,"dense deterministic ground cover outside reserved areas")
+	check(props_ok and prop_total>0,"deterministic roadside props with solid bodies")
+	scene.zombies.update_obstacles()
+	var obstacles_ok: bool = true
+	for cell in presenter.presented:
+		for prop in presenter.presented[cell].get_meta("roadside_props",[]):
+			if prop.solid and not scene.zombies.routes.blocked_point(prop.position): obstacles_ok = false
+	check(obstacles_ok,"NPC routes account for roadside solids")
 	for i in range(4): await physics_frame
 	for i in range(50):
 		await physics_frame

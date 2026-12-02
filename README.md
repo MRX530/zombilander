@@ -94,3 +94,6 @@ Iconos SVG originales (mochila, correr, ataque, recoger, descanso, guardar/carga
 
 ### AV03 — superficies y carreteras
 Material espacial exclusivo del mundo abierto: texturas distintas de suelo y asfalto, manchas, gravilla, fisuras estilizadas, bordes de carretera definidos por distancia interpolada y pintura vial desgastada. UV local periódico para conservar continuidad con origen flotante. Misma malla de 512 triángulos y colisiones; sin cambios de semillas o población. Pruebas de continuidad y ausencia de carreteras falsas actualizadas. Pendiente CI y captura real.
+
+### AV05 — mobiliario y vehículos
+Pickup, deportivo y camión importados del paquete existente; normalización a dimensiones objetivo, ruedas conservadas, materiales apagados. Postes, señales, vallas, contenedores y barriles deterministas junto a caminos y edificios. Colisiones y obstáculos de navegación, exclusión de vegetación y cruces, límite de 12 por chunk, detalle reducido lejos. No son conducibles ni saqueables todavía. Pendiente compilación y prueba visual.

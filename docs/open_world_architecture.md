@@ -133,3 +133,6 @@ HUD compacto, mochila desplazable, jugador con modelo importado, orientación de
 
 ### AV04 — vegetación ambiental
 Hierba, arbustos y flores pequeñas por bioma, distribución determinista en grupos, exclusión de carreteras y edificios, tres lotes MultiMesh por chunk, viento suave y reducción de densidad por LOD. Copas de árboles variadas y lobos adicionales cercanos; árboles, colisiones y partidas existentes conservados. Pruebas automatizadas de distribución, límites y LOD ampliadas. Pendiente CI y validación visual/física.
+
+## AV05 — mobiliario urbano
+`roadside_layout.gd` genera props estables con huella rectangular, prueba de pendiente, separación de edificios/árboles y límites de chunk; deja intersecciones libres. `roadside_visual.gd` reutiliza vehículos ya incluidos y materiales/mallas simples; los sólidos se registran también en rutas locales. La cobertura vegetal excluye las huellas. Sin alterar el formato de guardado ni crear nuevos inventarios. Postes sin tendido eléctrico y vehículos estáticos; CI y revisión de alineación/colisiones reales pendientes.
