@@ -29,3 +29,6 @@ Diez niveles con composición predeterminada por proporciones y orden reproducib
 
 ### MVP 1.2: combate
 Golpes de bate/hacha con preparación de 0.10/0.18 s y dirección fija hasta el impacto, cancelación por esquiva o daño, daño reducido a objetivos secundarios, colisiones dinámicas antes de elegir blancos. Los enemigos muestran sectores de peligro reales, con recuperación tras golpear. El Coloso alterna impacto circular y barrido amplio; bajo 50% de vida se mueve y ataca más rápido. La advertencia permanece incluso con efectos reducidos. Ataques pendientes y patrones se guardan durante la noche. Valores pendientes de balance humano.
+
+### MVP 1.3: inteligencia artificial
+Selección de objetivos por visibilidad, salud, tipo, memoria y distribución de amenazas; corredores/saqueadores se acercan por carriles laterales y gritones siguen el asalto. Brutos y Colosos presionan el refugio. Compañeros reevalúan amenazas, evitan sectores de ataques anunciados, protegen al jugador, reservan botín, respetan órdenes y el médico puede atender durante la noche si la zona es segura. Facciones eligen acciones económicas por necesidades, reputación y amenazas, y sus representantes usan navegación. Se conserva la simulación económica existente; no se incorporan ejércitos físicos ni aprendizaje automático.

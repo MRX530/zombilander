@@ -2,6 +2,8 @@ extends Node3D
 const Arena = preload("res://scripts/arena.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const Factions = preload("res://scripts/factions.gd")
+const Navigation = preload("res://scripts/navigation.gd")
+const AINavigation = preload("res://scripts/ai_navigation.gd")
 const COLORS = [Color("#a6c18b"),Color("#d2ad72"),Color("#83b8d0")]
 var actors: Array[Dictionary] = []
 var game
@@ -102,6 +104,10 @@ func step(delta: float) -> void:
 		var direction = target-body.position
 		var moving = direction.length()>0.20
 		if moving:
-			body.position = body.position.move_toward(target,2.0*delta)
-			body.look_at(body.position+direction)
+			target = Navigation.free_point(target,game.ai_navigation.all_rects())
+			var waypoint: Vector3 = game.ai_navigation.steer(body.position,target,actor,delta)
+			var previous = body.position
+			body.position = AINavigation.move_safe(previous,(waypoint-previous).limit_length(2.0*delta),game.ai_navigation.all_rects())
+			moving = body.position.distance_squared_to(previous)>0.000001
+			if moving: body.look_at(body.position+(body.position-previous))
 		actor["visual"].animate(moving,delta)

@@ -105,6 +105,8 @@ static func valid_night(n,roster: int) -> bool:
 		if not number(e.get("hp"),0.001,2000) or not number(e.get("max_hp"),e.hp,2000): return false
 		for key in ["cooldown","stagger","windup","memory_clock"]:
 			if not number(e.get(key),0,10.0): return false
+		if e.has("lane") and (not e.lane is int or not number(e.lane,0,3)): return false
+		if e.has("remembered_actor") and (not e.remembered_actor is int or not number(e.remembered_actor,-2,roster-1)): return false
 		if e.has("pattern"):
 			for key in ["pattern","sequence","barrier_id"]:
 				if not e.get(key) is int: return false
@@ -115,7 +117,7 @@ static func valid_night(n,roster: int) -> bool:
 static func capture_night(game) -> Dictionary:
 	var active = []
 	for e in game.enemies:
-		active.append({"p":e.node.position,"yaw":e.node.rotation.y,"kind":e.kind,"kind_name":e.kind_name,"hp":e.hp,"max_hp":e.max_hp,"cooldown":e.cooldown,"stagger":e.stagger,"windup":e.windup,"attack_player":e.attack_player,"attack_ally":e.attack_ally,"memory_clock":e.memory_clock,"last_seen":e.last_seen,"pattern":e.pattern,"sequence":e.sequence,"barrier_id":e.barrier_id})
+		active.append({"p":e.node.position,"yaw":e.node.rotation.y,"kind":e.kind,"kind_name":e.kind_name,"hp":e.hp,"max_hp":e.max_hp,"cooldown":e.cooldown,"stagger":e.stagger,"windup":e.windup,"attack_player":e.attack_player,"attack_ally":e.attack_ally,"memory_clock":e.memory_clock,"last_seen":e.last_seen,"pattern":e.pattern,"sequence":e.sequence,"barrier_id":e.barrier_id,"lane":e.lane,"remembered_actor":e.remembered_actor})
 	return {"kills_at_dusk":game.kills_at_dusk,"pending":game.pending,"spawn_slot":game.spawn_slot,"spawn_clock":maxf(-5.0,game.spawn_clock),"attack_clock":game.attack_clock,"melee_clock":game.melee_clock,"melee_weapon":game.melee_weapon,"melee_direction":game.melee_direction,"reload_clock":game.armory.reload_clock,"invulnerability":game.player_invulnerability,"rng_state":game.rng.state,"plan":game.wave_plan.duplicate(true),"enemies":active}
 
 static func capture(game) -> Dictionary:

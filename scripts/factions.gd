@@ -27,6 +27,22 @@ func relation(index: int) -> String:
 		return "hostiles"
 	return "neutrales"
 
+func choose_action(index: int,day: int) -> String:
+	var s = groups[index]
+	if s.food<6: return "Recolectar"
+	var threat = 0.0
+	for other in range(3):
+		if other!=index: threat += maxf(0.0,-float(bilateral(index,other))-20.0)*0.35
+	var scores = {"Recolectar":maxf(0.0,18.0-s.food)*2.5+maxf(0.0,10.0-s.wood)+maxf(0.0,8.0-s.metal)+5.0,"Explorar":6.0,"Construir":-100.0,"Protegerse":threat+(20.0 if day%5==0 else 0.0),"Apoyar":-100.0,"Incursión":-100.0,"Comerciar":8.0}
+	if s.wood>=4 and s.metal>=2 and s.influence<35: scores.Construir = 12.0+(35-s.influence)*0.55
+	if reputation[index]>=30 and s.wood>=6 and s.metal>=3: scores.Apoyar = 24.0+float(reputation[index])*0.09
+	if reputation[index]<=-25 and s.metal>=5 and s.food>=12 and s.population>=3: scores.Incursión = 18.0-float(reputation[index])*0.25
+	if s.food<12: scores.Comerciar += 8.0
+	var best = "Recolectar"
+	for action in ACTIONS:
+		if scores[action]>scores[best]: best = action
+	return best
+
 func advance_day(day: int, seed_value: int) -> void:
 	if day<=simulated_day:
 		return
@@ -36,27 +52,17 @@ func advance_day(day: int, seed_value: int) -> void:
 	for i in range(groups.size()):
 		var s = groups[i]
 		s.food = maxi(0,int(s.food)-maxi(1,ceili(float(s.population)/3.0)))
-		if s.food<6:
-			s.action = "Recolectar"
+		s.action = choose_action(i,day)
+		if s.action=="Recolectar" and s.food<6:
 			s.food += 7+rng.randi_range(0,3)
-		elif reputation[i]<=-25 and s.metal>=3:
-			s.action = "Incursión"
+		elif s.action=="Incursión":
 			s.metal -= 2
-		elif day%5==0:
-			s.action = "Protegerse"
+		elif s.action in ["Protegerse","Apoyar"]:
 			s.influence += 1
-		elif reputation[i]>=30 and s.wood>=6 and s.metal>=3:
-			s.action = "Apoyar"
-			s.influence += 1
-		elif s.wood<8 or s.metal<5 or day%3==1:
-			s.action = "Recolectar"
-		elif s.influence<35 and s.wood>=4 and s.metal>=2:
-			s.action = "Construir"
+		elif s.action=="Construir":
 			s.wood -= 4
 			s.metal -= 2
 			s.influence += 4
-		else:
-			s.action = "Explorar" if rng.randf()<0.5 else "Comerciar"
 		if s.action=="Recolectar" or s.action=="Explorar":
 			s.wood += 6 if i==0 else 2
 			s.metal += 5 if i==1 else 2
@@ -196,6 +202,22 @@ func resolve_diplomacy(day: int,rng: RandomNumberGenerator) -> void:
 	last_event = ""
 	var a = day%3
 	var b = (a+1)%3
+	# Choose the strongest available diplomatic opportunity, with the daily
+	# rotation as deterministic tie-breaker.
+	var best = -INF
+	for offset in range(3):
+		var candidate = (day+offset)%3
+		var other = (candidate+1)%3
+		var relation_score = bilateral(candidate,other)
+		var l = groups[candidate]
+		var rr = groups[other]
+		var utility = 0.0
+		if relation_score<=-35 and l.metal>=4 and rr.wood>=4: utility = 40.0-float(relation_score)*0.3
+		elif relation_score>=-15 and l.wood>=7 and rr.metal>=7: utility = 10.0+float(relation_score)*0.15+maxf(0.0,15.0-l.metal)*0.4
+		if utility>best:
+			best = utility
+			a = candidate
+			b = other
 	var left = groups[a]
 	var right = groups[b]
 	var index = pair_index(a,b)

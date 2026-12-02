@@ -566,7 +566,7 @@ func tick_melee(delta: float) -> void:
 	for index in targets:
 		var direction = CombatGeometry.flat(enemies[index].node.position-player.position).normalized()
 		var falloff = 1.0 if index==primary else (0.70 if axe else 0.80)
-		damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035)*falloff,direction*(1.35 if axe else 1.05))
+		damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035)*falloff,direction*(1.35 if axe else 1.05),true)
 		survival.gain("combat",1)
 
 func ranged_attack() -> void:
@@ -579,7 +579,7 @@ func ranged_attack() -> void:
 	var hit = CombatGeometry.first_hit(player.position,direction,positions,radii,13.0)
 	var barrier_distance = district.ray_distance(player.position,direction,defenses.ray_distance(player.position,direction,float(hit.distance)))
 	if hit.index>=0 and barrier_distance>=float(hit.distance)-0.001:
-		damage_enemy(hit.index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*0.55)
+		damage_enemy(hit.index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*0.55,true)
 		survival.gain("combat",1)
 	if barrier_distance>0.1:
 		create_tracer(player.position+Vector3(0,0.9,0),direction,barrier_distance)
@@ -606,12 +606,16 @@ func update_tracers(delta: float) -> void:
 			tracer["node"].queue_free()
 			tracers.remove_at(i)
 
-func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
+func damage_enemy(index: int, amount: float, impulse: Vector3, player_hit: bool = false) -> void:
 	if index<0 or index>=enemies.size() or amount<=0.0 or not is_finite(amount):
 		return
 	var e = enemies[index]
 	var node = e["node"] as Node3D
 	e["hp"] -= amount
+	if player_hit:
+		e.memory_clock = EnemyBrain.MEMORY
+		e.last_seen = player.position
+		e.remembered_actor = -1
 	e["visual"].react_hit()
 	combat_fx.burst(node.position+Vector3(0,0.95,0),Color("#796150"),7)
 	audio_feedback.play_at("hit",node.position)
@@ -752,11 +756,11 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 		if faction>=0 and faction<Factions.NAMES.size():
 			kind_name = "SAQUEADOR · "+Factions.NAMES[faction]
 	var warning = Pattern.make_warning(node)
-	var enemy = {"pattern":Pattern.NONE,"sequence":0,"barrier_id":-1,"warning":warning,"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
+	var enemy = {"lane":slot%4,"pattern":Pattern.NONE,"sequence":0,"barrier_id":-1,"warning":warning,"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
 	if not restored.is_empty():
 		for key in ["hp","max_hp","cooldown","stagger","windup","attack_player","attack_ally","memory_clock","last_seen","kind_name"]:
 			enemy[key] = restored[key]
-		for key in ["pattern","sequence","barrier_id"]:
+		for key in ["pattern","sequence","barrier_id","lane","remembered_actor"]:
 			if restored.has(key): enemy[key] = restored[key]
 		if enemy.windup>0.0 and enemy.pattern!=Pattern.NONE:
 			Pattern.show_warning(warning,enemy.pattern,enemy.kind==3 and enemy.hp<=enemy.max_hp*0.5)
@@ -810,7 +814,8 @@ func update_enemies(delta: float) -> void:
 					break
 		if d.length()>reach or actor==-3:
 			var sep = EnemyBrain.separation(enemies,cells,i,p)
-			var destination: Vector3 = ai_navigation.steer(p,target,e,delta)
+			var approach = EnemyBrain.approach(self,e,p,target,actor)
+			var destination: Vector3 = ai_navigation.steer(p,approach,e,delta)
 			var steering = destination-p
 			steering.y = 0.0
 			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*frenzy*delta,steering.length())

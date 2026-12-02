@@ -4,6 +4,7 @@ const Arena = preload("res://scripts/arena.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 const AINavigation = preload("res://scripts/ai_navigation.gd")
 const Traits = preload("res://scripts/npc_traits.gd")
+const Pattern = preload("res://scripts/attack_pattern.gd")
 const NAMES = ["Mara", "Elías", "Noa", "Vera"]
 const POLICIES = ["Autónomo", "Defender", "Recolectar", "Seguir", "Patrullar", "Retirarse"]
 var rally: Vector3 = Vector3(0,0,2)
@@ -64,7 +65,7 @@ func role_count(role: int) -> int:
 	return count
 
 func set_rally(position: Vector3) -> void:
-	rally = Navigation.free_point(position)
+	rally = Navigation.free_point(position,game.ai_navigation.all_rects())
 	policy = 1
 	think_clock = 0.0
 	game.notify("Aliados: defender punto marcado.")
@@ -92,9 +93,9 @@ func nearest_pickup(p: Vector3, require_los: bool = false, member_index: int = -
 		var d = p.distance_to(item.position)
 		if member_index>=0:
 			for j in range(members.size()):
-				if j!=member_index and members[j]["action"]=="Recolectar" and item.position.distance_to(members[j]["target"])<0.3:
+				if j!=member_index and members[j].hp>0.0 and members[j]["action"]=="Recolectar" and item.position.distance_to(members[j]["target"])<0.3:
 					d += 8.0
-		if d < distance and (not require_los or not Navigation.blocked(p,item.position)):
+		if d < distance and (not require_los or not Navigation.blocked(p,item.position,game.ai_navigation.all_rects())):
 			distance = d
 			index = i
 	return index
@@ -123,29 +124,54 @@ func follow_position(index: int) -> Vector3:
 	var forward = formation_forward
 	var side = Vector3(-forward.z,0,forward.x)
 	var lateral = -1.5 if index%2==0 else 1.5
-	return Navigation.free_point(game.player.position-forward*(2.0+float(floori(index/2.0))*1.1)+side*lateral)
+	return Navigation.free_point(game.player.position-forward*(2.0+float(floori(index/2.0))*1.1)+side*lateral,game.ai_navigation.all_rects())
 
 func select_enemy(m: Dictionary,p: Vector3) -> int:
-	var previous = enemy_by_id(m["enemy_id"])
-	if previous>=0 and p.distance_to(game.enemies[previous]["node"].position)<15.0 and (policy!=1 or game.enemies[previous]["node"].position.distance_to(rally)<11.0):
-		return previous
 	var selected = -1
 	var best_score = INF
 	for i in range(game.enemies.size()):
-		var pos: Vector3 = game.enemies[i]["node"].position
+		var enemy = game.enemies[i]
+		var pos: Vector3 = enemy.node.position
 		var distance = pos.distance_to(p)
-		if distance>18.0 or (policy==1 and pos.distance_to(rally)>11.0):
-			continue
+		if distance>18.0 or (policy==1 and pos.distance_to(rally)>11.0): continue
 		var score = distance+minf(pos.distance_to(game.player.position),pos.distance_to(Arena.HOUSE))*0.40
-		if game.enemies[i]["windup"]>0.0 and game.enemies[i]["attack_player"]:
-			score -= 4.0
+		if enemy.windup>0.0 and enemy.attack_player: score -= 5.5
+		if enemy.windup>0.0 and enemy.attack_ally>=0: score -= 2.0
+		if enemy.kind==5: score -= 2.3
+		if enemy.kind==3 and m.role==0: score -= 1.8
+		if enemy.hp<30.0: score -= 1.4
+		if enemy.node.get_instance_id()==m.enemy_id: score -= 1.2
+		if Navigation.blocked(p,pos,game.ai_navigation.all_rects()): score += 2.0
 		for other in members:
-			if other["node"]!=m["node"] and other["enemy_id"]==game.enemies[i]["node"].get_instance_id():
-				score += 2.0
+			if other.hp>0.0 and other.node!=m.node and other.enemy_id==enemy.node.get_instance_id(): score += 2.5
 		if score<best_score:
 			best_score = score
 			selected = i
 	return selected
+
+func hazard_score(p: Vector3) -> float:
+	var risk = 0.0
+	for e in game.enemies:
+		if e.windup<=0.0 or e.windup>1.3: continue
+		if Pattern.contains(e.node.position,-e.node.global_basis.z,p,e.pattern) and not Navigation.blocked(e.node.position,p,game.ai_navigation.all_rects()):
+			risk += 4.0 if e.kind==3 else 2.0
+	return risk
+
+func evasive_position(p: Vector3) -> Vector3:
+	var danger = hazard_score(p)
+	if danger<=0.0: return p
+	var best = p
+	var score = danger*12.0
+	var rects: Array = game.ai_navigation.all_rects()
+	for i in range(12):
+		var angle = TAU*float(i)/12.0
+		var q = Navigation.free_point(p+Vector3(cos(angle),0,sin(angle))*2.8,rects)
+		if Navigation.blocked(p,q,rects): continue
+		var cost = hazard_score(q)*12.0+Traits.danger_score(q,game.enemies)*2.0+p.distance_to(q)*0.2
+		if cost<score:
+			score = cost
+			best = q
+	return best
 
 func decide(m: Dictionary, index: int) -> void:
 	var p: Vector3 = m["node"].position
@@ -168,6 +194,17 @@ func decide(m: Dictionary, index: int) -> void:
 		m["recovering"] = false
 		if policy==3 and p.distance_to(game.player.position)>3.2 and nearest_enemy(p,2.5)<0:
 			chosen = "Seguir"
+		elif role==3 and policy==0 and m.cooldown<=0.0 and treatment_target(index)!=-2 and nearest_enemy(p,3.8)<0:
+			var patient = treatment_target(index)
+			var patient_pos = treatment_position(patient)
+			if Traits.danger_score(patient_pos,game.enemies)<0.9:
+				chosen = "Curar"
+				m.treatment = patient
+				target = patient_pos
+			elif enemy>=0:
+				chosen = "Defender"
+				m.enemy_id = game.enemies[enemy].node.get_instance_id()
+				target = game.enemies[enemy].node.position
 		elif enemy>=0:
 			chosen = "Defender"
 			m["enemy_id"] = game.enemies[enemy]["node"].get_instance_id()
@@ -225,7 +262,7 @@ func decide(m: Dictionary, index: int) -> void:
 	if chosen!="Recolectar":
 		m["pickup_id"] = 0
 	m["action"] = chosen
-	target = Navigation.free_point(target)
+	target = Navigation.free_point(target,game.ai_navigation.all_rects())
 	if previous_action!=chosen or target.distance_to(m["target"])>0.8 or p.distance_to(m["waypoint"])<0.22:
 		m["waypoint"] = game.ai_navigation.next_waypoint(p,target)
 	m["target"] = target
@@ -236,13 +273,13 @@ func escape_target(p: Vector3,preferred: Vector3,index: int) -> Vector3:
 	for i in range(8):
 		var angle = TAU*float(i)/8.0
 		options.append(p+Vector3(cos(angle),0,sin(angle))*6.0)
-	var selected = Navigation.free_point(preferred)
+	var selected = Navigation.free_point(preferred,game.ai_navigation.all_rects())
 	var score = INF
 	for raw in options:
-		var point = Navigation.free_point(raw)
+		var point = Navigation.free_point(raw,game.ai_navigation.all_rects())
 		var risk = Traits.danger_score(point,game.enemies)*12.0
 		var cost = p.distance_to(point)*0.28+point.distance_to(preferred)*0.16+risk
-		if Navigation.blocked(p,point):
+		if Navigation.blocked(p,point,game.ai_navigation.all_rects()):
 			cost += 2.0
 		for i in range(members.size()):
 			if i!=index and members[i]["hp"]>0.0 and point.distance_to(members[i]["node"].position)<1.0:
@@ -291,15 +328,17 @@ func step(delta: float) -> void:
 		var target: Vector3 = m["target"]
 		var role = int(m["role"])
 		var enemy_index = nearest_enemy(p,2.0)
-		var holding_melee = m["action"]!="Retirarse" and game.phase==2 and enemy_index>=0
-		if holding_melee:
-			var threat = game.enemies[enemy_index]
-			if threat["windup"]>0.0 and threat["attack_ally"]==i and m["cooldown"]>0.0:
-				var away = (p-threat["node"].position).normalized()
-				body.position = AINavigation.move_safe(p,away*5.0*delta,game.ai_navigation.all_rects())
-				visual.animate(true,delta)
+		var holding_melee = m["action"] not in ["Retirarse","Curar"] and game.phase==2 and enemy_index>=0
+		if game.phase==2 and hazard_score(p)>0.0:
+			var evade = evasive_position(p)
+			if evade.distance_to(p)>0.1:
+				body.position = AINavigation.move_safe(p,(evade-p).limit_length(6.0*delta),game.ai_navigation.all_rects())
+				m.route_clock = 0.0
+				visual.animate(body.position.distance_to(p)>0.001,delta)
 				continue
 		if holding_melee and m["cooldown"]<=0.0:
+			var preferred = enemy_by_id(m.enemy_id)
+			if preferred>=0 and game.enemies[preferred].node.position.distance_to(p)<2.0 and not Navigation.blocked(p,game.enemies[preferred].node.position,game.ai_navigation.all_rects()): enemy_index = preferred
 			var enemy = game.enemies[enemy_index]["node"] as Node3D
 			var aim = enemy.position-p
 			aim.y = 0
@@ -315,7 +354,7 @@ func step(delta: float) -> void:
 				if game.collect_pickup(pickup,true):
 					m["experience"] = minf(100.0,float(m["experience"])+0.5)
 				m["pickup_id"] = 0
-		if m["action"] == "Reparar" and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
+		if m["action"] == "Reparar" and game.phase==1 and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
 			game.wood -= 2
 			game.house_hp = minf(game.house_max,game.house_hp+(35 if role==1 else 25))
 			m["cooldown"] = 5.0
@@ -323,7 +362,7 @@ func step(delta: float) -> void:
 		if m["action"] == "Retirarse" and game.phase==1 and p.distance_to(Arena.BENCH)<3.0:
 			m["hp"] = minf(100.0,float(m["hp"])+delta*6.0)
 			m["morale"] = minf(100.0,float(m["morale"])+delta*10.0)
-		if m["action"]=="Curar" and m["cooldown"]<=0.0 and p.distance_to(treatment_position(m["treatment"]))<1.6:
+		if m["action"]=="Curar" and m["cooldown"]<=0.0 and p.distance_to(treatment_position(m["treatment"]))<1.6 and not Navigation.blocked(p,treatment_position(m["treatment"]),game.ai_navigation.all_rects()):
 			var patient = int(m["treatment"])
 			if patient==-1:
 				game.player_hp = minf(100.0,game.player_hp+15.0)
@@ -335,8 +374,8 @@ func step(delta: float) -> void:
 			m["experience"] = minf(100.0,float(m["experience"])+1.0)
 			game.notify("El médico atendió a un superviviente.")
 		var waypoint: Vector3 = m["waypoint"]
-		if p.distance_to(waypoint)<0.22 and p.distance_to(target)>0.85:
-			waypoint = game.ai_navigation.next_waypoint(p,target)
+		if not holding_melee and p.distance_to(target)>0.85:
+			waypoint = game.ai_navigation.steer(p,target,m,delta)
 			m["waypoint"] = waypoint
 		var direction = waypoint-p
 		direction.y = 0.0
@@ -378,6 +417,7 @@ func hurt(index: int, amount: float) -> void:
 		return
 	var m = members[index]
 	var was_alive = float(m["hp"])>0.0
+	m.visual.react_hit()
 	m["hp"] = maxf(0.0,float(m["hp"])-amount)
 	if was_alive and float(m["hp"])<=0.0:
 		for other in members:
