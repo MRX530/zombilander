@@ -30,3 +30,5 @@ Primera implementación, no validada en el editor Unity ni compilada en este ent
 En Unity, ejecutar Zombilander > Validate alpha (comprobaciones de reglas y escena; no sustituye Play Mode). Alternativa por CLI: `Unity.exe -batchmode -nographics -quit -projectPath <ruta> -executeMethod Zombilander.Editor.AlphaValidation.Run -logFile alpha-validation.log`.
 
 Prueba manual: iniciar Normal; recoger materiales; verificar que E/Q/F solo funcionan cerca de la mesa; atacar a un zombi sin atravesar paredes; completar dos noches; confirmar escalada, pausa, derrota, récord y retorno al menú. Repetir con los dos modelos instalados. Exportar Windows x86_64 con Arena en Build Profiles. No declarar release validada antes de completar estas pruebas.
+
+El menú `Zombilander > Build Windows alpha (development)` ejecuta el validador y genera `Builds/Windows/Zombilander.exe` si está instalado Windows Build Support. Los menús Download survivor / Download zombies abren las páginas oficiales; la instalación de los FBX sigue siendo local. No se ha generado un ejecutable en esta sesión.

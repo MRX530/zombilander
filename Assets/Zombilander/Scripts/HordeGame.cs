@@ -121,12 +121,13 @@ namespace Zombilander
         private void BeginDay()
         {
             phase=Phase.Preparation; remaining=35; pending=0;
+            attackCooldown=.25f;
             sun.color=new Color(1,.89f,.73f); sun.intensity=1.3f;
             RenderSettings.ambientLight=new Color(.55f,.58f,.59f);
             // Limit unused stockpiles; every new day provides a fixed budget.
             foreach(var item in pickups) if(item.Root!=null) Destroy(item.Root.gameObject);
             pickups.Clear();
-            for(int i=0;i<9;i++)
+            for(int i=0;i<12;i++)
             {
                 Vector3 p;
                 do { p=new Vector3(Random.Range(-15f,15f),0,Random.Range(-15f,15f)); }
