@@ -412,8 +412,15 @@ func _physics_process(delta: float) -> void:
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	noise_clock = maxf(0.0,noise_clock-delta)
 	# Cancel before advancing the contact clock when a modal blocks combat.
-	if survival_hud.bag.visible or driving:
+	if survival_hud.bag.visible:
 		_clear_attack_input()
+	elif driving:
+		# Preserve the steering stick while rejecting combat in a vehicle.
+		desktop_fire_buffer = 0.0
+		touch.consume_fire()
+		if melee.active():
+			melee.cancel()
+			player_visual.cancel_strike()
 	var contact: bool = melee.advance(delta)
 	if health>0.0:
 		if direction.length_squared()>0.01:
