@@ -24,6 +24,10 @@ var wildlife: Wildlife
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 var capture = Capture.new()
+var diagnostic_travel: float = 0.0
+var diagnostic_chunks_start: int = 0
+var diagnostic_stages_start: int = 0
+var diagnostic_prediction_hits_start: int = 0
 var quality = Quality.new(OS.has_feature("mobile"))
 var previous_scale: float = 1.0
 var previous_msaa: int = Viewport.MSAA_DISABLED
@@ -234,8 +238,14 @@ func _process(delta: float) -> void:
 
 func start_diagnostic() -> void:
 	if capture.active: return
+	diagnostic_travel = 0.0
+	diagnostic_chunks_start = presenter.queue.total_built
+	diagnostic_stages_start = presenter.completed_stages
+	diagnostic_prediction_hits_start = presenter.prediction.hits
+	presenter.queue.peak_usec = 0
+	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-tree-animation"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT-validation"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -255,6 +265,7 @@ func sample_diagnostic() -> void:
 			"nodes":get_tree().get_node_count(),
 			"static_memory_mb":snappedf(Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,0.1),
 			"video_memory_mb":snappedf(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))/1048576.0,0.1),
+			"travel_m":snappedf(diagnostic_travel,0.01),"new_chunks":presenter.queue.total_built-diagnostic_chunks_start,"new_stages":presenter.completed_stages-diagnostic_stages_start,"prediction_hits_in_capture":presenter.prediction.hits-diagnostic_prediction_hits_start,
 			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
 			"prediction_hits":presenter.prediction.hits,"prediction_ready":presenter.prediction.ready.size(),"prediction_jobs":presenter.prediction.completed,
 			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
@@ -304,6 +315,7 @@ func _physics_process(delta: float) -> void:
 	player.move_input(direction,sprinting,delta)
 	presenter.predict(pos,Vector2(direction.x,direction.z))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
+	if capture.active: diagnostic_travel += travel
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))

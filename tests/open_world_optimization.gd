@@ -43,6 +43,17 @@ func run() -> void:
 	check(is_equal_approx(profile.render_scale(true),0.65),"low mobile reduces only 3D buffer")
 	var prepared: Dictionary = Prediction.prepare(194,Vector2i(-1,2))
 	check(prepared.mesh.cell==Vector2i(-1,2) and prepared.has("cover") and prepared.has("props"),"data-only predictive chunk preparation")
+	var prediction = Prediction.new()
+	prediction.enabled = true
+	prediction.request(194,Vector2i(-1,2))
+	var deadline: int = Time.get_ticks_msec()+10000
+	while prediction.worker!=null and Time.get_ticks_msec()<deadline:
+		prediction.poll()
+		await process_frame
+	var threaded: Dictionary = prediction.take(Vector2i(-1,2))
+	check(not threaded.is_empty() and threaded==prepared,"background data is deterministic and available")
+	prediction.stop()
+	check(prediction.worker==null and prediction.ready.is_empty(),"worker cleanup and bounded cache")
 	var queue = BuildQueue.new()
 	var built: Array[Vector2i] = []
 	queue.refresh({Vector2i(2,0):{},Vector2i.ZERO:{},Vector2i(1,0):{}},{},Vector2i.ZERO)

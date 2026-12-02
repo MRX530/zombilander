@@ -76,6 +76,14 @@ func summary() -> Dictionary:
 		frame_summary["median_ms"] = snappedf(sorted[floori((sorted.size()-1)*0.5)],0.01)
 		frame_summary["p95_ms"] = snappedf(sorted[floori((sorted.size()-1)*0.95)],0.01)
 		frame_summary["max_ms"] = snappedf(sorted[-1],0.01)
+		var slow: int = 0
+		var severe: int = 0
+		for ms in frames:
+			if ms>33.34: slow += 1
+			if ms>50.0: severe += 1
+		frame_summary["frames_over_33ms"] = slow
+		frame_summary["frames_over_50ms"] = severe
+		frame_summary["sampled_frames"] = frames.size()
 	var sections: Dictionary = {}
 	for name in timings:
 		var entry: Dictionary = timings[name]
