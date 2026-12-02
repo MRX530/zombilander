@@ -85,7 +85,7 @@ func _ready() -> void:
 	diagnostic_report.custom_minimum_size = Vector2(280,120)
 	diagnostic_report.hide()
 	bag.add_child(diagnostic_report)
-	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
+	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Desinfectar herida","antiseptic"],["Fabricar desinfectante (2 hierbas, 1 agua)","craft_antiseptic"],["Comer carne cocida","cooked_meat"],["Comer carne cruda (riesgo)","raw_meat"],["Beber agua sucia (riesgo)","dirty_water"],["Cocinar carne en refugio","cook_meat"],["Preparar carbón en refugio","make_charcoal"],["Purificar agua en refugio","purify_water"],["Recoger agua de lluvia en refugio","collect_rain"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 40
@@ -108,9 +108,17 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 		detail = "E: recoger | R: refugio | Comida %d Agua %d Madera %d Chatarra %d Tela %d" % [int(stock.get("food",0)),int(stock.get("water",0)),int(stock.get("wood",0)),int(stock.get("scrap",0)),int(stock.get("cloth",0))]
 	if rest_bonus>0.0: detail += " | Mantén T para descansar"
 	if model.feedback_time>0.0: detail = model.feedback
+	var warnings: PackedStringArray = []
+	if n.bleeding>0.5: warnings.append("Hemorragia")
+	if n.infection>0.5: warnings.append("Infección")
+	if n.sickness>10.0: warnings.append("Malestar")
+	if n.temperature<35.0: warnings.append("Frío")
+	if inv.weight()/maxf(0.1,inv.capacity)>0.85: warnings.append("Carga alta")
+	if not warnings.is_empty(): detail = " · ".join(warnings)+"\n"+detail
 	context_label.text = detail
 	if bag.visible:
 		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nArma: %s | Hachas %d | Lanzas %d" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),model.weapon_profile().label,inv.count("axe"),inv.count("spear")]
+		bag_label.text += "\nHeridas %.0f | Infección %.0f | Malestar %.0f\nHumedad %.0f | Temperatura %.1f °C\nCarne cruda %d | Cocida %d | Agua sucia %d\nHierbas %d | Carbón %d | Desinfectante %d" % [n.bleeding,n.infection,n.sickness,n.wetness,n.temperature,inv.count("raw_meat"),inv.count("cooked_meat"),inv.count("dirty_water"),inv.count("herbs"),inv.count("charcoal"),inv.count("antiseptic")]
 
 func set_quality_status(level: int,automatic: bool) -> void:
 	quality_label.text = "Gráficos: "+["Bajo","Equilibrado","Alto"][clampi(level,0,2)]

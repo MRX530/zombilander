@@ -151,3 +151,6 @@ Bat/reinforced bat, axe and spear profiles include damage, reach, contact and re
 
 ### Build-size budget
 Aim around 100 MB of useful game content, not padding. The Windows and unsigned iOS Xcode export workflows now attach `size-report.json` with real build directory size, package and separate PCK size when available, and source asset totals. An unsigned Xcode project is not an installed IPA; the actual iPhone size still needs a signed export or device measurement. At COMBAT02, the repository tree was 18,750,024 bytes, including 18,033,643 bytes of assets. Budget is a planning target, not a verified export size.
+
+### SURV01 — survival conditions and camp processing
+Zombie damage now adds bleeding and infection; bandages and antiseptic treat them. Rain/wetness, temperature, sickness from unsafe consumption and inventory burden affect health or movement. Camp cooking, charcoal water purification and local rain collection are resource transactions. New fields are validated in existing saves with defaults for old saves. These are game abstractions, not real-life treatment instructions. New regressions authored; actual execution pending. The ~50 MB survival allocation is a content budget, not padding.

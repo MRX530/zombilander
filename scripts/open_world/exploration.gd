@@ -277,7 +277,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"COMBAT02-weapons"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV01-needs-and-treatment"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -344,6 +344,7 @@ func _physics_process(delta: float) -> void:
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
+	direction *= survival.movement_factor()
 	if melee.active(): direction *= 0.45
 	var sprinting: bool = not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
@@ -410,7 +411,7 @@ func _physics_process(delta: float) -> void:
 				var kind: int = survival.weapon_profile().kind
 				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
-	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
+	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe,Conditions.weather_at(world_seed,global_sim.clock.seconds),global_sim.clock.hour())
 	if health<=0.0:
 		enter_death()
 		return
@@ -444,7 +445,7 @@ func _physics_process(delta: float) -> void:
 		if world.simulation.damage_dealt>0.0:
 			ambience.play_effect("hurt")
 			player_visual.react_hit()
-		health = maxf(0.0,health-world.simulation.damage_dealt)
+		if world.simulation.damage_dealt>0.0: survival.needs.zombie_wound(world.simulation.damage_dealt)
 		if health<=0.0:
 			enter_death()
 			return

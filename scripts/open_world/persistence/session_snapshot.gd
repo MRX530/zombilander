@@ -102,7 +102,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	humans.visited = h.visited.duplicate(true)
 	for id in h.stores:
 		if not id is String or not h.stores[id] is Dictionary: return {}
-		for key in ["food","water","wood","scrap","cloth"]:
+		for key in ["food","water","wood","scrap","cloth","herbs","antiseptic","dirty_water"]:
 			if not nonnegative_int(h.stores[id].get(key,0)): return {}
 	humans.supplies.stores = h.stores.duplicate(true)
 	var seen: Dictionary = {}
@@ -173,9 +173,19 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	for key in ["hp","hunger","thirst","fatigue","stamina"]:
 		if not number(p.needs.get(key),0.0,100.0): return {}
 		survival.needs.set(key,p.needs[key])
+	for key in ["bleeding","infection","wetness","sickness"]:
+		if not number(p.needs.get(key,0.0),0.0,100.0): return {}
+		survival.needs.set(key,p.needs.get(key,0.0))
+	if not number(p.needs.get("temperature",36.8),30.0,42.0): return {}
+	survival.needs.temperature = p.needs.get("temperature",36.8)
 	for id in p.camps:
 		if not h.stores.has(id) or not p.camps[id] is int or p.camps[id]<1 or p.camps[id]>2: return {}
 	survival.refuge.camps = p.camps.duplicate()
+	var rain = p.get("rain_collected",{})
+	if not rain is Dictionary or rain.size()>p.camps.size(): return {}
+	for id in rain:
+		if not p.camps.has(id) or not number(rain[id],0.0,8.0): return {}
+	survival.rain_collected = rain.duplicate()
 	var animal_deaths = payload.get("wildlife_dead",{})
 	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
 	for id in animal_deaths:

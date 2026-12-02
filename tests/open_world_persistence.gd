@@ -39,6 +39,9 @@ func run() -> void:
 	survival.refuge.camps["building:-1:2:0"] = 2
 	survival.inventory.add("scrap",2)
 	survival.needs.hp = 65.0
+	survival.needs.bleeding = 12.0
+	survival.needs.infection = 20.0
+	survival.rain_collected["building:-1:2:0"] = 6.0
 	sim.clock.seconds = 19
 	world.state.simulation_time = 19.0
 	sim.journal.record(19,"trade",cell)
@@ -63,6 +66,7 @@ func run() -> void:
 	check(staged.humans.dormant[cell].has("npc") and staged.humans.factions.membership.members["npc"]==actor.faction,"survivor and allegiance")
 	check(staged.humans.supplies.stores["building:-1:2:0"].food==0,"depleted stock preserved")
 	check(staged.survival.inventory.count("scrap")==2 and staged.survival.needs.hp==65.0 and staged.survival.refuge.camps["building:-1:2:0"]==2,"inventory health and refuge")
+	check(staged.survival.needs.bleeding==12.0 and staged.survival.needs.infection==20.0 and staged.survival.rain_collected["building:-1:2:0"]==6.0,"persistent health and rain state")
 	check(staged.simulation.clock.seconds==19 and staged.simulation.journal.total==1,"clock and events")
 	restored_world.load_cell(cell)
 	staged.humans.sync(restored_world,restored_world.active)

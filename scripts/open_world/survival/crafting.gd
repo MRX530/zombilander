@@ -4,7 +4,9 @@ const RECIPES: Dictionary = {
 	"bandage":{"cloth":2},
 	"reinforced_bat":{"wood":2,"scrap":2,"cloth":1},
 	"axe":{"wood":2,"scrap":3,"cloth":1},
-	"spear":{"wood":3,"scrap":1,"cloth":1}
+	"spear":{"wood":3,"scrap":1,"cloth":1},
+	"antiseptic":{"herbs":2,"water":1},
+	"charcoal":{"wood":1}
 }
 
 static func craft(inventory: Inventory,recipe: String) -> bool:
