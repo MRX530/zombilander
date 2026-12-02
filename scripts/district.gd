@@ -259,6 +259,7 @@ func apply_weather(delta: float,snap: bool = false) -> void:
 	var desired = [0.009,0.040,0.022,0.034][weather]
 	weather_mix = desired if snap else lerpf(weather_mix,desired,1.0-exp(-2.0*delta))
 	game.arena.environment.fog_density = weather_mix
+	game.arena.environment.fog_light_color = Color("#65717a") if weather>=1 else Color("#505b5e")
 	sight_factor = [1.0,0.72,0.85,0.75][weather]
 	var night = game.phase==2
 	game.arena.light.light_energy = (0.48 if night else 1.18)*[1.0,0.80,0.72,0.56][weather]

@@ -22,6 +22,7 @@ func setup(controller) -> void:
 		if not visual.configure(false):
 			body.queue_free()
 			continue
+		visual.set_variant(i+1)
 		if visual.bat != null:
 			visual.bat.hide()
 		var label = Label3D.new()

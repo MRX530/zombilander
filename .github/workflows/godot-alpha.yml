@@ -66,6 +66,11 @@ jobs:
           set -o pipefail
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/world_integration.gd 2>&1 | tee /tmp/world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/world.log; then exit 1; fi
+      - name: Test audiovisual systems
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/audiovisual_integration.gd 2>&1 | tee /tmp/av.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/av.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

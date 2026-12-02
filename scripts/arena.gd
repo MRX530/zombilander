@@ -1,6 +1,9 @@
 extends Node3D
 
 const Terrain = preload("res://scripts/terrain.gd")
+const Art = preload("res://scripts/art_materials.gd")
+const Detail = preload("res://scripts/scene_detail.gd")
+var detail: Node3D
 const HOUSE = Vector3(0, 0, -3)
 const BENCH = Vector3(-5, 0, 2)
 const LIMIT = 40.0
@@ -20,7 +23,11 @@ func build() -> void:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color("#20292e")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#a3aaa4")
+	environment.ambient_light_color = Color("#9ba7ad")
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 0.78
+	environment.adjustment_contrast = 1.06
 	environment.ambient_light_energy = 0.55
 	environment.fog_enabled = true
 	environment.fog_light_color = Color("#505b5e")
@@ -30,6 +37,8 @@ func build() -> void:
 	light = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-52, -32, 0)
 	light.shadow_enabled = true
+	light.shadow_bias = 0.075
+	light.directional_shadow_max_distance = 50.0
 	if OS.has_feature("mobile"):
 		light.directional_shadow_max_distance = 24.0
 	add_child(light)
@@ -140,6 +149,9 @@ func build() -> void:
 	var terrain = Terrain.new()
 	add_child(terrain)
 	terrain.populate(HOUSE,BENCH,OUTPOSTS)
+	detail = Detail.new()
+	add_child(detail)
+	detail.setup(self)
 	set_night(false)
 
 func box(pos: Vector3, size: Vector3, color: Color, solid: bool = true) -> MeshInstance3D:
@@ -147,10 +159,8 @@ func box(pos: Vector3, size: Vector3, color: Color, solid: bool = true) -> MeshI
 	var shape = BoxMesh.new()
 	shape.size = size
 	mesh_instance.mesh = shape
-	var material = StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.92
-	mesh_instance.material_override = material
+	var kind = "wood" if color.r>color.b*1.25 and color.g>color.b*1.10 else "stone"
+	mesh_instance.material_override = Art.surface(kind,color)
 	add_child(mesh_instance)
 	mesh_instance.position = pos
 	if solid:
@@ -164,7 +174,7 @@ func box(pos: Vector3, size: Vector3, color: Color, solid: bool = true) -> MeshI
 	return mesh_instance
 
 func set_night(night: bool) -> void:
-	light.light_color = Color("#a4b9f2") if night else Color("#f0dbb6")
+	light.light_color = Color("#a4b9da") if night else Color("#e9d7bd")
 	light.light_energy = 0.48 if night else 1.18
 	environment.ambient_light_energy = 0.35 if night else 0.65
 	environment.background_color = Color("#161d2b") if night else Color("#435052")

@@ -5,6 +5,9 @@ const Arena = preload("res://scripts/arena.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SFX = preload("res://scripts/sfx.gd")
+const CombatFX = preload("res://scripts/combat_fx.gd")
+var combat_fx: Node3D
+var foot_distance: float = 0.0
 const Director = preload("res://scripts/wave_director.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Companions = preload("res://scripts/companions.gd")
@@ -96,6 +99,8 @@ func _ready() -> void:
 	add_child(ai_navigation)
 	audio_feedback = SFX.new()
 	add_child(audio_feedback)
+	combat_fx = CombatFX.new()
+	add_child(combat_fx)
 	aim_marker = MeshInstance3D.new()
 	var ring = TorusMesh.new()
 	ring.inner_radius = 0.15
@@ -180,6 +185,7 @@ func start_game(level: int) -> void:
 
 func begin_day() -> void:
 	phase = Phase.DAY
+	combat_fx.clear_corpses()
 	remaining = Rules.day_duration(wave)
 	wave_seed = rng.randi()
 	district.start_day(wave,wave_seed)
@@ -333,6 +339,8 @@ func _physics_process(delta: float) -> void:
 	player_invulnerability = maxf(0.0,player_invulnerability-delta)
 	armory.step(delta)
 	update_tracers(delta)
+	combat_fx.step(delta)
+	audio_feedback.ambience(phase==Phase.NIGHT,district.weather,delta)
 	if mobile_mode:
 		touch_controls.advance(delta)
 	move_player(delta)
@@ -445,6 +453,11 @@ func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
 	motion.after_collision(actual)
 	var speed = Vector2(actual.x,actual.z).length()
 	visual.animate(speed>0.1,delta,clampf(speed/PlayerMotion.WALK_SPEED,0.35,1.6))
+	foot_distance += speed*delta
+	if foot_distance>=0.88 and motion.dodge_time<=0.0:
+		foot_distance = fmod(foot_distance,0.88)
+		audio_feedback.play_effect("step")
+		if sprinting: combat_fx.burst(player.position+Vector3(0,0.10,0),Color("#847b64"),3)
 
 func try_dodge(direction: Vector3) -> bool:
 	if paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
@@ -453,6 +466,7 @@ func try_dodge(direction: Vector3) -> bool:
 		return false
 	stamina -= PlayerMotion.DODGE_COST
 	attack_buffer = 0.0
+	visual.react_dodge()
 	audio_feedback.play_effect("dodge")
 	return true
 
@@ -533,7 +547,9 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 	var e = enemies[index]
 	var node = e["node"] as Node3D
 	e["hp"] -= amount
-	audio_feedback.play_effect("hit")
+	e["visual"].react_hit()
+	combat_fx.burst(node.position+Vector3(0,0.95,0),Color("#796150"),7)
+	audio_feedback.play_at("hit",node.position)
 	if e["hp"] <= 0:
 		kills += 1
 		if e["kind"] == 3:
@@ -543,7 +559,7 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 			notify("¡Coloso derrotado! +3 madera, +3 metal.")
 		if kills%2==0:
 			add_pickup(node.position,kills%4==0,true)
-		node.queue_free()
+		combat_fx.fallen(node,e["visual"])
 		enemies.remove_at(index)
 		return
 	var heavy = int(e["kind"])>=2 and int(e["kind"])<=3
@@ -624,6 +640,7 @@ func spawn_enemy() -> void:
 	elif kind==6:
 		model.scale = Vector3(1.12,0.92,1.12)
 		label.modulate = Color("#a8df78")
+	model.set_variant(1 if kind==4 else 4+kind%4)
 	var kind_name = Rules.kind_name(kind)
 	if kind==4:
 		var raids: Array = wave_plan.get("raiders",[])
@@ -728,11 +745,13 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 			if e["kind"]==6:
 				survival.infection = minf(100.0,survival.infection+7.0)
 			player_invulnerability = 0.45
+			visual.react_hit()
 			audio_feedback.play_effect("hurt")
 	else:
 		if node.position.distance_to(house_contact(node.position))<=0.55:
 			house_hp = maxf(0,house_hp-5*factor)
-			audio_feedback.play_effect("house")
+			combat_fx.burst(house_contact(node.position)+Vector3(0,0.65,0),Color("#a39477"),6)
+			audio_feedback.play_at("house",node.position)
 
 func place_trap() -> bool:
 	if paused or phase != Phase.DAY:
@@ -948,6 +967,8 @@ func set_paused(value: bool) -> void:
 	if paused==value:
 		return
 	paused = value
+	audio_feedback.set_paused(value)
+	district.rain.emitting = not value and district.weather>=2
 	desktop_attack_held = false
 	if value:
 		build_kind = -1

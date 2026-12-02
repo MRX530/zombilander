@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_burley;
 
 uniform vec4 dark_tint : source_color = vec4(0.18, 0.21, 0.14, 1.0);
 uniform vec4 light_tint : source_color = vec4(0.39, 0.41, 0.25, 1.0);
@@ -24,7 +24,8 @@ void fragment() {
 	float broad = noise2(p*0.19);
 	float fine = noise2(p*2.3);
 	float grit = hash2(floor(p*26.0));
-	float mix_value = clamp(broad*0.53+fine*0.33+grit*0.14,0.0,1.0);
-	ALBEDO = mix(dark_tint.rgb,light_tint.rgb,mix_value);
-	ROUGHNESS = 0.96;
+	float stain = noise2(p*0.65+vec2(17.0,9.0));
+	float mix_value = clamp(broad*0.48+fine*0.25+grit*0.12+stain*0.15,0.0,1.0);
+	ALBEDO = mix(dark_tint.rgb,light_tint.rgb,mix_value)*mix(0.80,1.0,smoothstep(0.1,0.8,stain));
+	ROUGHNESS = mix(0.78,0.99,stain);
 }

@@ -4,6 +4,12 @@ const RATE = 22050
 var streams: Dictionary = {}
 var voices: Array[AudioStreamPlayer] = []
 var cursor: int = 0
+var spatial: Array[AudioStreamPlayer3D] = []
+var spatial_cursor: int = 0
+var wind: AudioStreamPlayer
+var rain: AudioStreamPlayer
+var drone: AudioStreamPlayer
+var rng = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	streams["swing"] = make_sound(0.13,180.0,75.0,0.50)
@@ -14,11 +20,21 @@ func _ready() -> void:
 	streams["shot"] = make_sound(0.12,260.0,45.0,0.78)
 	streams["reload"] = make_sound(0.18,390.0,180.0,0.40)
 	streams["dodge"] = make_sound(0.16,115.0,65.0,0.35)
+	streams["step"] = make_sound(0.095,95.0,55.0,0.85)
 	for i in range(8):
 		var voice = AudioStreamPlayer.new()
 		voice.volume_db = -14.0
 		add_child(voice)
 		voices.append(voice)
+		var location = AudioStreamPlayer3D.new()
+		location.unit_size = 6.0
+		location.max_distance = 28.0
+		location.volume_db = -12.0
+		add_child(location)
+		spatial.append(location)
+	wind = loop_voice(make_ambience(0),-31.0)
+	rain = loop_voice(make_ambience(1),-60.0)
+	drone = loop_voice(make_ambience(2),-60.0)
 
 func make_sound(duration: float, start_hz: float, end_hz: float, noise_amount: float) -> AudioStreamWAV:
 	var rng = RandomNumberGenerator.new()
@@ -45,4 +61,57 @@ func play_effect(kind: String) -> void:
 	var voice = voices[cursor]
 	cursor = (cursor+1)%voices.size()
 	voice.stream = streams[kind]
+	voice.pitch_scale = rng.randf_range(0.92,1.08)
 	voice.play()
+
+func play_at(kind: String,pos: Vector3) -> void:
+	if not streams.has(kind) or spatial.is_empty(): return
+	var voice = spatial[spatial_cursor]
+	spatial_cursor = (spatial_cursor+1)%spatial.size()
+	voice.global_position = pos
+	voice.stream = streams[kind]
+	voice.pitch_scale = rng.randf_range(0.9,1.1)
+	voice.play()
+
+func loop_voice(stream: AudioStreamWAV,db: float) -> AudioStreamPlayer:
+	var voice = AudioStreamPlayer.new()
+	voice.stream = stream
+	voice.volume_db = db
+	add_child(voice)
+	voice.play()
+	return voice
+
+func make_ambience(kind: int) -> AudioStreamWAV:
+	var generator = RandomNumberGenerator.new()
+	generator.seed = 278+kind
+	var count = RATE*3
+	var data = PackedByteArray()
+	data.resize(count*2)
+	var low = 0.0
+	for i in range(count):
+		var time = float(i)/RATE
+		var noise = generator.randf_range(-1.0,1.0)
+		low = lerpf(low,noise,0.025)
+		var fade = minf(1.0,minf(time,3.0-time)*10.0)
+		var sample = low*0.85
+		if kind==1: sample = noise*0.18+low*0.28
+		if kind==2: sample = sin(TAU*55.0*time)*0.12+sin(TAU*73.0*time)*0.07+low*0.2
+		data.encode_s16(i*2,int(clampf(sample*fade,-1.0,1.0)*22000.0))
+	var stream = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = count
+	return stream
+
+func ambience(night: bool,weather: int,delta: float) -> void:
+	var weight = 1.0-exp(-2.0*delta)
+	wind.volume_db = lerpf(wind.volume_db,-24.0 if weather==3 else -32.0,weight)
+	rain.volume_db = lerpf(rain.volume_db,-24.0 if weather>=2 else -60.0,weight)
+	drone.volume_db = lerpf(drone.volume_db,-32.0 if night else -60.0,weight)
+
+func set_paused(value: bool) -> void:
+	for voice in voices: voice.stream_paused = value
+	for voice in spatial: voice.stream_paused = value
+	for voice in [wind,rain,drone]: voice.stream_paused = value

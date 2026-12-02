@@ -10,6 +10,15 @@ var cycle: float = 0.0
 var zombie: bool = false
 var bat: MeshInstance3D
 var weapon_prop: Node3D
+var run_clip: StringName
+var hit_timer: float = 0.0
+var dodge_timer: float = 0.0
+var blend: float = 0.0
+var variant: int = 0
+var mesh_materials: Array[StandardMaterial3D] = []
+var original_tints: Array[Color] = []
+var skeleton: Skeleton3D
+var hand_index: int = -1
 
 func configure(is_zombie: bool) -> bool:
 	zombie = is_zombie
@@ -44,11 +53,32 @@ func configure(is_zombie: bool) -> bool:
 	if not players.is_empty():
 		animator = players[0] as AnimationPlayer
 		idle_clip = find_clip(["idle", "stand"])
-		walk_clip = find_clip(["walk", "run", "move"])
+		walk_clip = find_clip(["walk", "move", "run"])
+		run_clip = find_clip(["run","sprint"])
 		attack_clip = find_clip(["attack", "melee", "punch", "bite"])
-		for clip_name in [idle_clip, walk_clip]:
+		for clip_name in [idle_clip, walk_clip, run_clip]:
 			if clip_name != &"":
 				animator.get_animation(clip_name).loop_mode = Animation.LOOP_LINEAR
+	for item in model.find_children("*","MeshInstance3D",true,false):
+		var piece = item as MeshInstance3D
+		if piece.mesh==null: continue
+		for i in range(piece.mesh.get_surface_count()):
+			var original = piece.get_active_material(i)
+			if original is StandardMaterial3D:
+				var material = original.duplicate() as StandardMaterial3D
+				material.roughness = 0.88
+				piece.set_surface_override_material(i,material)
+				mesh_materials.append(material)
+				original_tints.append(material.albedo_color)
+	var bones = model.find_children("*","Skeleton3D",true,false)
+	if not bones.is_empty():
+		skeleton = bones[0] as Skeleton3D
+		for i in range(skeleton.get_bone_count()):
+			var bone_name = skeleton.get_bone_name(i).to_lower()
+			if "hand" in bone_name and ("right" in bone_name or bone_name.ends_with(".r") or bone_name.ends_with("_r")) and not "finger" in bone_name:
+				hand_index = i
+				break
+	set_variant(0 if not zombie else 4)
 	if not zombie:
 		bat = MeshInstance3D.new()
 		var cylinder = CylinderMesh.new()
@@ -64,6 +94,19 @@ func configure(is_zombie: bool) -> bool:
 		bat.rotation.x = 0.8
 	return true
 
+func set_variant(index: int) -> void:
+	variant = index
+	var tints = [Color("#b8beb0"),Color("#a8b9aa"),Color("#c0ad90"),Color("#9eabb7"),Color("#9ca994"),Color("#b9b19a"),Color("#8ba59a"),Color("#9c9186")]
+	var tint: Color = tints[posmod(index,tints.size())]
+	for i in range(mesh_materials.size()):
+		mesh_materials[i].albedo_color = original_tints[i]*tint
+
+func react_hit() -> void:
+	hit_timer = 0.18
+
+func react_dodge() -> void:
+	dodge_timer = 0.24
+
 func find_clip(terms: Array) -> StringName:
 	for term in terms:
 		for key in animator.get_animation_list():
@@ -76,7 +119,11 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 		return
 	cycle += delta * (9.0*pace if moving else 2.0)
 	attack_timer = maxf(0.0, attack_timer - delta)
+	hit_timer = maxf(0.0,hit_timer-delta)
+	dodge_timer = maxf(0.0,dodge_timer-delta)
+	blend = lerpf(blend,1.0 if moving else 0.0,1.0-exp(-14.0*delta))
 	var clip = walk_clip if moving else idle_clip
+	if moving and pace>1.25 and run_clip!=&"": clip = run_clip
 	if animator != null and attack_timer > 0.0 and attack_clip != &"":
 		clip = attack_clip
 	if animator != null and clip != &"":
@@ -87,12 +134,21 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 	else:
 		# A lightweight whole-model movement fallback for assets without suitable clips.
 		rotation.z = sin(cycle) * (0.025 if moving else 0.008)
-	rotation.x = -sin(attack_timer / 0.32 * PI) * 0.18 if attack_timer > 0.0 else 0.0
+	var lean = -sin(attack_timer / 0.32 * PI)*0.18 if attack_timer>0.0 else (0.07*blend if zombie else 0.025*blend)
+	lean += sin(hit_timer/0.18*PI)*0.18
+	if dodge_timer>0.0: lean -= sin(dodge_timer/0.24*PI)*0.35
+	rotation.x = lerpf(rotation.x,lean,1.0-exp(-24.0*delta))
+	if skeleton!=null and hand_index>=0 and bat!=null:
+		var hand = to_local(skeleton.to_global(skeleton.get_bone_global_pose(hand_index).origin))
+		if hand.is_finite() and hand.length()<3.0:
+			bat.position = hand
+			if weapon_prop!=null: weapon_prop.position = hand
 	if weapon_prop != null:
 		weapon_prop.rotation.x = 0.35+sin(attack_timer / 0.32 * PI)*0.9
 	if bat != null:
 		bat.rotation.x = 0.8 + sin(attack_timer / 0.32 * PI) * 1.4
-		bat.position.z = 0.28 + sin(attack_timer / 0.32 * PI) * 0.4
+		if hand_index<0:
+			bat.position.z = 0.28 + sin(attack_timer / 0.32 * PI) * 0.4
 
 func strike() -> void:
 	attack_timer = 0.32

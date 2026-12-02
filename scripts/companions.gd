@@ -38,6 +38,7 @@ func recruit(faction: int = -1) -> bool:
 	label.modulate = Color("#8ed5f2")
 	body.add_child(label)
 	var role = clampi(faction+1,0,3)
+	visual.set_variant(role)
 	var traits = Traits.profile(role)
 	var member = {"traits":traits,"loyalty":traits.loyalty,"experience":0.0,"fatigue":0.0,"route_clock":0.0,"role":role,"node":body,"visual":visual,"label":label,"name":NAMES[members.size()],"hp":100.0,
 		"morale":75.0,"action":"Seguir","target":body.position,"waypoint":body.position,"cooldown":0.0,"treatment":-2,"enemy_id":0,"pickup_id":0,"recovering":false,"stuck":0.0,"faction":faction}
