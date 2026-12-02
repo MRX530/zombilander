@@ -21,6 +21,21 @@ func run() -> void:
 	Checkpoint.erase(game.checkpoint_path)
 	game.start_game(1)
 	await process_frame
+	# Invalid/healed patients must not consume a medic cooldown.
+	check(not game.companions.patient_needs_treatment(-2),"invalid patient rejected")
+	game.player_hp = 60.0
+	check(game.companions.patient_needs_treatment(-1),"injured player eligible")
+	game.player_hp = 100.0
+	check(not game.companions.patient_needs_treatment(-1),"healed player not eligible")
+	var worker: Dictionary = game.companions.members[0]
+	var original_role: int = worker.role
+	worker.role = 1
+	game.wood = 2
+	game.house_hp = 100.0
+	game.companions.decide(worker,0)
+	check(worker.action=="Reparar","repair decision accepts actual two wood cost")
+	worker.role = original_role
+	game.house_hp = game.house_max
 	game.begin_night()
 	game.spawn_enemy()
 	game.pending -= 1

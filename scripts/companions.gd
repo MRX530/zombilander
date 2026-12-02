@@ -228,7 +228,7 @@ func decide(m: Dictionary, index: int) -> void:
 		elif job==3:
 			chosen = "Defender"
 			target = patrol_position(index)
-		elif job==2 and game.wood>=4 and game.house_hp<game.house_max-25:
+		elif job==2 and game.wood>=2 and game.house_hp<game.house_max-25:
 			chosen = "Reparar"
 			target = Arena.BENCH+Vector3(-1.8,0,0.9)
 		elif policy==3 or (policy==0 and job==0 and p.distance_to(game.player.position)>FOLLOW_RANGE and role==0):
@@ -243,7 +243,7 @@ func decide(m: Dictionary, index: int) -> void:
 			chosen = "Curar"
 			m["treatment"] = treatment_target(index)
 			target = treatment_position(m["treatment"])
-		elif job!=1 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0.0 and (policy!=2 or role==1):
+		elif job!=1 and game.wood>=2 and game.house_hp<game.house_max-25 and m["cooldown"]<=0.0 and (policy!=2 or role==1):
 			chosen = "Reparar"
 			target = Arena.BENCH+Vector3(-1.8,0,0.9)
 		else:
@@ -295,7 +295,7 @@ func escape_target(p: Vector3,preferred: Vector3,index: int) -> Vector3:
 	return selected
 
 func treatment_target(self_index: int) -> int:
-	var target = -1 if game.player_hp<75 else -2
+	var target = -1 if patient_needs_treatment(-1) else -2
 	var lowest = game.player_hp if target==-1 else 75.0
 	for i in range(members.size()):
 		if i==self_index:
@@ -305,6 +305,10 @@ func treatment_target(self_index: int) -> int:
 			target = i
 			lowest = hp
 	return target
+
+func patient_needs_treatment(index: int) -> bool:
+	if index==-1: return game.player_hp>0.0 and game.player_hp<75.0
+	return index>=0 and index<members.size() and float(members[index].hp)>0.0 and float(members[index].hp)<75.0
 
 func treatment_position(index: int) -> Vector3:
 	if index>=0 and index<members.size():
@@ -327,10 +331,19 @@ func step(delta: float) -> void:
 			visual.set_frozen(true)
 			refresh_label(m)
 			continue
-		if rethink or (m["action"]=="Defender" and game.phase==2 and m["enemy_id"]!=0 and enemy_by_id(m["enemy_id"])<0) or (m["action"]=="Recolectar" and pickup_by_id(m["pickup_id"])<0):
+		if rethink or (m["action"]=="Curar" and not patient_needs_treatment(int(m.treatment))) or (m["action"]=="Defender" and game.phase==2 and m["enemy_id"]!=0 and enemy_by_id(m["enemy_id"])<0) or (m["action"]=="Recolectar" and pickup_by_id(m["pickup_id"])<0):
 			decide(m,i)
 		var p = body.position
 		var target: Vector3 = m["target"]
+		# Follow the live patient or enemy between decision ticks. Keep the
+		# existing collision-safe steering and do not redirect committed hits.
+		if m.action=="Curar" and patient_needs_treatment(int(m.treatment)):
+			target = treatment_position(int(m.treatment))
+		elif m.action=="Defender" and game.phase==2:
+			var pursuit: int = enemy_by_id(int(m.enemy_id))
+			if pursuit>=0: target = game.enemies[pursuit].node.position
+		target = Navigation.free_point(target,game.ai_navigation.all_rects()) if m.action=="Curar" or (m.action=="Defender" and game.phase==2 and int(m.enemy_id)!=0) else target
+		m.target = target
 		var role = int(m["role"])
 		var enemy_index = nearest_enemy(p,2.0)
 		var holding_melee = m["action"] not in ["Retirarse","Curar"] and game.phase==2 and enemy_index>=0
@@ -359,7 +372,7 @@ func step(delta: float) -> void:
 				if game.collect_pickup(pickup,true):
 					m["experience"] = minf(100.0,float(m["experience"])+0.5)
 				m["pickup_id"] = 0
-		if m["action"] == "Reparar" and game.phase==1 and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
+		if m["action"] == "Reparar" and game.phase==1 and p.distance_to(Arena.BENCH)<2.8 and game.wood>=2 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
 			game.wood -= 2
 			game.house_hp = minf(game.house_max,game.house_hp+(35 if role==1 else 25))
 			m["cooldown"] = 5.0
@@ -367,7 +380,7 @@ func step(delta: float) -> void:
 		if m["action"] == "Retirarse" and game.phase==1 and p.distance_to(Arena.BENCH)<3.0:
 			m["hp"] = minf(100.0,float(m["hp"])+delta*6.0)
 			m["morale"] = minf(100.0,float(m["morale"])+delta*10.0)
-		if m["action"]=="Curar" and m["cooldown"]<=0.0 and p.distance_to(treatment_position(m["treatment"]))<1.6 and not Navigation.blocked(p,treatment_position(m["treatment"]),game.ai_navigation.all_rects()):
+		if m["action"]=="Curar" and patient_needs_treatment(int(m.treatment)) and m["cooldown"]<=0.0 and p.distance_to(treatment_position(m["treatment"]))<1.6 and not Navigation.blocked(p,treatment_position(m["treatment"]),game.ai_navigation.all_rects()):
 			var patient = int(m["treatment"])
 			if patient==-1:
 				game.player_hp = minf(100.0,game.player_hp+15.0)

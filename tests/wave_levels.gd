@@ -12,6 +12,14 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	check(Rules.kind_health(3)==4.0,"boss durability remains high without excessive HP inflation")
+	for level in range(1,11):
+		var easy: Dictionary = Director.make_plan(level,0,123)
+		var normal: Dictionary = Director.make_plan(level,1,123)
+		var hard: Dictionary = Director.make_plan(level,2,123)
+		check(easy.kinds.size()<=normal.kinds.size() and normal.kinds.size()<=hard.kinds.size(),"difficulty population ordering")
+		check(Rules.enemy_health(level,0)<Rules.enemy_health(level,1) and Rules.enemy_health(level,1)<Rules.enemy_health(level,2),"difficulty HP ordering")
+		check(not easy.kinds.has(4) and not normal.kinds.has(4) and not hard.kinds.has(4),"no raiders in ordinary horde plans")
 	for difficulty in range(3):
 		var previous = 0
 		for level in range(1,51):

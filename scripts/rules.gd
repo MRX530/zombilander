@@ -47,7 +47,7 @@ static func kind_name(kind: int) -> String:
 
 static func kind_health(kind: int) -> float:
 	if kind==5 or kind==6: return 0.95 if kind==5 else 1.45
-	return 1.35 if kind == 4 else 5.2 if kind == 3 else (0.72 if kind == 1 else (1.85 if kind == 2 else 1.0))
+	return 1.35 if kind == 4 else 4.0 if kind == 3 else (0.72 if kind == 1 else (1.85 if kind == 2 else 1.0))
 
 static func kind_speed(kind: int) -> float:
 	if kind==5 or kind==6: return 1.1 if kind==5 else 0.88
