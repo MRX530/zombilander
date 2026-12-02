@@ -1,4 +1,4 @@
-# Zombilander · Godot alpha 0.5
+# Zombilander · Godot alpha 0.5.1
 
 Single-player isometric 3D zombie horde defense for Windows. Godot 4.5.1, GDScript, Compatibility renderer.
 
@@ -25,3 +25,5 @@ Companion navigation uses a visibility graph around the house and workbench. Rec
 Armory: J cycles equipped weapons, B crafts an axe then a crossbow (from wave two), X crafts six bolts, R reloads the crossbow. Weapon ownership and ammunition are saved. Ranged shots stop at the first target or obstacle.
 
 Visual pass: procedural ground shader, batched grass/rocks and perimeter trees, detailed roof and trim, camp lights, district minimap and dark UI theme. CI additionally attempts graphical screenshot capture under Xvfb; the evidence artifact is separate from the mandatory gameplay checks and Windows export.
+
+Playability hotfix: compact vitals HUD, Tab opens tactical details, M toggles minimap; fixed camera orientation with synchronized ground-plane aim; companion target persistence, follow policy, injury recovery hysteresis, formation spacing and melee standoff.

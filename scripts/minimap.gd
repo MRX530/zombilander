@@ -24,8 +24,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.055,0.075,0.073,0.90))
 	draw_rect(Rect2(Vector2.ZERO,size),Color("#687d71"),false,1.0)
 	var font = ThemeDB.fallback_font
-	draw_string(font,Vector2(12,21),"DISTRITO",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#dbd9c7"))
-	var area = Rect2(Vector2(13,33),Vector2(size.x-26,size.y-48))
+	draw_string(font,Vector2(9,17),"DISTRITO",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#dbd9c7"))
+	var area = Rect2(Vector2(8,26),Vector2(size.x-16,size.y-34))
 	draw_rect(area,Color("#29372d"))
 	for i in range(1,6):
 		var x = area.position.x+area.size.x*float(i)/6.0

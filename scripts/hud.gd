@@ -19,6 +19,12 @@ var attack_text: Label
 var social_text: Label
 var damage_overlay: ColorRect
 var minimap: Control
+var details_panel: PanelContainer
+var details_text: Label
+var details_open: bool = false
+var map_enabled: bool = true
+var context_panel: PanelContainer
+var context_text: Label
 const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
@@ -36,69 +42,71 @@ func setup(controller) -> void:
 	damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	damage_overlay.color = Color(0.85,0.07,0.04,0.0)
 	panel = PanelContainer.new()
-	panel.position = Vector2(16,16)
-	panel.custom_minimum_size = Vector2(340,0)
+	panel.position = Vector2(12,12)
+	panel.custom_minimum_size = Vector2(222,0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(panel)
-	var margin = MarginContainer.new()
-	for side in ["left","right","top","bottom"]:
-		margin.add_theme_constant_override("margin_"+side,12)
-	panel.add_child(margin)
+	var compact_style = style(Color(0.045,0.065,0.06,0.74),Color(0.4,0.5,0.43,0.6),5)
+	panel.add_theme_stylebox_override("panel",compact_style)
 	var content = VBoxContainer.new()
-	margin.add_child(content)
-	stats = Label.new()
-	stats.add_theme_font_size_override("font_size",19)
-	stats.add_theme_color_override("font_color",Color("#ead3a2"))
-	content.add_child(stats)
-	health_text = Label.new()
-	content.add_child(health_text)
-	health = ProgressBar.new()
-	health.max_value = 100
-	health.custom_minimum_size.y = 22
-	content.add_child(health)
-	house_text = Label.new()
-	content.add_child(house_text)
-	house = ProgressBar.new()
-	house.custom_minimum_size.y = 22
-	content.add_child(house)
-	stamina_text = Label.new()
-	content.add_child(stamina_text)
-	stamina_bar = ProgressBar.new()
-	stamina_bar.max_value = 100
-	stamina_bar.custom_minimum_size.y = 15
-	content.add_child(stamina_bar)
-	for bar in [health,house,stamina_bar]:
-		bar.show_percentage = false
-		var fill = StyleBoxFlat.new()
-		fill.bg_color = Color("#ad514b") if bar == health else (Color("#799b6c") if bar == house else Color("#c7ac64"))
-		bar.add_theme_stylebox_override("fill",fill)
-	attack_text = Label.new()
-	content.add_child(attack_text)
-	social_text = Label.new()
-	content.add_child(social_text)
-	resources = Label.new()
-	content.add_child(resources)
-	info = Label.new()
-	content.add_child(info)
+	content.add_theme_constant_override("separation",3)
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(content)
+	stats = compact_label(content,14,Color("#ead3a2"))
+	info = compact_label(content,12)
+	health_text = compact_label(content,12)
+	health = make_bar(content,Color("#b65750"),100.0)
+	house_text = compact_label(content,12)
+	house = make_bar(content,Color("#799b6c"),150.0)
+	stamina_text = compact_label(content,11)
+	stamina_bar = make_bar(content,Color("#c7ac64"),100.0)
+	resources = compact_label(content,12)
+	attack_text = compact_label(content,12)
+	social_text = compact_label(content,11)
+	# Messages and contextual controls are separate from vital statistics.
 	message = Label.new()
-	message.add_theme_color_override("font_color",Color("#e5bd80"))
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(message)
-	bench = Label.new()
-	content.add_child(bench)
-	var controls = Label.new()
-	controls.text = "WASD · Shift: correr · Clic: atacar · Esc"
-	content.add_child(controls)
-	for child in content.get_children():
-		if child is Control:
-			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	message.add_theme_font_size_override("font_size",15)
+	message.add_theme_color_override("font_color",Color("#f2d0a2"))
+	message.add_theme_color_override("font_outline_color",Color("#101712"))
+	message.add_theme_constant_override("outline_size",6)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(message)
+	message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	message.offset_left = -310
+	message.offset_right = 310
+	message.offset_top = -118
+	message.offset_bottom = -87
+	context_panel = PanelContainer.new()
+	root.add_child(context_panel)
+	context_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	context_panel.offset_left = -270
+	context_panel.offset_right = 270
+	context_panel.offset_top = -77
+	context_panel.offset_bottom = -14
+	context_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	context_panel.add_theme_stylebox_override("panel",compact_style)
+	context_text = compact_label(context_panel,12)
+	context_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	context_panel.hide()
+	bench = context_text
+	details_panel = PanelContainer.new()
+	root.add_child(details_panel)
+	details_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	details_panel.offset_left = -330
+	details_panel.offset_right = -12
+	details_panel.offset_top = -128
+	details_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details_text = compact_label(details_panel,13)
+	details_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details_panel.hide()
 	minimap = MiniMap.new()
 	root.add_child(minimap)
 	minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	minimap.offset_left = -210.0
-	minimap.offset_right = -16.0
-	minimap.offset_top = 16.0
-	minimap.offset_bottom = 210.0
+	minimap.offset_left = -156.0
+	minimap.offset_right = -12.0
+	minimap.offset_top = 12.0
+	minimap.offset_bottom = 156.0
 	minimap.setup(game)
 	minimap.hide()
 	menu = CenterContainer.new()
@@ -115,6 +123,40 @@ func setup(controller) -> void:
 	menu_box = VBoxContainer.new()
 	menu_box.add_theme_constant_override("separation",12)
 	pad.add_child(menu_box)
+
+func compact_label(parent: Control, font_size: int, color: Color = Color("#e3dfcc")) -> Label:
+	var label = Label.new()
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(label)
+	return label
+
+func make_bar(parent: Control,color: Color,maximum: float) -> ProgressBar:
+	var bar = ProgressBar.new()
+	bar.max_value = maximum
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(205,5)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("fill",fill)
+	var bg = StyleBoxFlat.new()
+	bg.bg_color = Color("#1e2722")
+	bg.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background",bg)
+	parent.add_child(bar)
+	return bar
+
+func toggle_details() -> void:
+	details_open = not details_open
+	details_panel.visible = details_open and not game.paused
+	refresh(game)
+
+func toggle_map() -> void:
+	map_enabled = not map_enabled
+	minimap.visible = map_enabled and (game.phase==1 or game.phase==2)
 
 func style(fill: Color,outline: Color,radius: int) -> StyleBoxFlat:
 	var value = StyleBoxFlat.new()
@@ -165,12 +207,16 @@ func action(value: String, callback: Callable) -> void:
 func show_menu(best: int) -> void:
 	panel.hide()
 	minimap.hide()
+	context_panel.hide()
+	details_panel.hide()
+	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.5 · Defiende tu hogar",17)
+	heading("ALPHA 0.5.1 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift · Clic · Rueda: zoom",14)
+	heading("Tab: detalles · M: mapa · C: aliados",13)
 	if game.has_checkpoint():
 		action("Continuar partida guardada",func(): game.resume_game())
 	action("Nueva partida · Fácil",func(): game.start_game(0))
@@ -181,13 +227,17 @@ func show_menu(best: int) -> void:
 func show_game() -> void:
 	menu.hide()
 	panel.show()
-	minimap.show()
+	minimap.visible = map_enabled
+	message.show()
 	refresh(game)
 
 func show_pause(value: bool) -> void:
 	if not value:
 		menu.hide()
+		refresh(game)
 		return
+	context_panel.hide()
+	details_panel.hide()
 	clear_menu()
 	heading("PAUSA")
 	action("Continuar",func(): game.set_paused(false))
@@ -216,36 +266,35 @@ func show_error(reason: String) -> void:
 
 func refresh(state) -> void:
 	damage_overlay.color.a = clampf(float(state.player_invulnerability)*0.36,0.0,0.16)
-	stats.text = "OLEADA %d · %s" % [state.wave,"DÍA" if state.phase==1 else "NOCHE"]
-	health_text.text = "SUPERVIVIENTE  %d / 100" % ceili(state.player_hp)
+	stats.text = "DÍA %d  ·  %s" % [state.wave,"PREPARACIÓN" if state.phase==1 else "HORDA"]
+	info.text = "%ds hasta la noche" % ceili(state.remaining) if state.phase==1 else "%d enemigos restantes" % (state.pending+state.enemies.size())
+	health_text.text = "Vida  %d / 100" % ceili(state.player_hp)
 	health.value = state.player_hp
-	house_text.text = "CASA  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
-	stamina_text.text = "RESISTENCIA  %d%%" % ceili(state.stamina)
+	house_text.text = "Casa  %d / %d" % [ceili(state.house_hp),ceili(state.house_max)]
+	stamina_text.text = "Resistencia  %d%%" % ceili(state.stamina)
 	stamina_bar.value = state.stamina
-	attack_text.text = state.armory.status()+" [J]" + (" · Recuperando" if state.attack_clock>0 and state.armory.selected!=2 else "")
 	house.max_value = state.house_max
 	house.value = state.house_hp
-	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]
-	info.text = "Noche en %ds [Enter]" % ceili(state.remaining) if state.phase==1 else "Enemigos: %d" % (state.pending+state.enemies.size())
-	info.text += "\n"+String(state.wave_plan.get("title",""))
-	social_text.text = "Grupo: "+state.companions.summary()+" [C]"
-	if state.phase==1:
-		var nearby = state.near_faction()
-		if state.near_bench():
-			for i in range(3):
-				social_text.text += "\n%d: %s (%d) · %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)]
-			social_text.text += "\nG: reclutar (5 madera, 3 metal)"
-		elif nearby>=0:
-			var stock = state.factions.groups[nearby]
-			social_text.text += "\n%s · %s · Rep. %d\nStock: Madera %d / Metal %d\n%d: %s" % [Factions.NAMES[nearby],stock.action,state.factions.reputation[nearby],stock.wood,stock.metal,nearby+1,state.factions.offer_text(nearby)]
-		else:
-			social_text.text += "\nExplora los 3 campamentos o usa la radio de la mesa."
+	resources.text = "Mad. %d   Met. %d   Bajas %d" % [state.wood,state.metal,state.kills]
+	attack_text.text = state.armory.status()
+	social_text.text = "Aliados "+state.companions.summary()+" [C]"
 	message.text = state.message if state.message_clock>0 else ""
-	if state.phase == 1:
-		bench.text = "T: trampa (3 madera, 1 metal) · %d/8" % state.traps.size()
-		if state.near_bench():
-			bench.text += "\nE: reforzar (%d madera, 1 metal)\nQ: bate (%d metal) · F: reparar (2 madera)\nB: fabricar arma · X: munición" % [Rules.house_cost(state.house_level),Rules.bat_cost(state.bat_level)]
-		else:
-			bench.text += "\nVe a la mesa para mejorar o reparar"
-	else:
-		bench.text = "Casa Nv. %d · Bate Nv. %d · Trampas %d" % [state.house_level,state.bat_level,state.traps.size()]
+	var active = not state.paused and (state.phase==1 or state.phase==2)
+	context_panel.visible = active and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
+	if state.phase==1 and state.near_bench():
+		context_text.text = "E Reforzar   Q Mejorar bate   F Reparar\nB Fabricar arma   X Munición   G Reclutar   Tab: detalles"
+	elif state.phase==1 and state.near_faction()>=0:
+		var index = state.near_faction()
+		context_text.text = "%s · %s\n%d: %s" % [Factions.NAMES[index],state.factions.relation(index),index+1,state.factions.offer_text(index)]
+	details_panel.visible = active and details_open
+	if details_open:
+		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política","J arma · R recargar · T trampa · Enter noche","","MEJORAS EN LA MESA",
+			"E: %d madera + 1 metal" % Rules.house_cost(state.house_level),
+			"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
+		for i in range(3):
+			lines.append("%d %s (%d): %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)])
+		lines.append("")
+		lines.append("ALIADOS")
+		for member in state.companions.members:
+			lines.append("%s · %d%% · %s" % [member["name"],ceili(member["hp"]),member["action"]])
+		details_text.text = "\n".join(lines)

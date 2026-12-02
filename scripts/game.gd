@@ -54,7 +54,10 @@ var message_clock: float = 0.0
 var models_ready: bool = false
 var stamina: float = 100.0
 var exhausted: bool = false
+const CAMERA_OFFSET = Vector3(12,18,12)
 var camera_zoom: float = 20.0
+var aim_direction: Vector3 = Vector3.FORWARD
+var hud_clock: float = 0.0
 var player_invulnerability: float = 0.0
 var sprinting: bool = false
 var audio_feedback
@@ -99,8 +102,7 @@ func _ready() -> void:
 	camera.size = 20
 	camera.current = true
 	add_child(camera)
-	camera.position = player.position + Vector3(12,18,12)
-	camera.look_at(player.position + Vector3(0,0.5,0))
+	update_camera(0.0,true)
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(self)
@@ -197,6 +199,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if not paused:
 					place_trap()
+			KEY_TAB:
+				if phase == Phase.DAY or phase == Phase.NIGHT:
+					hud.toggle_details()
+			KEY_M:
+				if phase == Phase.DAY or phase == Phase.NIGHT:
+					hud.toggle_map()
 			KEY_C:
 				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					companions.cycle_policy()
@@ -234,6 +242,11 @@ func _physics_process(delta: float) -> void:
 	armory.step(delta)
 	update_tracers(delta)
 	move_player(delta)
+	update_camera(delta)
+	update_aim()
+	attack_clock = maxf(0.0,attack_clock-delta)
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and attack_clock<=0 and aim_marker.visible:
+		attack()
 	collect()
 	if phase == Phase.DAY:
 		companions.step(delta)
@@ -256,24 +269,46 @@ func _physics_process(delta: float) -> void:
 			defeat()
 		elif pending == 0 and enemies.is_empty():
 			finish_wave()
-	hud.refresh(self)
+	hud_clock -= delta
+	if hud_clock<=0.0:
+		hud_clock = 0.10
+		hud.refresh(self)
 
-func _process(delta: float) -> void:
-	if camera == null or player == null or paused:
-		return
-	camera.size = lerpf(camera.size,camera_zoom,1-exp(-8*delta))
-	camera.position = camera.position.lerp(player.position+Vector3(12,18,12),1-exp(-6*delta))
-	camera.look_at(player.position+Vector3(0,0.5,0))
+func _process(_delta: float) -> void:
+	if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
+		update_aim()
+
+func update_camera(delta: float, snap: bool = false) -> void:
+	# Fixed orientation and exact follow: movement axes do not change when the player moves.
+	camera.position = player.position+CAMERA_OFFSET
+	camera.look_at(camera.position-CAMERA_OFFSET+Vector3(0,0.5,0))
+	camera.size = camera_zoom if snap else lerpf(camera.size,camera_zoom,1.0-exp(-12.0*delta))
 	arena.set_house_faded(crosses_house(camera.position,player.position))
+
+func movement_direction(input_vector: Vector2) -> Vector3:
+	var right = Vector3(CAMERA_OFFSET.z,0,-CAMERA_OFFSET.x).normalized()
+	var forward = Vector3(-CAMERA_OFFSET.x,0,-CAMERA_OFFSET.z).normalized()
+	return (right*input_vector.x+forward*input_vector.y).limit_length(1.0)
+
+func aim_at_screen(screen: Vector2) -> Vector3:
+	var hit = Plane(Vector3.UP,player.position.y).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+	return hit if hit is Vector3 else player.position
+
+func update_aim() -> void:
+	var mouse = get_viewport().get_mouse_position()
+	var target = aim_at_screen(mouse)
+	var direction = target-player.position
+	direction.y = 0.0
+	aim_marker.visible = direction.length_squared()>0.04 and get_viewport().get_visible_rect().has_point(mouse)
+	if aim_marker.visible:
+		aim_direction = direction.normalized()
+		aim_marker.position = Vector3(target.x,0.07,target.z)
+		player.look_at(player.position+aim_direction)
 
 func move_player(delta: float) -> void:
 	var x = float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
 	var y = float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
-	var right = camera.global_basis.x
-	right.y = 0
-	var forward = -camera.global_basis.z
-	forward.y = 0
-	var direction = (right.normalized()*x+forward.normalized()*y).limit_length(1)
+	var direction = movement_direction(Vector2(x,y))
 	if exhausted and stamina >= 35.0:
 		exhausted = false
 	sprinting = Input.is_physical_key_pressed(KEY_SHIFT) and direction.length_squared() > 0.01 and not exhausted and stamina > 0.0
@@ -285,19 +320,7 @@ func move_player(delta: float) -> void:
 	player.move_and_slide()
 	player.position.x = clampf(player.position.x,-Arena.LIMIT,Arena.LIMIT)
 	player.position.z = clampf(player.position.z,-Arena.LIMIT,Arena.LIMIT)
-	var mouse = get_viewport().get_mouse_position()
-	var hit = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
-	aim_marker.visible = hit is Vector3
-	if hit is Vector3:
-		var target: Vector3 = hit
-		aim_marker.position = Vector3(target.x,0.07,target.z)
-		target.y = player.position.y
-		if player.position.distance_squared_to(target)>0.02:
-			player.look_at(target)
 	visual.animate(direction.length()>0.05,delta)
-	attack_clock = maxf(0,attack_clock-delta)
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and attack_clock<=0:
-		attack()
 
 func attack() -> void:
 	if attack_clock>0 or paused or (phase!=Phase.DAY and phase!=Phase.NIGHT):
@@ -802,6 +825,7 @@ func resume_game() -> bool:
 	stamina = data.stamina
 	exhausted = stamina<=0.0
 	player.position = Vector3(data.position.x,0,data.position.z)
+	update_camera(0.0,true)
 	wave_seed = data.seed
 	factions.reputation.assign(data.reputation)
 	factions.traded_wave = data.traded

@@ -3,11 +3,13 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 const NAMES = ["Mara", "Elías", "Noa", "Vera"]
-const POLICIES = ["Autónomo", "Defender", "Recolectar"]
+const POLICIES = ["Autónomo", "Defender", "Recolectar", "Seguir"]
 const ROLES = ["Vigilante","Constructor","Recolector","Médico"]
 var members: Array[Dictionary] = []
 var policy: int = 0
 var think_clock: float = 0.0
+const THINK_INTERVAL = 0.20
+const FOLLOW_RANGE = 9.0
 var game
 
 func setup(controller) -> void:
@@ -27,19 +29,20 @@ func recruit(faction: int = -1) -> bool:
 	var label = Label3D.new()
 	label.position.y = 2.05
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 34
-	label.pixel_size = 0.0055
+	label.font_size = 26
+	label.pixel_size = 0.0048
 	label.modulate = Color("#8ed5f2")
 	body.add_child(label)
 	var role = clampi(faction+1,0,3)
 	var member = {"role":role,"node":body,"visual":visual,"label":label,"name":NAMES[members.size()],"hp":100.0,
-		"morale":75.0,"action":"Seguir","target":body.position,"waypoint":body.position,"cooldown":0.0,"treatment":-2,"faction":faction}
+		"morale":75.0,"action":"Seguir","target":body.position,"waypoint":body.position,"cooldown":0.0,"treatment":-2,"enemy_id":0,"pickup_id":0,"recovering":false,"stuck":0.0,"faction":faction}
 	members.append(member)
 	refresh_label(member)
 	return true
 
 func refresh_label(m: Dictionary) -> void:
-	m["label"].text = "%s · %s · %d%%\n%s" % [m["name"],ROLES[m["role"]],ceili(m["hp"]),m["action"]]
+	m["label"].text = "%s · %d%%" % [m["name"],ceili(m["hp"])]
+	m["label"].modulate = Color("#ef9e80") if m["hp"]<30 else Color("#a3d4e2")
 
 func cycle_policy() -> void:
 	policy = (policy+1)%POLICIES.size()
@@ -72,55 +75,109 @@ func nearest_pickup(p: Vector3, require_los: bool = false, member_index: int = -
 			index = i
 	return index
 
+func enemy_by_id(id: int) -> int:
+	if id==0:
+		return -1
+	for i in range(game.enemies.size()):
+		if game.enemies[i]["node"].get_instance_id()==id:
+			return i
+	return -1
+
+func pickup_by_id(id: int) -> int:
+	if id==0:
+		return -1
+	for i in range(game.pickups.size()):
+		if game.pickups[i]["node"].get_instance_id()==id:
+			return i
+	return -1
+
+func follow_position(index: int) -> Vector3:
+	var forward = -game.player.global_basis.z
+	forward.y = 0.0
+	var side = Vector3(-forward.z,0,forward.x)
+	var lateral = -1.5 if index%2==0 else 1.5
+	return Navigation.free_point(game.player.position-forward*(2.0+float(index/2)*1.1)+side*lateral)
+
+func select_enemy(m: Dictionary,p: Vector3) -> int:
+	var previous = enemy_by_id(m["enemy_id"])
+	if previous>=0 and p.distance_to(game.enemies[previous]["node"].position)<15.0:
+		return previous
+	var selected = -1
+	var best_score = INF
+	for i in range(game.enemies.size()):
+		var pos: Vector3 = game.enemies[i]["node"].position
+		var distance = pos.distance_to(p)
+		if distance>18.0:
+			continue
+		var score = distance+minf(pos.distance_to(game.player.position),pos.distance_to(Arena.HOUSE))*0.40
+		for other in members:
+			if other["node"]!=m["node"] and other["enemy_id"]==game.enemies[i]["node"].get_instance_id():
+				score += 2.0
+		if score<best_score:
+			best_score = score
+			selected = i
+	return selected
+
 func decide(m: Dictionary, index: int) -> void:
 	var p: Vector3 = m["node"].position
-	var scores = {"Seguir":10.0,"Defender":0.0,"Recolectar":0.0,"Reparar":0.0,"Retirarse":0.0,"Curar":0.0}
 	var role = int(m["role"])
-	if float(m["hp"])<30:
-		scores["Retirarse"] = 100.0
-	if game.phase == 2:
-		scores["Defender"] = 75.0 if nearest_enemy(p,12.0,false)>=0 else 25.0
-		if float(m["morale"])<20:
-			scores["Retirarse"] = 85.0
-	else:
-		scores["Recolectar"] = 55.0 if nearest_pickup(p,false,index)>=0 else 0.0
-		if role==2 and scores["Recolectar"]>0.0:
-			scores["Recolectar"] += 16.0
-		if game.wood>=4 and game.house_hp<game.house_max-25:
-			scores["Reparar"] = 84.0 if role==1 else 72.0
-		if role==3 and m["cooldown"]<=0.0:
-			var treatment = treatment_target(index)
-			if treatment != -2:
-				m["treatment"] = treatment
-				scores["Curar"] = 92.0
-	if policy == 1 and game.phase==2:
-		scores["Defender"] += 12.0
-	elif policy == 2 and game.phase == 1:
-		scores["Recolectar"] += 30.0
+	var previous_action = String(m["action"])
+	var hp = float(m["hp"])
+	var enemy = select_enemy(m,p) if game.phase==2 else -1
 	var chosen = "Seguir"
-	for key in scores:
-		if scores[key]>scores[chosen]:
-			chosen = key
-	m["action"] = chosen
-	match chosen:
-		"Retirarse", "Reparar":
-			m["target"] = Arena.BENCH+Vector3(-1.8,0,0.9)
-		"Recolectar":
-			var pickup = nearest_pickup(p,false,index)
+	var target = follow_position(index)
+	if hp<30.0 or (m["recovering"] and hp<65.0):
+		m["recovering"] = true
+		chosen = "Retirarse"
+		target = Arena.BENCH+Vector3(-1.8-float(index%2)*0.6,0,0.9+float(index/2)*0.9)
+		if game.phase==2 and enemy>=0:
+			var danger: Vector3 = game.enemies[enemy]["node"].position
+			if p.distance_to(danger)<5.5:
+				target = p+(p-danger).normalized()*6.0
+	elif game.phase==2:
+		m["recovering"] = false
+		if policy==3 and p.distance_to(game.player.position)>3.2 and nearest_enemy(p,2.5)<0:
+			chosen = "Seguir"
+		elif enemy>=0:
+			chosen = "Defender"
+			m["enemy_id"] = game.enemies[enemy]["node"].get_instance_id()
+			target = game.enemies[enemy]["node"].position
+		else:
+			chosen = "Defender"
+			var guard_points = [Vector3(-4,0,2),Vector3(4,0,2),Vector3(-4,0,-7),Vector3(4,0,-7)]
+			target = guard_points[index]
+	else:
+		m["recovering"] = false
+		m["enemy_id"] = 0
+		if policy==3 or (policy==0 and p.distance_to(game.player.position)>FOLLOW_RANGE and role==0):
+			chosen = "Seguir"
+		elif role==3 and m["cooldown"]<=0.0 and treatment_target(index)!=-2:
+			chosen = "Curar"
+			m["treatment"] = treatment_target(index)
+			target = treatment_position(m["treatment"])
+		elif game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0.0 and (policy!=2 or role==1):
+			chosen = "Reparar"
+			target = Arena.BENCH+Vector3(-1.8,0,0.9)
+		elif policy==1:
+			chosen = "Defender"
+			target = Arena.HOUSE+Vector3(-4.0+float(index%2)*8.0,0,4.0-float(index/2)*8.0)
+		else:
+			var pickup = pickup_by_id(m["pickup_id"])
+			if pickup<0:
+				pickup = nearest_pickup(p,false,index)
 			if pickup>=0:
-				m["target"] = game.pickups[pickup]["node"].position
-		"Curar":
-			m["target"] = treatment_position(m["treatment"])
-		"Defender":
-			var enemy = nearest_enemy(p,12.0,false)
-			if enemy>=0:
-				m["target"] = game.enemies[enemy]["node"].position
-			else:
-				m["target"] = Arena.HOUSE+Vector3(-4.0+index*2.0,0,4.0)
-		_:
-			m["target"] = game.player.position+Vector3(-1.5+index*1.5,0,1.8)
-	m["target"] = Navigation.free_point(m["target"])
-	m["waypoint"] = Navigation.waypoint(p,m["target"])
+				chosen = "Recolectar"
+				m["pickup_id"] = game.pickups[pickup]["node"].get_instance_id()
+				target = game.pickups[pickup]["node"].position
+	if chosen!="Defender":
+		m["enemy_id"] = 0
+	if chosen!="Recolectar":
+		m["pickup_id"] = 0
+	m["action"] = chosen
+	target = Navigation.free_point(target)
+	if previous_action!=chosen or target.distance_to(m["target"])>0.8 or p.distance_to(m["waypoint"])<0.22:
+		m["waypoint"] = Navigation.waypoint(p,target)
+	m["target"] = target
 	refresh_label(m)
 
 func treatment_target(self_index: int) -> int:
@@ -144,7 +201,7 @@ func step(delta: float) -> void:
 	think_clock -= delta
 	var rethink = think_clock<=0.0
 	if rethink:
-		think_clock = 0.35
+		think_clock = THINK_INTERVAL
 	for i in range(members.size()-1,-1,-1):
 		var m = members[i]
 		var body = m["node"] as Node3D
@@ -155,25 +212,27 @@ func step(delta: float) -> void:
 			visual.set_frozen(true)
 			refresh_label(m)
 			continue
-		if rethink:
+		if rethink or (m["action"]=="Defender" and game.phase==2 and m["enemy_id"]!=0 and enemy_by_id(m["enemy_id"])<0) or (m["action"]=="Recolectar" and pickup_by_id(m["pickup_id"])<0):
 			decide(m,i)
 		var p = body.position
 		var target: Vector3 = m["target"]
 		var role = int(m["role"])
-		var enemy_index = nearest_enemy(p,2.1)
-		if m["action"] == "Defender" and enemy_index>=0 and m["cooldown"]<=0.0:
+		var enemy_index = nearest_enemy(p,2.0)
+		var holding_melee = m["action"]=="Defender" and game.phase==2 and enemy_index>=0
+		if holding_melee and m["cooldown"]<=0.0:
 			var enemy = game.enemies[enemy_index]["node"] as Node3D
 			var aim = enemy.position-p
 			aim.y = 0
 			if aim.length_squared()>0.001:
 				body.look_at(p+aim)
 			visual.strike()
-			game.damage_enemy(enemy_index,30.0 if role==0 else 22.0,aim.normalized()*0.45)
-			m["cooldown"] = 1.1
+			game.damage_enemy(enemy_index,32.0 if role==0 else 25.0,aim.normalized()*0.55)
+			m["cooldown"] = 0.85 if role==0 else 1.0
 		if m["action"] == "Recolectar":
-			var pickup = nearest_pickup(p,true)
-			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15:
+			var pickup = pickup_by_id(m["pickup_id"])
+			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position):
 				game.collect_pickup(pickup)
+				m["pickup_id"] = 0
 		if m["action"] == "Reparar" and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
 			game.wood -= 2
 			game.house_hp = minf(game.house_max,game.house_hp+(35 if role==1 else 25))
@@ -195,9 +254,22 @@ func step(delta: float) -> void:
 			m["waypoint"] = waypoint
 		var direction = waypoint-p
 		direction.y = 0.0
-		var moving = p.distance_to(target)>0.85 and direction.length()>0.05
+		var moving = not holding_melee and p.distance_to(target)>0.85 and direction.length()>0.05
 		if moving:
-			var next = p+direction.normalized()*minf((4.3 if role==2 else 3.7)*delta,direction.length())
+			var speed = 4.5 if role==2 else 4.0
+			if m["action"]=="Seguir" and p.distance_to(game.player.position)>4.0:
+				speed = 7.1
+			if m["action"]=="Retirarse":
+				speed = 5.8
+			var steering = direction.normalized()
+			for other in members:
+				if other["node"]==body or other["hp"]<=0:
+					continue
+				var diff: Vector3 = p-other["node"].position
+				var dist = diff.length()
+				if dist>0.01 and dist<0.9:
+					steering += diff.normalized()*(0.9-dist)*1.4
+			var next = p+steering.limit_length(1.0)*minf(speed*delta,direction.length())
 			if not game.blocks_zombie(next):
 				body.position = next
 			elif not game.blocks_zombie(Vector3(next.x,0,p.z)):
@@ -206,7 +278,16 @@ func step(delta: float) -> void:
 				body.position.z = next.z
 			body.position.x = clampf(body.position.x,-Arena.LIMIT,Arena.LIMIT)
 			body.position.z = clampf(body.position.z,-Arena.LIMIT,Arena.LIMIT)
-			body.look_at(p+direction)
+			var actual = body.position-p
+			if actual.length_squared()>0.000001:
+				body.look_at(body.position+actual)
+				m["stuck"] = 0.0
+			else:
+				m["stuck"] += delta
+				if m["stuck"]>0.3:
+					m["waypoint"] = Navigation.waypoint(body.position,target)
+					m["stuck"] = 0.0
+			moving = actual.length_squared()>0.000001
 		visual.animate(moving,delta)
 
 func hurt(index: int, amount: float) -> void:
@@ -240,6 +321,8 @@ func nearest_living(p: Vector3, radius: float) -> int:
 func dawn() -> void:
 	for m in members:
 		if m["hp"]>0:
+			m["enemy_id"] = 0
+			m["pickup_id"] = 0
 			m["hp"] = minf(100.0,float(m["hp"])+15.0)
 			m["morale"] = minf(100.0,float(m["morale"])+12.0)
 		refresh_label(m)

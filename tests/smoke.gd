@@ -79,6 +79,27 @@ func run() -> void:
 	check(game.companions.members.size()==1,"starting companion")
 	check(game.faction_world.actors.size()==3,"physical faction camps")
 	check(game.hud.minimap.visible,"minimap visible in game")
+	game.hud.toggle_details()
+	check(game.hud.details_panel.visible,"details opt in")
+	game.hud.toggle_details()
+	check(not game.hud.details_panel.visible,"details hidden by default")
+	game.hud.toggle_map()
+	check(not game.hud.minimap.visible,"minimap can hide")
+	game.hud.toggle_map()
+	var screen = game.get_viewport().get_visible_rect().get_center()+Vector2(100,-65)
+	game.update_camera(0.0,true)
+	var direction_before = game.movement_direction(Vector2(0,1))
+	var aim_before = game.aim_at_screen(screen)-game.player.position
+	game.player.position += Vector3(5,0,2)
+	game.update_camera(0.0,true)
+	check(direction_before.is_equal_approx(game.movement_direction(Vector2(0,1))),"fixed movement axes")
+	check(aim_before.is_equal_approx(game.aim_at_screen(screen)-game.player.position),"aim follows camera without drift")
+	game.player.position = Vector3(0,0,4)
+	game.update_camera(0.0,true)
+	game.companions.policy = 3
+	game.companions.decide(game.companions.members[0],0)
+	check(game.companions.members[0]["action"]=="Seguir","follow policy")
+	game.companions.policy = 0
 	game.companions.members[0]["hp"] = 20.0
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Retirarse","injured ally retreats")
