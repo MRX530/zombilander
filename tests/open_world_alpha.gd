@@ -1,5 +1,6 @@
 extends SceneTree
 const Touch = preload("res://scripts/open_world/exploration_touch.gd")
+const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
 var failures: int = 0
 func check(ok: bool,message: String) -> void:
 	if not ok:
@@ -19,10 +20,23 @@ func run() -> void:
 	check(scene.player_visual!=null and scene.touch!=null,"player model and touch adapter")
 	var t: Touch = scene.touch
 	t.set_active(true)
-	check(t.begin(1,t.move_center+Vector2(t.radius,0)),"move touch captured")
-	check(t.begin(2,t.aim_center+Vector2(0,-t.radius)),"simultaneous aim")
+	check(t.begin(1,t.move_center),"move touch captured")
+	check(t.begin(2,t.aim_center),"simultaneous aim")
+	check(t.move_axis==Vector2.ZERO and t.aim_axis==Vector2.ZERO,"floating sticks start neutral")
+	t.drag(1,t.move_origin+Vector2(t.radius,0))
+	t.drag(2,t.aim_origin+Vector2(0,-t.radius))
 	check(t.move_axis.x>0.9 and t.aim_axis.y<-0.9,"independent sticks")
-	check(Touch.world_axis(Vector2.RIGHT).dot(Vector3(-1,0,1))>0.9,"screen right mapping")
+	check(not t.fire_held,"aim alone does not attack")
+	check(t.begin(3,t.fire_zone.get_center()) and t.fire_held,"dedicated attack")
+	t.end(3)
+	check(not t.fire_held,"attack release")
+	var origin: Vector3 = scene.player.position
+	var center: Vector2 = scene.camera.unproject_position(origin)
+	for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2(1,-1).normalized(),Vector2(-1,1).normalized()]:
+		var world: Vector3 = ScreenInput.world_direction(scene.camera,axis)
+		var projected: Vector2 = scene.camera.unproject_position(origin+world)-center
+		check(projected.normalized().dot(axis)>0.995,"camera projection matches "+str(axis))
+	check(absf(ScreenInput.world_direction(scene.camera,Vector2(0.3,0)).length()-0.3)<0.001,"analog magnitude preserved")
 	t.end(1)
 	check(t.move_axis==Vector2.ZERO and t.aim_axis.length()>0.9,"independent release")
 	t.set_active(false)

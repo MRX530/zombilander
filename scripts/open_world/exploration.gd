@@ -14,6 +14,7 @@ const CampPresenter = preload("res://scripts/open_world/survival/camp_presenter.
 const SessionSnapshot = preload("res://scripts/open_world/persistence/session_snapshot.gd")
 const SaveStore = preload("res://scripts/open_world/persistence/save_store.gd")
 const Touch = preload("res://scripts/open_world/exploration_touch.gd")
+const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 var touch: Touch
 var player_visual: Visual
@@ -119,6 +120,7 @@ func _ready() -> void:
 	touch = Touch.new()
 	overlay.add_child(touch)
 	touch.set_active(mobile_controls)
+	touch.action_requested.connect(func(action: String) -> void: queued_action = action)
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
 	humans.sync(world,presenter.presented)
 	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
@@ -135,8 +137,11 @@ func _physics_process(delta: float) -> void:
 	presenter.sync_at(pos,1 if mobile else 2,2500 if mobile else 4000)
 	# Do not walk into unpresented chunks while the queue catches up.
 	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
-	var direction: Vector3 = Touch.world_axis(touch.move_axis) if mobile_controls else player.input_direction()
-	if survival_hud.bag.visible: direction = Vector3.ZERO
+	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
+	var direction: Vector3 = ScreenInput.world_direction(camera,axis)
+	if survival_hud.bag.visible:
+		direction = Vector3.ZERO
+		player.motion.reset()
 	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*1.0
 	if not presenter.presented.has(WorldModel.cell_at(ahead)):
 		direction = Vector3.ZERO
@@ -156,18 +161,14 @@ func _physics_process(delta: float) -> void:
 			if noise_clock<=0.0:
 				world.report_activity(pos,1,false)
 				noise_clock = 0.8
-		var touch_aim: Vector3 = Touch.world_axis(touch.aim_axis)
+		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
+		var touch_aim: Vector3 = ScreenInput.world_direction(camera,aim_axis)
 		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
-		var attack_requested: bool = touch.aim_axis.length()>0.55 if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null)
+		var attack_requested: bool = touch.fire_held if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null)
 		if attack_requested and melee_clock<=0.0 and not survival_hud.bag.visible:
 			if not mobile_controls:
-				var mouse: Vector2 = get_viewport().get_mouse_position()
-				var ray_origin: Vector3 = camera.project_ray_origin(mouse)
-				var ray_dir: Vector3 = camera.project_ray_normal(mouse)
-				if absf(ray_dir.y)>0.001:
-					var point: Vector3 = ray_origin+ray_dir*((player.position.y-ray_origin.y)/ray_dir.y)
-					var wanted: Vector2 = Vector2(point.x-player.position.x,point.z-player.position.z)
-					if wanted.length_squared()>0.01: aim = wanted.normalized()
+				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
+				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
 			ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage())
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65

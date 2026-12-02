@@ -85,3 +85,6 @@ F5 abre el selector de modos. Mundo abierto: nueva partida o continuar guardado 
 
 ### Controles Alpha 1.7
 Mundo abierto: WASD, Shift, ratón, I, E, R, T, F2/F3. En móvil: stick izquierdo movimiento, derecho apuntar/atacar, mochila para acciones y guardar/cargar. `--touch-preview` habilita interfaz táctil en escritorio (eventos touch). Pruebas físicas y export iOS firmado pendientes.
+
+### Corrección de controles del mundo abierto
+Direcciones calculadas a partir de la cámara real, joysticks flotantes con zona muerta y respuesta progresiva, botón separado de ataque, memoria de apuntado y botones rápidos de correr/recoger. El modo hordas no cambia. Pruebas de proyección en seis direcciones y multitouch.
