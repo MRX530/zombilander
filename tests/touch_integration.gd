@@ -23,6 +23,9 @@ func run() -> void:
 	var touch = game.touch_controls
 	touch.layout()
 	check(touch.active and touch.visible,"mobile controls active")
+	for key in touch.buttons:
+		check(touch.safe.encloses(touch.buttons[key]),"button inside safe area: "+key)
+	check(not touch.buttons.fire.intersects(touch.buttons.weapon) and not touch.buttons.fire.intersects(touch.buttons.reload),"combat buttons separate")
 	check(touch.safe.has_point(touch.move_center) and touch.safe.has_point(touch.aim_center),"sticks inside safe area")
 	touch.begin_touch(2,touch.move_center)
 	touch.drag_touch(2,touch.move_center+Vector2(0,-touch.radius))
@@ -34,6 +37,7 @@ func run() -> void:
 	game.update_aim()
 	check(game.aim_direction.dot(game.movement_direction(Vector2.RIGHT))>0.99,"touch aim follows camera basis")
 	touch.end_touch(7)
+	check(game.aim_direction.dot(game.movement_direction(Vector2.RIGHT))>0.99,"release preserves last aimed heading")
 	check(touch.movement().length()>0.9 and not touch.wants_fire(),"releasing aim preserves movement")
 	touch.begin_touch(9,touch.buttons.fire.get_center())
 	check(touch.wants_fire(),"manual attack while moving")

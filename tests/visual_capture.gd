@@ -46,6 +46,15 @@ func run() -> void:
 		game.enemies[i]["node"].position = Vector3(-5.0+float(i)*2.4,0,1.8+float(i%2)*1.4)
 	game.hud.refresh(game)
 	var night_ok = await capture("03-night.png")
+	root.size = Vector2i(1536,720)
+	game.mobile_mode = true
+	game.touch_controls.set_enabled(true)
+	await process_frame
+	game.touch_controls.layout()
+	game.hud.refresh(game)
+	var mobile_ok = await capture("04-mobile-combat.png")
+	game.touch_controls.invoke("menu")
+	var menu_ok = await capture("05-mobile-actions.png")
 	Checkpoint.erase(game.checkpoint_path)
-	print("Visual captures: ",day_ok," ",camp_ok," ",night_ok)
-	quit(0 if day_ok and camp_ok and night_ok else 1)
+	print("Visual captures: ",day_ok," ",camp_ok," ",night_ok," ",mobile_ok," ",menu_ok)
+	quit(0 if day_ok and camp_ok and night_ok and mobile_ok and menu_ok else 1)

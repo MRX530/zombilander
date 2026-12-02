@@ -217,7 +217,9 @@ func heading(value: String, size: int = 24) -> void:
 func action(value: String, callback: Callable) -> void:
 	var button = Button.new()
 	button.text = value
-	button.custom_minimum_size.y = 44
+	button.custom_minimum_size.y = 72 if game.mobile_mode else 44
+	if game.mobile_mode:
+		button.add_theme_font_size_override("font_size",22)
 	button.pressed.connect(callback)
 	menu_box.add_child(button)
 
@@ -310,13 +312,23 @@ func refresh(state) -> void:
 	dodge_text.text = "Espacio: esquiva" if state.motion.dodge_cooldown<=0.0 and state.stamina>=24.0 else "Esquiva no disponible"
 	social_text.text = "Aliados "+state.companions.summary()+("" if state.mobile_mode else " [C]")
 	if state.mobile_mode and state.touch_controls!=null:
+		panel.custom_minimum_size.x = 290
+		for item in [stats,info,health_text,house_text,stamina_text,resources,attack_text,social_text]:
+			item.add_theme_font_size_override("font_size",18)
 		var area: Rect2 = state.touch_controls.safe
 		panel.position = area.position
 		minimap.position = Vector2(area.end.x-minimap.size.x,area.position.y)
 	else:
+		panel.custom_minimum_size.x = 208
+		for item in [info,resources,attack_text]:
+			item.add_theme_font_size_override("font_size",12)
+		for item in [health_text,house_text,stamina_text,social_text]:
+			item.add_theme_font_size_override("font_size",11)
+		stats.add_theme_font_size_override("font_size",13)
 		panel.position = Vector2(12,12)
 		minimap.position = Vector2(get_viewport().get_visible_rect().size.x-minimap.size.x-12,12)
 	message.text = state.message if state.message_clock>0 else ""
+	message.add_theme_font_size_override("font_size",22 if state.mobile_mode else 15)
 	var active = not state.paused and (state.phase==1 or state.phase==2)
 	context_panel.visible = active and not state.mobile_mode and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
 	if state.phase==1 and state.near_bench():

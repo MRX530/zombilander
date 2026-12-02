@@ -528,6 +528,7 @@ func spawn_enemy() -> void:
 	if not model.configure(kind!=4):
 		node.queue_free()
 		phase = Phase.ERROR
+		touch_controls.update_visibility()
 		hud.show_error("No se pudo cargar el zombi.")
 		return
 	spawn_slot += 1

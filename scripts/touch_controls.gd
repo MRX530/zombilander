@@ -2,6 +2,8 @@ extends Control
 const NONE = -999
 const PREVIEW_FINGER = -100
 const DEAD_ZONE = 0.13
+const Rules = preload("res://scripts/rules.gd")
+const Factions = preload("res://scripts/factions.gd")
 var game
 var enabled: bool = false
 var active: bool = false
@@ -67,23 +69,23 @@ func layout() -> void:
 		if clipped.size.x>view.size.x*0.65 and clipped.size.y>view.size.y*0.65:
 			safe = clipped.grow(-12.0)
 	scale_factor = clampf(safe.size.y/680.0,0.65,1.25)
-	radius = 70.0*scale_factor
-	move_center = safe.position+Vector2(112,safe.size.y/scale_factor-115)*scale_factor
-	aim_center = Vector2(safe.end.x-112*scale_factor,safe.end.y-115*scale_factor)
+	radius = 88.0*scale_factor
+	move_center = Vector2(safe.position.x+126*scale_factor,safe.end.y-140*scale_factor)
+	aim_center = Vector2(safe.end.x-126*scale_factor,safe.end.y-140*scale_factor)
 	buttons.clear()
 	var s = scale_factor
 	var top = safe.position.y
 	var cx = safe.get_center().x
-	buttons["pause"] = Rect2(Vector2(cx-122*s,top),Vector2(76,48)*s)
-	buttons["menu"] = Rect2(Vector2(cx-39*s,top),Vector2(78,48)*s)
-	buttons["map"] = Rect2(Vector2(cx+46*s,top),Vector2(76,48)*s)
-	buttons["run"] = Rect2(move_center+Vector2(-45,-136)*s,Vector2(90,48)*s)
-	buttons["dodge"] = Rect2(aim_center+Vector2(-45,-136)*s,Vector2(90,48)*s)
-	buttons["fire"] = Rect2(aim_center+Vector2(-158,-27)*s,Vector2(73,56)*s)
-	buttons["weapon"] = Rect2(aim_center+Vector2(-154,-90)*s,Vector2(79,48)*s)
-	buttons["reload"] = Rect2(aim_center+Vector2(-154,40)*s,Vector2(79,48)*s)
-	var width = minf(176*s,(safe.size.x-36)/3.0)
-	var height = 48*s
+	buttons["pause"] = Rect2(Vector2(cx-162*s,top),Vector2(100,76)*s)
+	buttons["menu"] = Rect2(Vector2(cx-50*s,top),Vector2(100,76)*s)
+	buttons["map"] = Rect2(Vector2(cx+62*s,top),Vector2(100,76)*s)
+	buttons["run"] = Rect2(move_center+Vector2(-60,-186)*s,Vector2(120,78)*s)
+	buttons["dodge"] = Rect2(aim_center+Vector2(-60,-186)*s,Vector2(120,78)*s)
+	buttons["fire"] = Rect2(aim_center+Vector2(-216,-36)*s,Vector2(116,78)*s)
+	buttons["weapon"] = Rect2(aim_center+Vector2(-216,-122)*s,Vector2(116,78)*s)
+	buttons["reload"] = Rect2(aim_center+Vector2(-216,50)*s,Vector2(116,78)*s)
+	var width = minf(220*s,(safe.size.x-36)/3.0)
+	var height = 76*s
 	menu_buttons.clear()
 	var actions = ["upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","policy","rally","trade1","trade2","trade3","night","zoom_in","zoom_out"]
 	for i in range(actions.size()):
@@ -137,6 +139,7 @@ func begin_touch(index: int,point: Vector2) -> bool:
 	elif aim_id==NONE and point.distance_to(aim_center)<=radius*1.22:
 		aim_id = index
 		aim_axis = normalized_axis(point,aim_center)
+		remember_aim()
 	elif safe.has_point(point):
 		var direction: Vector3 = game.aim_at_screen(point)-game.player.position
 		direction.y = 0.0
@@ -150,7 +153,12 @@ func drag_touch(index: int,point: Vector2) -> void:
 		move_axis = normalized_axis(point,move_center)
 	elif index==aim_id:
 		aim_axis = normalized_axis(point,aim_center)
+		remember_aim()
 	queue_redraw()
+
+func remember_aim() -> void:
+	if aim_axis.length_squared()>0.01:
+		game.aim_direction = game.movement_direction(aiming()).normalized()
 
 func end_touch(index: int) -> void:
 	if index==move_id:
@@ -176,13 +184,13 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		drag_touch(event.index,event.position)
 		get_viewport().set_input_as_handled()
-	elif not OS.has_feature("mobile") and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+	elif not OS.has_feature("mobile") and event.device!=-1 and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			begin_touch(PREVIEW_FINGER,event.position)
 		else:
 			end_touch(PREVIEW_FINGER)
 		get_viewport().set_input_as_handled()
-	elif not OS.has_feature("mobile") and event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	elif not OS.has_feature("mobile") and event.device!=-1 and event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		drag_touch(PREVIEW_FINGER,event.position)
 		get_viewport().set_input_as_handled()
 
@@ -253,7 +261,7 @@ func caption(rect: Rect2,value: String,highlight: bool = false) -> void:
 	var fill = Color(0.11,0.21,0.16,0.92) if highlight else Color(0.06,0.09,0.08,0.70)
 	draw_rect(rect,fill)
 	draw_rect(rect,Color(0.66,0.74,0.63,0.72),false,1.5)
-	var fsize = maxi(14,roundi(19*scale_factor))
+	var fsize = maxi(16,roundi(22*scale_factor))
 	draw_string(font,Vector2(rect.position.x,rect.get_center().y+fsize*0.34),value,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,fsize,Color("#ece8d6"))
 
 func stick(center: Vector2,axis: Vector2,title: String) -> void:
@@ -266,15 +274,17 @@ func _draw() -> void:
 	if not active or buttons.is_empty():
 		return
 	caption(buttons["pause"],"II")
-	caption(buttons["menu"],"Acción",drawer)
+	caption(buttons["menu"],"Cerrar" if drawer else "Acción",drawer)
 	caption(buttons["map"],"Mapa")
 	if drawer:
 		var area = Rect2(menu_buttons["upgrade"].position-Vector2(8,8),menu_buttons["zoom_out"].end-menu_buttons["upgrade"].position+Vector2(16,16))
 		draw_rect(area,Color(0.035,0.05,0.045,0.96))
-		var names = ["Reforzar","Reparar","Mejorar arma","Fabricar","Munición","Trampa","Reclutar","Aliados","Defender aquí","Colonos","Chatarreros","Errantes","Iniciar noche","Zoom +","Zoom -"]
+		var names = ["Refuerzo %dM+1" % Rules.house_cost(game.house_level),"Reparar 2M","Arma %dMet" % Rules.bat_cost(game.bat_level),"Fabricar","Munición","Trampa 3M+1","Reclutar","Aliados","Defender aquí","Colonos","Chatarreros","Errantes","Iniciar noche","Zoom +","Zoom -"]
 		var keys = menu_buttons.keys()
 		for i in range(keys.size()):
 			caption(menu_buttons[keys[i]],names[i])
+		var note = "M = madera · Met = metal. Mejoras en la mesa." if game.phase==1 else "Noche: construcción y comercio no disponibles."
+		draw_string(ThemeDB.fallback_font,Vector2(area.position.x,area.end.y+25*scale_factor),note,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,maxi(14,roundi(18*scale_factor)),Color("#ece8d6"))
 		return
 	if rally_mode:
 		return
