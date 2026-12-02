@@ -18,3 +18,6 @@ The source code is MIT. The bundled characters retain their respective CC0 licen
 
 ### Quaternius — Stylized Nature MegaKit (Standard FREE)
 CC0 1.0. Original: https://quaternius.com/packs/stylizednaturemegakit.html ; free catalog: https://poly.pizza/bundle/Stylized-Nature-MegaKit-T34GZFA0fm . Pinned mirror: https://github.com/agentkaerf/FreeModels/tree/db3df04d1e4714298a09510b26fb6de6645138a2 . Five models (Grass_Common_Short, Grass_Wispy_Short, Fern_1, Bush_Common, Rock_Medium_1), textures and original license verified by tools/fetch_nature.py. No paid pack content. Runtime normalization only.
+
+### GFX05 environment expansion — Quaternius CC0 standard packs
+Stylized Nature MegaKit (CommonTree_5, Pine_5); Medieval Village MegaKit Standard (Roof_RoundTiles_6x6, Prop_Vine1, Prop_Crate, Prop_WoodenFence_Single); Zombie Apocalypse Kit March 2024 (TrashBag_1, Pallet_Broken, CinderBlock, Wheels_Stack). Original licenses and dependencies pinned to agentkaerf/FreeModels db3df04d1e4714298a09510b26fb6de6645138a2 in tools/fetch_nature.py. Original creator: https://quaternius.com/. No premium content. Runtime mesh normalization and palette adaptation only.

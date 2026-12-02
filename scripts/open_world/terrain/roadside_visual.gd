@@ -2,6 +2,7 @@ extends Node3D
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Building = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
+const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const VEHICLES = {
 	"pickup":preload("res://assets/models/apocalypse/pickup.gltf"),
 	"sports":preload("res://assets/models/apocalypse/sports.gltf"),
@@ -33,10 +34,22 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 	set_meta("roadside_prop",true)
 	var kind: String = data.kind
 	var dimensions: Vector3 = data.size
-	if VEHICLES.has(kind) or FIXTURES.has(kind):
+	var fence: MeshInstance3D = Scenery.fit("fence",dimensions) if kind=="fence" else null
+	if fence!=null:
+		add_child(fence)
+		render_parts.append(fence)
+	elif VEHICLES.has(kind) or FIXTURES.has(kind):
 		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4))
 	else:
 		make_fixture(kind,dimensions)
+	if kind in ["dumpster","barrel","pickup","sports","truck"]:
+		# Low clutter outside existing prop bounds, not additional collision.
+		var accent = Scenery.fit("tires" if VEHICLES.has(kind) else "trash",Vector3(0.40,0.30,0.40))
+		if accent!=null:
+			accent.position = Vector3(dimensions.x*0.5+0.22,0.0,dimensions.z*0.20)
+			add_child(accent)
+			render_parts.append(accent)
+			near_details.append(accent)
 	if data.solid:
 		var body = StaticBody3D.new()
 		body.set_meta("kind","Roadside_"+kind)

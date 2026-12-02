@@ -2,6 +2,7 @@ extends Node3D
 ## Stable exterior shells with reusable material and mesh resources.
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
+const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
@@ -97,7 +98,12 @@ func setup(data: Dictionary) -> void:
 		roof.scale = Vector3(size.x+0.25,0.95,size.y+0.25)
 		roof.position = Vector3(0,h+0.475,0)
 		roof.material_override = roof_material(Color("#86594a") if style%2==0 else Color("#606a64"))
-		add_child(roof)
+		var authored_roof = Scenery.fit("roof",Vector3(size.x+0.30,1.35,size.y+0.30))
+		if authored_roof!=null:
+			roof.free()
+			authored_roof.position.y = h-0.04
+			add_child(authored_roof)
+		else: add_child(roof)
 		# Fascia and chimney add a readable roof silhouette without changing
 		# the original footprint or entrance. No additional physics bodies.
 		for sign_value in [-1.0,1.0]:
@@ -180,8 +186,45 @@ func setup(data: Dictionary) -> void:
 		add_child(tank)
 		details.append(tank)
 		block(Vector3(size.x*0.23,h+0.25,size.y*0.18),Vector3(1.10,0.20,1.10),Color("#6e746d"),true)
-	if data.kind=="house": add_vines(size,h,front,style)
+	if data.kind=="house":
+		if not add_authored_vines(size,h,front): add_vines(size,h,front,style)
+		add_yard_story(size,front,style)
 	batch_facade()
+
+func add_authored_vines(size: Vector2,h: float,front: Vector2) -> bool:
+	if Scenery.mesh_for("vine")==null: return false
+	for face in [Vector2(-front.y,front.x),Vector2(front.y,-front.x)]:
+		var depth: float = size.x*0.5 if absf(face.x)>0.5 else size.y*0.5
+		var width: float = size.y if absf(face.x)>0.5 else size.x
+		var side = Vector2(-face.y,face.x)
+		var vine = Scenery.fit("vine",Vector3(0.90,minf(h-0.15,2.45),0.16))
+		vine.rotation.y = atan2(face.x,face.y)
+		var p: Vector2 = face*(depth+0.07)+side*(width*0.5-0.53)
+		vine.position = Vector3(p.x,0.12,p.y)
+		add_child(vine)
+		details.append(vine)
+	return true
+
+## Small scene dressing beside the house, outside the doorway. These are
+## visual-only, never interactable loot or new collision blockers.
+func add_yard_story(size: Vector2,front: Vector2,style: int) -> void:
+	var side = Vector2(-front.y,front.x)
+	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
+	var width: float = size.y if absf(front.x)>0.5 else size.x
+	var sign_value: float = -1.0 if style%2==0 else 1.0
+	var props = [["crate",Vector3(0.58,0.58,0.58),0.36],["pallet",Vector3(0.80,0.14,0.66),0.95],["trash",Vector3(0.36,0.36,0.36),1.45],["cinder",Vector3(0.34,0.18,0.19),1.85]]
+	for i in range(props.size()):
+		var entry: Array = props[i]
+		var node = Scenery.fit(entry[0],entry[1])
+		if node==null: continue
+		var p: Vector2 = front*(depth+0.32+float(i%2)*0.20)+side*sign_value*(width*0.5-0.36-float(entry[2])*0.35)
+		if absf(p.dot(side))<0.95:
+			node.free()
+			continue
+		node.position = Vector3(p.x,0.01,p.y)
+		node.rotation.y = atan2(front.x,front.y)+float(i)*0.37
+		add_child(node)
+		details.append(node)
 
 ## Leaf geometry hugs only the two side facades near their corners. Keep doors,
 ## windows and walkable approach clear; one detail mesh per house.

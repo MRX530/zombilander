@@ -115,7 +115,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 				var size = Vector3.ONE*scale_factor
 				if authored!=null:
 					pos.y += 0.08
-					if kind=="grass": size *= Vector3(1.10,0.85,1.10)
+					if kind=="grass": size *= Vector3(1.50,0.90,1.50)
 				elif kind=="shrubs":
 					var angle: float = float(record.angle)+lobe*TAU/3.0
 					pos += Vector3(cos(angle)*0.32,0.27+0.08*lobe,sin(angle)*0.32)*scale_factor
@@ -181,7 +181,7 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
-			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*(0.40 if batch.get_meta("imported",false) else 0.60)))
+			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*(0.62 if batch.get_meta("imported",false) else 0.60)))
 		elif tier>=2:
 			visible_count = floori(float(count)*0.35) if kind=="shrubs" else 0
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))

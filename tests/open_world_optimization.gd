@@ -138,7 +138,7 @@ func run() -> void:
 					if child.has_meta("tree_collision") and child is StaticBody3D: bodies += child.get_child_count()
 					if child.has_meta("tree_crowns_batch") or child.has_meta("tree_lobes_batch") or child.has_meta("tree_trunks_batch"): batches += 1
 				check(bodies==chunk.get_meta("trees").size(),"LOD preserves every tree collision")
-				check(batches<=7,"at most seven tree draw batches per chunk")
+				check(batches<=8,"at most eight fallback tree draw batches per chunk")
 				found = true
 				break
 		if found: break

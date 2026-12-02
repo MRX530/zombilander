@@ -1,6 +1,7 @@
 extends RefCounted
 ## Imported Quaternius meshes are normalized once and reused by all chunks.
 ## No imported nodes, physics bodies, scripts or changes to saved IDs.
+const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const ROOT = "res://assets/models/nature_cc0/glTF/"
 const NAMES: Array[String] = ["Grass_Common_Short","Grass_Wispy_Short","Fern_1","Bush_Common","Rock_Medium_1"]
 static var library: Dictionary = {}
@@ -9,7 +10,7 @@ static var prepared: bool = false
 static func prepare() -> void:
 	if prepared: return
 	prepared = true
-	var heights: Array[float] = [0.48,0.55,0.42,0.85,0.38]
+	var heights: Array[float] = [0.76,0.72,0.65,1.0,0.55]
 	for i in range(NAMES.size()):
 		var path: String = ROOT+NAMES[i]+".gltf"
 		if not ResourceLoader.exists(path): continue
@@ -40,7 +41,9 @@ static func prepare() -> void:
 						mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 						# Keep authored texture and vertex color; no flat color override.
 						mat.vertex_color_use_as_albedo = true
-						mesh.surface_set_material(0,mat)
+						if NAMES[i]=="Bush_Common":
+							mesh.surface_set_material(0,Scenery.green_leaves(mat,Color("#526a3c")))
+						else: mesh.surface_set_material(0,mat)
 						library[NAMES[i]] = mesh
 		node.free()
 

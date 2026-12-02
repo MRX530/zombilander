@@ -36,6 +36,7 @@ var trunk_mesh: CylinderMesh
 var crown_mesh: ArrayMesh
 var crown_alt: ArrayMesh
 const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
+const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 var palm_mesh: ArrayMesh
 const Palm = preload("res://scripts/open_world/terrain/palm_mesh.gd")
 var trunk_mat: StandardMaterial3D
@@ -139,12 +140,18 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 			child.set_detail(maxi(tier,1 if quality_level==0 else 0))
 		elif child.has_meta("ground_cover"):
 			child.set_detail(tier,[0.55,0.80,1.0][quality_level])
+		elif child.has_meta("authored_tree_batch"):
+			child.visible = tier==DetailPolicy.NEAR and quality_level>0 or tier==DetailPolicy.MEDIUM and quality_level==2
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif child.has_meta("tree_trunks_batch"):
+			child.visible = not bool(child.get_meta("replaced",false)) or tier==DetailPolicy.FAR or quality_level==0 or (tier==DetailPolicy.MEDIUM and quality_level<2)
 		elif child.has_meta("tree_crowns_batch"):
 			var crown: MultiMeshInstance3D = child
 			crown.multimesh.mesh = crown.get_meta("near_mesh",crown_mesh) if tier<DetailPolicy.FAR and quality_level>0 else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
+			crown.visible = not bool(crown.get_meta("replaced",false)) or tier==DetailPolicy.FAR or quality_level==0 or (tier==DetailPolicy.MEDIUM and quality_level<2)
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif child.has_meta("tree_lobes_batch"):
-			child.visible = tier<DetailPolicy.FAR and quality_level>0
+			child.visible = tier<DetailPolicy.FAR and quality_level>0 and (not bool(child.get_meta("replaced",false)) or (tier==DetailPolicy.MEDIUM and quality_level<2))
 
 func enable_prediction(value: bool) -> void:
 	prediction.enabled = value
@@ -231,7 +238,7 @@ func make_tree(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	collision.position = Vector3(local.x,float(data.ground)-0.15+trunk_height*0.5,local.y)
 	body.add_child(collision)
 
-func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Transform3D],kind: String) -> void:
+func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Transform3D],kind: String,replaced: bool = false) -> void:
 	if transforms.is_empty(): return
 	var mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -245,10 +252,16 @@ func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Tr
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.set_meta(kind,true)
 	node.set_meta("near_mesh",mesh)
+	node.set_meta("replaced",replaced)
 	chunk.add_child(node)
 
 func build_tree_batches(chunk: Node3D,cell: Vector2i,trees: Array) -> void:
 	var trunks: Array[Transform3D] = []
+	var palm_trunks: Array[Transform3D] = []
+	var tree_mesh: ArrayMesh = Scenery.mesh_for("tree")
+	var pine_mesh: ArrayMesh = Scenery.mesh_for("pine")
+	var imported: bool = tree_mesh!=null and pine_mesh!=null
+	var authored: Array = [[],[]]
 	var crowns: Array = [[],[],[]]
 	var lobes: Array = [[],[],[]]
 	for data in trees:
@@ -257,11 +270,14 @@ func build_tree_batches(chunk: Node3D,cell: Vector2i,trees: Array) -> void:
 		var height: float = data.height
 		var variant: int = data.variant
 		var trunk_height: float = height*0.68
-		trunks.append(Transform3D(Basis.from_scale(Vector3(1,trunk_height,1)),base+Vector3(0,trunk_height*0.5,0)))
+		var trunk_transform = Transform3D(Basis.from_scale(Vector3(1,trunk_height,1)),base+Vector3(0,trunk_height*0.5,0))
+		if variant==2: palm_trunks.append(trunk_transform)
+		else: trunks.append(trunk_transform)
 		var profile: Vector3 = [Vector3(0.60,0.61,0.56),Vector3(0.48,0.79,0.46),Vector3(0.70,0.48,0.64)][variant]
 		var yaw: float = float(posmod(hash(data.id),360))*PI/180.0
 		crowns[variant].append(Transform3D(Basis(Vector3.UP,yaw).scaled(profile*height),base+Vector3(0,height*0.75,0)))
 		if variant==2: continue
+		if imported: authored[variant].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*height),Vector3(local.x,float(data.ground)-0.08,local.y)))
 		var rng = RandomNumberGenerator.new()
 		rng.seed = hash(data.id)
 		for i in range(4):
@@ -270,14 +286,20 @@ func build_tree_batches(chunk: Node3D,cell: Vector2i,trees: Array) -> void:
 			var offset = Vector3(cos(angle)*radius,height*rng.randf_range(0.65,0.90),sin(angle)*radius)
 			var lobe_scale: float = height*rng.randf_range(0.29,0.44)
 			lobes[(variant+i+1)%3].append(Transform3D(Basis(Vector3.UP,angle).scaled(Vector3(lobe_scale,lobe_scale*0.85,lobe_scale)),base+offset))
-	tree_batch(chunk,trunk_mesh,trunk_mat,trunks,"tree_trunks_batch")
+	tree_batch(chunk,trunk_mesh,trunk_mat,trunks,"tree_trunks_batch",imported)
+	tree_batch(chunk,trunk_mesh,trunk_mat,palm_trunks,"tree_trunks_batch")
+	if imported:
+		for i in range(2):
+			var transforms: Array[Transform3D] = []
+			transforms.assign(authored[i])
+			tree_batch(chunk,tree_mesh if i==0 else pine_mesh,null,transforms,"authored_tree_batch")
 	for variant in range(3):
 		var crown_transforms: Array[Transform3D] = []
 		crown_transforms.assign(crowns[variant])
-		tree_batch(chunk,palm_mesh if variant==2 else (crown_mesh if variant==0 else crown_alt),crown_mats[variant],crown_transforms,"tree_crowns_batch")
+		tree_batch(chunk,palm_mesh if variant==2 else (crown_mesh if variant==0 else crown_alt),crown_mats[variant],crown_transforms,"tree_crowns_batch",imported and variant!=2)
 		var lobe_transforms: Array[Transform3D] = []
 		lobe_transforms.assign(lobes[variant])
-		tree_batch(chunk,crown_mesh,crown_mats[variant],lobe_transforms,"tree_lobes_batch")
+		tree_batch(chunk,crown_mesh,crown_mats[variant],lobe_transforms,"tree_lobes_batch",imported)
 
 func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	var building = BuildingVisual.new()
