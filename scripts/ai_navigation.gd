@@ -4,6 +4,7 @@ const Arena = preload("res://scripts/arena.gd")
 var region: NavigationRegion3D
 var path_queries: int = 0
 var navmesh_queries: int = 0
+var extra_rects: Array = []
 
 func _ready() -> void:
 	# A rectangular polygon mesh fits this flat district exactly. Cutouts include
@@ -34,6 +35,8 @@ static func build_mesh() -> NavigationMesh:
 
 func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
 	path_queries += 1
+	if not extra_rects.is_empty():
+		return Navigation.waypoint(origin,goal,extra_rects)
 	var start = Navigation.free_point(origin)
 	var end = Navigation.free_point(goal)
 	if not Navigation.blocked(start,end):
@@ -57,27 +60,27 @@ func steer(origin: Vector3,goal: Vector3,state: Dictionary,delta: float) -> Vect
 	state["route_clock"] = float(state.get("route_clock",0.0))-delta
 	var last: Vector3 = state.get("route_goal",Vector3.INF)
 	var next: Vector3 = state.get("route_next",origin)
-	if state["route_clock"]<=0.0 or goal.distance_to(last)>0.85 or origin.distance_to(next)<0.20 or Navigation.blocked(origin,next):
+	if state["route_clock"]<=0.0 or goal.distance_to(last)>0.85 or origin.distance_to(next)<0.20 or Navigation.blocked(origin,next,extra_rects):
 		next = next_waypoint(origin,goal)
 		state["route_next"] = next
 		state["route_goal"] = goal
 		state["route_clock"] = 0.45
 	return next
 
-static func move_safe(origin: Vector3,step: Vector3) -> Vector3:
+static func move_safe(origin: Vector3,step: Vector3,extra: Array = []) -> Vector3:
 	var target = origin+step
 	target.x = clampf(target.x,-Arena.LIMIT,Arena.LIMIT)
 	target.z = clampf(target.z,-Arena.LIMIT,Arena.LIMIT)
 	# Recover actors already within the obstacle margin (e.g. a legacy save).
-	var free = Navigation.free_point(origin)
+	var free = Navigation.free_point(origin,extra)
 	if free.distance_squared_to(origin)>0.001:
 		return origin.move_toward(free,step.length())
-	if not Navigation.blocked(origin,target):
+	if not Navigation.blocked(origin,target,extra):
 		return target
 	var x_only = Vector3(target.x,0,origin.z)
 	var z_only = Vector3(origin.x,0,target.z)
-	if not Navigation.blocked(origin,x_only):
+	if not Navigation.blocked(origin,x_only,extra):
 		return x_only
-	if not Navigation.blocked(origin,z_only):
+	if not Navigation.blocked(origin,z_only,extra):
 		return z_only
 	return origin

@@ -17,6 +17,12 @@ const PlayerView = preload("res://scripts/player_view.gd")
 const CombatGeometry = preload("res://scripts/combat_geometry.gd")
 const AINavigation = preload("res://scripts/ai_navigation.gd")
 const EnemyBrain = preload("res://scripts/enemy_brain.gd")
+const Survival = preload("res://scripts/survival.gd")
+const Defenses = preload("res://scripts/defenses.gd")
+var survival = Survival.new()
+var defenses = Defenses.new()
+var build_kind: int = -1
+var build_axis: int = 0
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -128,6 +134,7 @@ func _ready() -> void:
 	companions = Companions.new()
 	add_child(companions)
 	companions.setup(self)
+	defenses.setup(self)
 	faction_world = FactionWorld.new()
 	add_child(faction_world)
 	if models_ready:
@@ -188,13 +195,15 @@ func begin_day() -> void:
 			p = Navigation.free_point(p)
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
-		add_pickup(p, i%3==0)
+		var supply = ["food","water","cloth","fuel"][i-8] if i>=8 else ""
+		add_pickup(p, i%3==0,false,supply)
 	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. Nuevo día y recompensas recibidas.")
 
 func begin_night() -> void:
 	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
+	build_kind = -1
 	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices())
 	faction_world.set_day(false)
 	pending = wave_plan["kinds"].size()
@@ -218,10 +227,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera_zoom = maxf(PlayerView.MIN_ZOOM,camera_zoom-1.5)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			camera_zoom = minf(PlayerView.MAX_ZOOM,camera_zoom+1.5)
+		elif event.button_index == MOUSE_BUTTON_LEFT and build_kind>=0 and phase==Phase.DAY:
+			place_selected_build(aim_at_screen(get_viewport().get_mouse_position()))
 		elif event.button_index == MOUSE_BUTTON_LEFT and not attack_release_required:
 			attack_buffer = 0.16
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_I:
+				if phase==Phase.DAY or phase==Phase.NIGHT:
+					hud.open_survival()
+			KEY_H:
+				if not paused and phase==Phase.DAY:
+					build_kind = (build_kind+1)%3
+					notify("Construir "+Defenses.NAMES[build_kind]+": clic en terreno · Y rotar · U cancelar")
+			KEY_Y:
+				build_axis = 1-build_axis
+			KEY_U:
+				build_kind = -1
 			KEY_F10:
 				toggle_touch_preview()
 			KEY_SPACE:
@@ -292,6 +314,9 @@ func _physics_process(delta: float) -> void:
 	update_aim()
 	attack_clock = maxf(0.0,attack_clock-delta)
 	var holding_attack = touch_controls.wants_fire() if mobile_mode else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if build_kind>=0:
+		holding_attack = false
+		attack_buffer = 0.0
 	if not holding_attack:
 		attack_release_required = false
 	if not attack_release_required and (attack_buffer>0.0 or holding_attack) and attack_clock<=0.0 and aim_marker.visible and motion.dodge_time<=0.0:
@@ -299,6 +324,10 @@ func _physics_process(delta: float) -> void:
 		attack()
 	attack_buffer = maxf(0.0,attack_buffer-delta)
 	collect()
+	survival.step(self,delta)
+	if player_hp<=0.0:
+		defeat()
+		return
 	if phase == Phase.DAY:
 		companions.step(delta)
 		faction_world.step(delta)
@@ -398,6 +427,8 @@ func try_dodge(direction: Vector3) -> bool:
 func attack() -> void:
 	if attack_clock>0 or paused or motion.dodge_time>0.0 or (phase!=Phase.DAY and phase!=Phase.NIGHT):
 		return
+	if build_kind>=0:
+		return
 	if armory.selected==Armory.CROSSBOW:
 		if not armory.take_shot():
 			attack_clock = 0.25
@@ -423,7 +454,9 @@ func attack() -> void:
 	targets.reverse()
 	for index in targets:
 		var direction = CombatGeometry.flat(enemies[index]["node"].position-player.position).normalized()
-		damage_enemy(index,armory.damage(bat_level),direction*(1.7 if axe else 1.15))
+		if defenses.blocking(player.position,enemies[index]["node"].position)<0:
+			damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*(1.7 if axe else 1.15))
+			survival.gain("combat",1)
 
 func ranged_attack() -> void:
 	var direction = CombatGeometry.flat(-player.global_basis.z).normalized()
@@ -433,8 +466,9 @@ func ranged_attack() -> void:
 		positions.append(enemy["node"].position)
 		radii.append(0.75 if enemy["kind"]==3 else (0.55 if enemy["kind"]==2 else 0.43))
 	var hit = CombatGeometry.first_hit(player.position,direction,positions,radii,13.0)
-	if hit.index>=0:
-		damage_enemy(hit.index,armory.damage(bat_level),direction*0.55)
+	if hit.index>=0 and defenses.blocking(player.position,positions[hit.index])<0:
+		damage_enemy(hit.index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*0.55)
+		survival.gain("combat",1)
 	if hit.distance>0.1:
 		create_tracer(player.position+Vector3(0,0.9,0),direction,hit.distance)
 
@@ -580,6 +614,14 @@ func update_enemies(delta: float) -> void:
 		var decision = EnemyBrain.choose(self,e,p,delta)
 		var actor = int(decision.actor)
 		var target: Vector3 = decision.target
+		var barrier = defenses.blocking(p,target)
+		if barrier>=0 and p.distance_to(defenses.entries[barrier].p)<2.0:
+			v.animate(false,delta)
+			if e["cooldown"]<=0.0:
+				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
+				v.strike()
+				defenses.hurt(barrier,8.0*Rules.kind_damage(e["kind"]))
+			continue
 		var d = target-p
 		d.y = 0.0
 		var reach = 1.20 if actor>=-1 else 0.30
@@ -589,7 +631,7 @@ func update_enemies(delta: float) -> void:
 			var steering = destination-p
 			steering.y = 0.0
 			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
-			node.position = AINavigation.move_safe(p,step)
+			node.position = AINavigation.move_safe(p,step,defenses.rectangles())
 			var actual = node.position-p
 			if actual.length_squared()>0.000001:
 				node.look_at(node.position+actual)
@@ -634,7 +676,7 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 			audio_feedback.play_effect("hurt")
 	elif e["attack_player"]:
 		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
-			player_hp = maxf(0,player_hp-8*factor)
+			player_hp = maxf(0,player_hp-survival.hurt(8*factor,e["kind"]!=4))
 			player_invulnerability = 0.45
 			audio_feedback.play_effect("hurt")
 	else:
@@ -684,7 +726,7 @@ func update_traps(delta: float = 0.0) -> void:
 					traps.remove_at(i)
 				break
 
-func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
+func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false,supply: String = "") -> void:
 	if loot:
 		var count = 0
 		for item in pickups:
@@ -693,24 +735,42 @@ func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
 		if count>=64:
 			return
 	var node = arena.make_pickup(pos,is_metal)
-	pickups.append({"node":node,"metal":is_metal,"loot":loot})
+	if supply in Survival.ITEMS:
+		var label = node.get_child(node.get_child_count()-1) as Label3D
+		label.text = Survival.NAMES[Survival.ITEMS.find(supply)].to_upper()
+		label.modulate = Color("#b5e6a2")
+	pickups.append({"node":node,"metal":is_metal,"loot":loot,"supply":supply})
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
 		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position):
 			collect_pickup(i)
 
-func collect_pickup(index: int) -> void:
+func collect_pickup(index: int,to_stock: bool = false) -> bool:
 	if index<0 or index>=pickups.size():
-		return
+		return false
 	var item = pickups[index]
-	if item["metal"]:
+	if item.get("supply","") in Survival.ITEMS:
+		if not survival.add(item.supply,1,to_stock):
+			return false
+	elif item["metal"]:
 		metal += 1
 	else:
 		wood += 1
+	if not to_stock:
+		survival.gain("gather",1)
 	audio_feedback.play_effect("pickup")
 	item["node"].queue_free()
 	pickups.remove_at(index)
+	return true
+
+func place_selected_build(point: Vector3) -> bool:
+	if build_kind<0 or paused: return false
+	var ok = defenses.build(build_kind,point,build_axis)
+	if ok:
+		build_kind = -1
+		attack_release_required = true
+	return ok
 
 func recruit_ally() -> bool:
 	if not can_build():
@@ -802,6 +862,9 @@ func finish_wave() -> void:
 	wood += int(wave_plan.get("wood",2))
 	metal += int(wave_plan.get("metal",1))
 	player_hp = minf(100,player_hp+20)
+	survival.fatigue = maxf(0.0,survival.fatigue-12.0)
+	survival.add("food",1,true)
+	survival.add("water",1,true)
 	factions.reward(self)
 	companions.dawn()
 	wave += 1
@@ -835,6 +898,8 @@ func set_paused(value: bool) -> void:
 	if paused==value:
 		return
 	paused = value
+	if value:
+		build_kind = -1
 	attack_buffer = 0.0
 	dodge_requested = false
 	attack_release_required = true
@@ -913,6 +978,10 @@ func resume_game() -> bool:
 		factions.advance_day(wave,wave_seed)
 	companions.policy = data.policy
 	companions.rally = data.get("rally",Vector3(0,0,2))
+	if data.has("survival"):
+		survival.restore(data.survival)
+	if data.has("defenses"):
+		defenses.restore(data.defenses)
 	if data.has("armory"):
 		armory.restore(data.armory)
 		visual.set_weapon(armory.selected)
@@ -922,7 +991,7 @@ func resume_game() -> bool:
 		var node = arena.make_trap(trap.p)
 		traps.append({"node":node,"charges":trap.charges,"cooldown":0.0})
 	for item in data.pickups:
-		add_pickup(item.p,item.metal,item.loot)
+		add_pickup(item.p,item.metal,item.loot,item.get("supply",""))
 	phase = Phase.DAY
 	refresh_forecast()
 	faction_world.set_day(true)

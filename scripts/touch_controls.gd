@@ -87,11 +87,11 @@ func layout() -> void:
 	var width = minf(220*s,(safe.size.x-36)/3.0)
 	var height = 76*s
 	menu_buttons.clear()
-	var actions = ["upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","policy","rally","trade1","trade2","trade3","night","zoom_in","zoom_out"]
+	var actions = ["upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","policy","rally","trade1","trade2","trade3","night","zoom_in","zoom_out","inventory","rotate","cancel_build"]
 	for i in range(actions.size()):
 		var col = i%3
 		var row = floori(i/3.0)
-		menu_buttons[actions[i]] = Rect2(Vector2(cx+(col-1.5)*(width+6)+3,safe.get_center().y+(row-2.5)*(height+7)),Vector2(width,height))
+		menu_buttons[actions[i]] = Rect2(Vector2(cx+(col-1.5)*(width+6)+3,safe.get_center().y+(row-3.0)*(height+7)),Vector2(width,height))
 	queue_redraw()
 
 func normalized_axis(point: Vector2,center: Vector2) -> Vector2:
@@ -117,6 +117,9 @@ func begin_touch(index: int,point: Vector2) -> bool:
 				return true
 		drawer = false
 		queue_redraw()
+		return true
+	if game.build_kind>=0 and safe.has_point(point):
+		game.place_selected_build(game.aim_at_screen(point))
 		return true
 	if rally_mode:
 		rally_mode = false
@@ -250,6 +253,13 @@ func invoke(key: String) -> void:
 		"night":
 			game.begin_night()
 			drawer = false
+		"inventory":
+			game.hud.open_survival()
+		"rotate":
+			game.build_axis = 1-game.build_axis
+		"cancel_build":
+			game.build_kind = -1
+			drawer = false
 		"zoom_in":
 			game.camera_zoom = maxf(12.0,game.camera_zoom-1.5)
 		"zoom_out":
@@ -277,16 +287,16 @@ func _draw() -> void:
 	caption(buttons["menu"],"Cerrar" if drawer else "Acción",drawer)
 	caption(buttons["map"],"Mapa")
 	if drawer:
-		var area = Rect2(menu_buttons["upgrade"].position-Vector2(8,8),menu_buttons["zoom_out"].end-menu_buttons["upgrade"].position+Vector2(16,16))
+		var area = Rect2(menu_buttons["upgrade"].position-Vector2(8,8),menu_buttons["cancel_build"].end-menu_buttons["upgrade"].position+Vector2(16,16))
 		draw_rect(area,Color(0.035,0.05,0.045,0.96))
-		var names = ["Refuerzo %dM+1" % Rules.house_cost(game.house_level),"Reparar 2M","Arma %dMet" % Rules.bat_cost(game.bat_level),"Fabricar","Munición","Trampa 3M+1","Reclutar","Aliados","Defender aquí","Colonos","Chatarreros","Errantes","Iniciar noche","Zoom +","Zoom -"]
+		var names = ["Refuerzo %dM+1" % Rules.house_cost(game.house_level),"Reparar 2M","Arma %dMet" % Rules.bat_cost(game.bat_level),"Fabricar","Munición","Trampa 3M+1","Reclutar","Aliados","Defender aquí","Colonos","Chatarreros","Errantes","Iniciar noche","Zoom +","Zoom -","Inventario","Rotar pieza","Cancelar obra"]
 		var keys = menu_buttons.keys()
 		for i in range(keys.size()):
 			caption(menu_buttons[keys[i]],names[i])
 		var note = "M = madera · Met = metal. Mejoras en la mesa." if game.phase==1 else "Noche: construcción y comercio no disponibles."
 		draw_string(ThemeDB.fallback_font,Vector2(area.position.x,area.end.y+25*scale_factor),note,HORIZONTAL_ALIGNMENT_CENTER,area.size.x,maxi(14,roundi(18*scale_factor)),Color("#ece8d6"))
 		return
-	if rally_mode:
+	if rally_mode or game.build_kind>=0:
 		return
 	stick(move_center,move_axis,"MOVER")
 	stick(aim_center,aim_axis,"APUNTAR / ATACAR")

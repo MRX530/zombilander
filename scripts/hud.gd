@@ -29,6 +29,9 @@ var dodge_text: Label
 const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
+const Survival = preload("res://scripts/survival.gd")
+var inventory_page: int = 0
+var survival_open: bool = false
 
 func setup(controller) -> void:
 	game = controller
@@ -231,14 +234,14 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.8 · Defiende tu hogar",17)
+	heading("ALPHA 0.9 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	if game.mobile_mode:
 		heading("Dos joysticks · acciones táctiles",14)
 	else:
 		heading("WASD · Shift correr · Espacio esquivar",14)
-		heading("Tab: detalles · M: mapa · C: aliados",13)
+		heading("I: inventario · M: mapa · C: aliados",13)
 	if not OS.has_feature("mobile"):
 		action("Controles táctiles: "+("activados" if game.mobile_mode else "desactivados"),func(): game.toggle_touch_preview())
 	if game.has_checkpoint():
@@ -258,6 +261,7 @@ func show_game() -> void:
 
 func show_pause(value: bool) -> void:
 	if not value:
+		survival_open = false
 		menu.hide()
 		refresh(game)
 		return
@@ -266,9 +270,92 @@ func show_pause(value: bool) -> void:
 	clear_menu()
 	heading("PAUSA")
 	action("Continuar",func(): game.set_paused(false))
+	action("Inventario y base",func(): open_survival())
 	if game.phase == 1:
 		action("Guardar y salir",func(): game.save_and_exit())
 	action("Volver al menú (último guardado)",func(): game.restart())
+
+func open_survival() -> void:
+	if game.phase!=1 and game.phase!=2: return
+	if not game.paused: game.set_paused(true)
+	survival_open = true
+	inventory_page = 0
+	draw_survival()
+
+func survival_do(key: String) -> void:
+	var s = game.survival
+	var ok = false
+	match key:
+		"food","water","medicine","cloth","fuel":
+			ok = s.use(game,key)
+		"craft_med":
+			ok = s.craft(game,"medicine")
+		"craft_armor":
+			ok = s.craft(game,"armor")
+		"craft_water":
+			ok = s.craft(game,"water")
+		"deposit","withdraw":
+			if game.phase==1 and game.near_bench():
+				ok = s.transfer(key=="deposit")>0
+		"auto":
+			s.auto_supply = not s.auto_supply
+			ok = true
+		"gate":
+			ok = game.defenses.toggle_gate(game.player.position)
+		"repair":
+			ok = game.defenses.repair(game.player.position)
+		_:
+			if key.begins_with("job"):
+				var index = int(key.right(1))
+				s.jobs[index] = (s.jobs[index]+1)%Survival.JOBS.size()
+				ok = true
+			elif key.begins_with("build") and game.phase==1:
+				game.set_paused(false)
+				game.build_kind = int(key.right(1))
+				game.notify("Selecciona un punto cercano para construir.")
+				return
+	game.notify("Acción realizada." if ok else "No disponible: revisa recursos, necesidades o ubicación.")
+	draw_survival()
+
+func survival_button(label: String,key: String) -> void:
+	action(label,func(): survival_do(key))
+
+func draw_survival() -> void:
+	clear_menu()
+	var s = game.survival
+	heading(["MOCHILA","FABRICACIÓN Y BASE","CONSTRUCCIÓN","TRABAJOS"][inventory_page],25)
+	if inventory_page==0:
+		heading("Carga %d/24 · Vida %d · Armadura %d" % [s.carried(),ceili(game.player_hp),ceili(s.armor)],15)
+		heading("Hambre %d · Sed %d · Fatiga %d" % [ceili(s.hunger),ceili(s.thirst),ceili(s.fatigue)],15)
+		heading("Infección %d · Heridas %d" % [ceili(s.infection),ceili(s.wound)],15)
+		survival_button("Comer (%d)" % s.pack.food,"food")
+		survival_button("Beber (%d)" % s.pack.water,"water")
+		survival_button("Medicina (%d) / curar" % s.pack.medicine,"medicine")
+		survival_button("Vendar (%d tela)" % s.pack.cloth,"cloth")
+		survival_button("Auto consumo: "+("Sí" if s.auto_supply else "No"),"auto")
+	elif inventory_page==1:
+		heading("Almacén · C%d A%d T%d M%d F%d" % [s.stock.food,s.stock.water,s.stock.cloth,s.stock.medicine,s.stock.fuel],15)
+		heading("Combate %d · Fabricación %d · Recolección %d" % [s.level("combat"),s.level("craft"),s.level("gather")],15)
+		survival_button("Depositar mochila","deposit")
+		survival_button("Retirar suministros","withdraw")
+		survival_button("Botiquín: 2 tela + 1 metal","craft_med")
+		survival_button("Armadura: 2 tela + 3 metal","craft_armor")
+		survival_button("Purificar agua: 1 combustible + 1 madera","craft_water")
+		survival_button("Descansar: 1 combustible","fuel")
+	elif inventory_page==2:
+		heading("Defensas %d/16 · Selecciona terreno cercano" % game.defenses.entries.size(),15)
+		survival_button("Cerca · 3 madera","build0")
+		survival_button("Muro · 5 madera + 2 metal","build1")
+		survival_button("Puerta · 4 madera + 1 metal","build2")
+		survival_button("Abrir/cerrar puerta cercana","gate")
+		survival_button("Reparar defensa · 2 madera","repair")
+		action("Rotar próxima pieza",func(): game.build_axis=1-game.build_axis; draw_survival())
+	else:
+		heading("Trabajos diurnos con política autónoma",15)
+		for i in range(game.companions.members.size()):
+			survival_button("%s · %s" % [game.companions.members[i].name,Survival.JOBS[s.jobs[i]]],"job"+str(i))
+	action("Página siguiente",func(): inventory_page=(inventory_page+1)%4; draw_survival())
+	action("Volver al juego",func(): game.set_paused(false))
 
 func show_defeat(wave: int,kills: int) -> void:
 	context_panel.hide()
@@ -308,8 +395,8 @@ func refresh(state) -> void:
 	house.value = state.house_hp
 	resources.text = "Mad. %d   Met. %d   Bajas %d" % [state.wood,state.metal,state.kills]
 	attack_text.text = state.armory.status()
-	dodge_text.visible = not state.mobile_mode
-	dodge_text.text = "Espacio: esquiva" if state.motion.dodge_cooldown<=0.0 and state.stamina>=24.0 else "Esquiva no disponible"
+	dodge_text.visible = true
+	dodge_text.text = "Hambre %d · Sed %d%s" % [ceili(state.survival.hunger),ceili(state.survival.thirst)," [I]" if not state.mobile_mode else ""]
 	social_text.text = "Aliados "+state.companions.summary()+("" if state.mobile_mode else " [C]")
 	if state.mobile_mode and state.touch_controls!=null:
 		panel.custom_minimum_size.x = 290

@@ -5,6 +5,8 @@ const Arena = preload("res://scripts/arena.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Armory = preload("res://scripts/armory.gd")
 const Traits = preload("res://scripts/npc_traits.gd")
+const Survival = preload("res://scripts/survival.gd")
+const Defenses = preload("res://scripts/defenses.gd")
 
 static func point(value) -> bool:
 	if not value is Vector3:
@@ -52,6 +54,10 @@ static func valid(data: Dictionary) -> bool:
 			return false
 	if data.has("faction_world") and (not Factions.valid_snapshot(data.faction_world) or data.faction_world.day>data.wave):
 		return false
+	if data.has("survival") and not Survival.valid_snapshot(data.survival): return false
+	if data.has("defenses") and not Defenses.valid_snapshot(data.defenses): return false
+	for item in data.pickups:
+		if item.has("supply") and item.supply!="" and not item.supply in Survival.ITEMS: return false
 	if data.has("armory") and not Armory.valid_snapshot(data.armory):
 		return false
 	return true
@@ -65,12 +71,12 @@ static func capture(game) -> Dictionary:
 		traps.append({"p":trap["node"].position,"charges":trap["charges"]})
 	var pickups: Array = []
 	for item in game.pickups:
-		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"]})
+		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"],"supply":item.get("supply","")})
 	return {"version":VERSION,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
+		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
 
 static func read_candidate(path: String) -> Dictionary:
 	var config = ConfigFile.new()
