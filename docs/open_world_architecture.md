@@ -74,3 +74,11 @@ Estado: implementado, pendiente de CI. La escena no está en el menú, utiliza u
 - OW03.4 `core/floating_origin.gd`: origen entero por chunk, rebasing cada 256 m, desplazamiento de terreno/jugador y cámara relativa. El modelo lógico sigue usando Vector2 absoluto: precisión extrema pendiente de celda+offset.
 - OW03.5 `tests/open_world_optimization.gd`: presupuestos, prioridad, caché, LOD, origen, telemetría y estrés de carga/descarga. Se corrige el presupuesto insuficiente del test OW02.5 (24 cargas para 25 chunks).
 Estado: implementado, pendiente de CI. No se ha medido FPS, RAM ni latencia real en PC/iPhone. La escena de hordas permanece sin cambios.
+
+## OW04 — zombis del mundo abierto
+- OW04.1: registros con salud, `zombie_actor.gd` y `zombie_presenter.gd` reutilizan modelos y animaciones importados, con representación limitada a 24 PC/12 móvil y 2 altas por actualización. No hay un segundo registro de población.
+- OW04.2: `zombie_senses.gd` añade visión, cono, oclusión por obstáculos y prioridad visual sobre ruido; actividad y peleas atraen existentes. Deambulación local determinista en escena.
+- OW04.3: `navigation/local_routes.gd` evita rectángulos de edificios/troncos y conserva un punto de desvío. Navegación local, no ruta global ni separación física entre zombis.
+- OW04.4: `zombie_combat.gd` salud, golpes con preparación/contacto/recuperación, daño condicionado por alcance y visión; ataque básico del jugador con clic y ruido; muerte elimina el registro. No hay todavía animación de ataque del jugador, armas de fuego ni cadáveres persistentes.
+- OW04.5: simulación conectada a escena, migración entre chunks presentados, salud y bajas en snapshots compatibles, representación se retira al morir o salir del radio. Pruebas en `tests/open_world_zombies.gd`.
+Estado: implementado, pendiente de CI. Sin oleadas infinitas; la población distante no se simula todavía, la navegación es local y los parámetros son provisionales. No se ha comprobado visualmente ni medido rendimiento real. Modo hordas intacto.

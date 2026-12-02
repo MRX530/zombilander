@@ -3,6 +3,13 @@ extends Node3D
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Explorer = preload("res://scripts/open_world/exploration_player.gd")
+const ZombiePresenter = preload("res://scripts/open_world/population/zombie_presenter.gd")
+const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
+var zombies: ZombiePresenter
+var health: float = 100.0
+var noise_clock: float = 0.0
+var melee_clock: float = 0.0
+var aim: Vector2 = Vector2(0,1)
 @export var world_seed: int = 194
 var world: WorldModel
 var presenter: Presenter
@@ -22,6 +29,9 @@ func _ready() -> void:
 	player.setup()
 	player.position = Vector3(spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,spawn.y)
 	add_child(player)
+	zombies = ZombiePresenter.new()
+	add_child(zombies)
+	zombies.setup(world,presenter)
 	var env_node = WorldEnvironment.new()
 	var env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -64,11 +74,38 @@ func _physics_process(delta: float) -> void:
 	if not presenter.presented.has(WorldModel.cell_at(ahead)):
 		direction = Vector3.ZERO
 		player.motion.reset()
-	player.move_input(direction,Input.is_physical_key_pressed(KEY_SHIFT),delta)
+	if health<=0.0:
+		direction = Vector3.ZERO
+		player.motion.reset()
+	player.move_input(direction,Input.is_physical_key_pressed(KEY_SHIFT) and health>0.0,delta)
+	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
+	noise_clock = maxf(0.0,noise_clock-delta)
+	melee_clock = maxf(0.0,melee_clock-delta)
+	if health>0.0:
+		if direction.length_squared()>0.01:
+			aim = Vector2(direction.x,direction.z).normalized()
+			if noise_clock<=0.0:
+				world.report_activity(pos,1,false)
+				noise_clock = 0.8
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and melee_clock<=0.0:
+			var mouse: Vector2 = get_viewport().get_mouse_position()
+			var ray_origin: Vector3 = camera.project_ray_origin(mouse)
+			var ray_dir: Vector3 = camera.project_ray_normal(mouse)
+			if absf(ray_dir.y)>0.001:
+				var point: Vector3 = ray_origin+ray_dir*((player.position.y-ray_origin.y)/ray_dir.y)
+				var wanted: Vector2 = Vector2(point.x-player.position.x,point.z-player.position.z)
+				if wanted.length_squared()>0.01: aim = wanted.normalized()
+			ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line)
+			world.report_activity(pos,1,true)
+			melee_clock = 0.65
+	world.step(delta,context)
+	health = maxf(0.0,health-world.simulation.damage_dealt)
+	zombies.sync_visuals(pos,delta,world.simulation.attacks)
 	update_view()
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
-	status.text = "Exploración experimental | Chunk %s | Activos %d | Cola %d | WASD / Shift" % [str(cell),presenter.presented.size(),presenter.queue.pending.size()]
+	status.text = "Vida %d | Chunk %s | Zombis locales %d | WASD / Shift / clic" % [int(health),str(cell),world.population()] if health>0.0 else "Has muerto. Reinicia la escena con F6."

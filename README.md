@@ -61,3 +61,6 @@ Abre `scenes/open_world_exploration.tscn` en el editor y pulsa F6. WASD o flecha
 
 ### OW03 — rendimiento experimental
 Presupuesto de construcción por actualización, caché LRU de chunks estáticos, LOD de vegetación y fachadas, origen flotante para escena física. CI verifica límites y registra tiempos; no sustituye perfiles en equipos reales.
+
+### OW04 — zombis experimentales
+La escena de exploración incorpora zombis de población finita, visión y ruido, navegación local y combate básico (clic izquierdo). El modo hordas no cambia. Sin simulación remota ni armas de fuego en este modo todavía.

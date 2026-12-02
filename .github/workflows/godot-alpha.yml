@@ -158,6 +158,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_optimization.gd 2>&1 | tee /tmp/optimization.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/optimization.log; then exit 1; fi
+      - name: Test open-world zombie senses, navigation, combat and persistence
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_zombies.gd 2>&1 | tee /tmp/zombies.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/zombies.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
