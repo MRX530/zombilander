@@ -320,8 +320,8 @@ func invoke(key: String) -> void:
 		"trade1","trade2","trade3":
 			game.factions.trade(game,int(key.right(1))-1)
 		"night":
-			game.begin_night()
 			drawer = false
+			game.hud.confirm_night()
 		"explore":
 			game.district.interact()
 			drawer = false

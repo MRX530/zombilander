@@ -47,6 +47,7 @@ func recruit(faction: int = -1) -> bool:
 	return true
 
 func refresh_label(m: Dictionary) -> void:
+	m.node.visible = m.hp>0.0
 	m["label"].text = "%s · %d%%" % [m["name"],ceili(m["hp"])]
 	m["label"].modulate = Color("#ef9e80") if m["hp"]<30 else Color("#a3d4e2")
 
@@ -396,7 +397,7 @@ func nearest_living(p: Vector3, radius: float) -> int:
 			continue
 		var pos: Vector3 = m["node"].position
 		var d = p.distance_to(pos)
-		if d<distance and not Navigation.blocked(p,pos):
+		if d<distance and not Navigation.blocked(p,pos,game.ai_navigation.all_rects()):
 			selected = i
 			distance = d
 	return selected

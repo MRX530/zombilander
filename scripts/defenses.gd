@@ -113,7 +113,7 @@ func toggle_gate(p: Vector3) -> bool:
 	if e.open:
 		if Navigation.inside(game.player.position,e.p,half(e.kind,e.axis)+Vector2(0.35,0.35)): return false
 		for actor in game.companions.members+game.enemies:
-			if Navigation.inside(actor.node.position,e.p,half(e.kind,e.axis)+Vector2(0.35,0.35)): return false
+			if actor.hp>0 and Navigation.inside(actor.node.position,e.p,half(e.kind,e.axis)+Vector2(0.35,0.35)): return false
 	e.open = not e.open
 	e.panel.visible = not e.open
 	e.body.collision_layer = 0 if e.open else 1
@@ -127,6 +127,19 @@ func repair(p: Vector3) -> bool:
 	game.wood -= 2
 	entries[i].hp = minf(HP[entries[i].kind],entries[i].hp+30.0)
 	update_label(entries[i])
+	return true
+
+func dismantle(p: Vector3) -> bool:
+	var index = nearest(p)
+	if game.phase!=1 or index<0: return false
+	var e = entries[index]
+	var cost: Vector2i = COSTS[e.kind]
+	game.wood += floori(cost.x*0.5*e.hp/HP[e.kind])
+	game.metal += floori(cost.y*0.5*e.hp/HP[e.kind])
+	e.body.collision_layer = 0
+	e.node.queue_free()
+	entries.remove_at(index)
+	refresh_navigation()
 	return true
 
 func blocking(a: Vector3,b: Vector3) -> int:

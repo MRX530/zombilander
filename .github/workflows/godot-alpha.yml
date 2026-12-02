@@ -76,6 +76,11 @@ jobs:
           set -o pipefail
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/beta_integration.gd 2>&1 | tee /tmp/beta.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/beta.log; then exit 1; fi
+      - name: Test complete MVP campaign lifecycle
+        run: |
+          set -o pipefail
+          timeout 180s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/mvp_campaign.gd 2>&1 | tee /tmp/mvp.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/mvp.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
@@ -95,11 +100,11 @@ jobs:
           test -s build/windows/Zombilander.exe
       - name: Write portable build metadata
         run: |
-          printf "Zombilander Alpha 0.12\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
-          (cd build/windows && sha256sum Zombilander.exe > SHA256SUMS.txt)
+          printf "Zombilander MVP 1.0\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
+          (cd build/windows && find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.pck' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Zombilander-Windows-alpha
+          name: Zombilander-Windows-MVP
           path: build/windows/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

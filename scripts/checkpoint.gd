@@ -62,6 +62,9 @@ static func valid(data: Dictionary) -> bool:
 		if item.has("supply") and item.supply!="" and not item.supply in Survival.ITEMS: return false
 	if data.has("armory") and not Armory.valid_snapshot(data.armory):
 		return false
+	if data.has("campaign_goal") and (not data.campaign_goal is int or data.campaign_goal not in [0,10] or (data.campaign_goal>0 and data.wave>data.campaign_goal)): return false
+	if data.has("tutorial_stage") and (not data.tutorial_stage is int or not number(data.tutorial_stage,0,4)): return false
+	if data.has("initial_pickups") and (not data.initial_pickups is int or not number(data.initial_pickups,0,10000000)): return false
 	if data.has("night") and not valid_night(data.night,data.members.size()): return false
 	return true
 
@@ -96,7 +99,7 @@ static func capture_night(game) -> Dictionary:
 	var active = []
 	for e in game.enemies:
 		active.append({"p":e.node.position,"yaw":e.node.rotation.y,"kind":e.kind,"kind_name":e.kind_name,"hp":e.hp,"max_hp":e.max_hp,"cooldown":e.cooldown,"stagger":e.stagger,"windup":e.windup,"attack_player":e.attack_player,"attack_ally":e.attack_ally,"memory_clock":e.memory_clock,"last_seen":e.last_seen})
-	return {"pending":game.pending,"spawn_slot":game.spawn_slot,"spawn_clock":maxf(-5.0,game.spawn_clock),"attack_clock":game.attack_clock,"reload_clock":game.armory.reload_clock,"invulnerability":game.player_invulnerability,"rng_state":game.rng.state,"plan":game.wave_plan.duplicate(true),"enemies":active}
+	return {"kills_at_dusk":game.kills_at_dusk,"pending":game.pending,"spawn_slot":game.spawn_slot,"spawn_clock":maxf(-5.0,game.spawn_clock),"attack_clock":game.attack_clock,"reload_clock":game.armory.reload_clock,"invulnerability":game.player_invulnerability,"rng_state":game.rng.state,"plan":game.wave_plan.duplicate(true),"enemies":active}
 
 static func capture(game) -> Dictionary:
 	var members: Array = []
@@ -108,7 +111,7 @@ static func capture(game) -> Dictionary:
 	var pickups: Array = []
 	for item in game.pickups:
 		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"],"supply":item.get("supply","")})
-	var result = {"version":VERSION,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
+	var result = {"version":VERSION,"campaign_goal":game.campaign_goal,"tutorial_stage":game.tutorial_stage,"initial_pickups":game.initial_pickups,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":maxf(0.0,game.remaining),"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
@@ -134,6 +137,9 @@ static func write(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	config.set_value("checkpoint","state",data)
 	var temp = path+".tmp"
 	if config.save(temp)!=OK:
+		return false
+	if read_candidate(temp).is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp))
 		return false
 	var dest = ProjectSettings.globalize_path(path)
 	var backup = ProjectSettings.globalize_path(path+".bak")

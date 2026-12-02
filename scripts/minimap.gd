@@ -56,6 +56,10 @@ func _draw() -> void:
 		draw_circle(map_position(game.district.event_node.position,area),4.0,Color("#9dd3a0"))
 	for pickup in game.pickups:
 		draw_circle(map_position(pickup["node"].position,area),1.2,Color("#a99c70"))
+	for defense in game.defenses.entries:
+		var spot = map_position(defense.p,area)
+		var half = Vector2(3,1) if defense.axis==0 else Vector2(1,3)
+		draw_rect(Rect2(spot-half,half*2),Color("#8bba9b") if not defense.open else Color("#b9a476"))
 	for trap in game.traps:
 		draw_circle(map_position(trap["node"].position,area),2.0,Color("#c3a0d4"))
 	for member in game.companions.members:

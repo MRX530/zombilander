@@ -36,6 +36,8 @@ var survival_open: bool = false
 var options_open: bool = false
 var options_page: int = 0
 var menu_scroll: ScrollContainer
+var objective: Label
+var new_endless: bool = false
 
 func setup(controller) -> void:
 	game = controller
@@ -75,6 +77,9 @@ func setup(controller) -> void:
 	attack_text = compact_label(content,12)
 	social_text = compact_label(content,11)
 	dodge_text = compact_label(content,11)
+	objective = compact_label(content,12,Color("#e6ce8e"))
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	objective.custom_minimum_size.x = 180
 	for item in [stats,info,resources,attack_text,social_text,dodge_text]:
 		item.clip_text = true
 		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -252,9 +257,9 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.12 · Candidata a beta",17)
+	heading("MVP 1.0 · Diez noches",17)
 	heading("Récord: %d oleadas" % best,16)
-	heading("Recoge materiales de día. Defiende de noche.",15)
+	heading("Sobrevive diez noches y protege tu hogar.",15)
 	if game.mobile_mode:
 		heading("Dos joysticks · acciones táctiles",14)
 	else:
@@ -269,6 +274,7 @@ func show_menu(best: int) -> void:
 		action("Nueva partida (reemplazar ranura)",func(): new_game_menu())
 	else:
 		action("Nueva partida",func(): new_game_menu())
+	action("Cómo jugar",func(): show_help())
 	action("Configuración",func(): open_options())
 	if not OS.has_feature("ios"):
 		action("Salir",func(): get_tree().quit())
@@ -276,11 +282,39 @@ func show_menu(best: int) -> void:
 func new_game_menu() -> void:
 	clear_menu()
 	heading("NUEVA PARTIDA")
+	action("Modo: "+("Infinito" if new_endless else "Campaña · 10 noches"),func(): new_endless=not new_endless; new_game_menu())
 	if game.has_checkpoint(): heading("La partida de esta ranura será reemplazada.",15)
 	for i in range(3):
 		var level = i
-		action(["Fácil","Normal","Difícil"][level],func(): game.start_game(level))
+		action(["Fácil","Normal","Difícil"][level],func(): game.start_game(level,new_endless))
 	action("Cancelar",func(): show_menu(game.best))
+
+func show_help() -> void:
+	clear_menu()
+	heading("CÓMO JUGAR")
+	heading("Día: recoge materiales caminando sobre ellos.",16)
+	heading("Mesa: refuerza la casa y fabrica armas.",16)
+	heading("Noche: elimina la horda y protege el refugio.",16)
+	heading("El hambre y la sed se tratan en el inventario.",16)
+	if game.mobile_mode:
+		heading("Izquierda: mover · Derecha: apuntar/atacar",15)
+		heading("Acción: fabricar, construir e interactuar",15)
+	else:
+		heading("WASD/flechas · ratón · clic · Shift · Espacio",15)
+		heading("I inventario · E reforzar · F reparar · B fabricar",15)
+		heading("L explorar · H construir · Y rotar · U cancelar",15)
+		heading("J arma · R recargar · Enter iniciar noche",15)
+	action("Volver",func(): close_options())
+
+func confirm_night() -> void:
+	if game.phase!=1 or game.paused: return
+	game.set_paused(true)
+	clear_menu()
+	heading("¿INICIAR LA NOCHE?")
+	heading("Tiempo restante: %d s" % ceili(game.remaining),16)
+	heading("Revisa armas, defensas y suministros.",16)
+	action("Comenzar horda",func(): game.set_paused(false); game.begin_night())
+	action("Seguir preparando",func(): game.set_paused(false))
 
 func apply_accessibility() -> void:
 	var strong = game.preferences.values.contrast
@@ -349,6 +383,7 @@ func show_pause(value: bool) -> void:
 	heading("PAUSA")
 	action("Continuar",func(): game.set_paused(false))
 	action("Inventario y base",func(): open_survival())
+	action("Cómo jugar",func(): show_help())
 	action("Configuración",func(): open_options())
 	action("Guardar y salir",func(): game.save_and_exit())
 	action("Volver al menú (último guardado)",func(): game.restart())
@@ -382,6 +417,8 @@ func survival_do(key: String) -> void:
 			ok = game.defenses.toggle_gate(game.player.position)
 		"repair":
 			ok = game.defenses.repair(game.player.position)
+		"dismantle":
+			ok = game.defenses.dismantle(game.player.position)
 		_:
 			if key.begins_with("job"):
 				var index = int(key.right(1))
@@ -427,6 +464,7 @@ func draw_survival() -> void:
 		survival_button("Puerta · 4 madera + 1 metal","build2")
 		survival_button("Abrir/cerrar puerta cercana","gate")
 		survival_button("Reparar defensa · 2 madera","repair")
+		survival_button("Desmontar defensa cercana","dismantle")
 		action("Rotar próxima pieza",func(): game.build_axis=1-game.build_axis; draw_survival())
 	else:
 		heading("Trabajos diurnos con política autónoma",15)
@@ -435,6 +473,20 @@ func draw_survival() -> void:
 	action("Página siguiente",func(): inventory_page=(inventory_page+1)%4; draw_survival())
 	action("Volver al juego",func(): game.set_paused(false))
 
+func show_victory() -> void:
+	panel.hide()
+	minimap.hide()
+	context_panel.hide()
+	details_panel.hide()
+	message.hide()
+	clear_menu()
+	heading("¡REFUGIO A SALVO!",30)
+	heading("Sobreviviste las diez noches.",18)
+	heading("%d bajas · %d encargos · %d colosos" % [game.kills,game.district.completed,game.bosses_defeated],16)
+	heading("Casa: %d/%d · Aliados: %s" % [ceili(game.house_hp),ceili(game.house_max),game.companions.summary()],15)
+	action("Continuar en modo infinito",func(): game.continue_endless())
+	action("Volver al menú",func(): game.restart())
+
 func show_defeat(wave: int,kills: int) -> void:
 	context_panel.hide()
 	details_panel.hide()
@@ -442,6 +494,7 @@ func show_defeat(wave: int,kills: int) -> void:
 	clear_menu()
 	damage_overlay.color.a = 0.0
 	heading("FIN DE PARTIDA",28)
+	heading("El refugio fue destruido." if game.house_hp<=0 else "El superviviente ha caído.",16)
 	heading("Oleada %d · %d bajas" % [wave,kills],18)
 	action("Volver al menú",func(): game.restart())
 
@@ -462,7 +515,9 @@ func show_error(reason: String) -> void:
 
 func refresh(state) -> void:
 	damage_overlay.color.a = clampf(float(state.player_invulnerability)*0.36,0.0,0.16)
-	stats.text = "DÍA %d  ·  %s" % [state.wave,"PREPARACIÓN" if state.phase==1 else "HORDA"]
+	stats.text = "DÍA %d%s · %s" % [state.wave,("/"+str(state.campaign_goal)) if state.campaign_goal>0 else "","DÍA" if state.phase==1 else "NOCHE"]
+	objective.text = state.objective_text()
+	objective.add_theme_font_size_override("font_size",18 if state.mobile_mode else 12)
 	info.text = "%ds hasta la noche" % ceili(state.remaining) if state.phase==1 else "%d enemigos restantes" % (state.pending+state.enemies.size())
 	health_text.text = "Vida %d/100" % ceili(state.player_hp)
 	health.value = state.player_hp

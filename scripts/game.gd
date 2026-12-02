@@ -31,7 +31,13 @@ var survival = Survival.new()
 var defenses = Defenses.new()
 var build_kind: int = -1
 var build_axis: int = 0
-enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
+enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR, VICTORY }
+const CAMPAIGN_NIGHTS = 10
+var campaign_goal: int = CAMPAIGN_NIGHTS
+var tutorial_enabled: bool = true
+var tutorial_stage: int = 0
+var initial_pickups: int = 0
+var kills_at_dusk: int = 0
 
 var arena
 var ai_navigation
@@ -184,15 +190,22 @@ func select_slot(index: int) -> void:
 	preferences.save_file()
 	hud.show_menu(best)
 
-func start_game(level: int) -> void:
+func start_game(level: int, endless: bool = false) -> void:
 	if phase != Phase.MENU or not models_ready:
 		return
 	difficulty = clampi(level,0,2)
+	campaign_goal = 0 if endless else CAMPAIGN_NIGHTS
+	tutorial_stage = 0
+	initial_pickups = 0
 	companions.recruit()
 	begin_day()
 	attack_release_required = true
 	if not save_checkpoint():
 		notify("No se pudo guardar el inicio de partida.")
+	else:
+		# Do not resurrect the replaced campaign through a stale backup.
+		var backup = checkpoint_path+".bak"
+		if FileAccess.file_exists(backup): DirAccess.remove_absolute(ProjectSettings.globalize_path(backup))
 	hud.show_game()
 	touch_controls.update_visibility()
 
@@ -220,6 +233,8 @@ func begin_day() -> void:
 			pickups.remove_at(i)
 	for i in range(12):
 		var p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
+		if wave==1 and i<4:
+			p = [Vector3(1.5,0,6),Vector3(3,0,7),Vector3(-2,0,8),Vector3(-4,0,6)][i]
 		if i>=8:
 			var camp: Vector3 = Arena.OUTPOSTS[i%3]
 			p = camp+Vector3(rng.randf_range(-4,4),0,5.0 if i%2==0 else -5.0)
@@ -227,13 +242,16 @@ func begin_day() -> void:
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		var supply = ["food","water","cloth","fuel"][i-8] if i>=8 else ""
+		p = Navigation.free_point(p,ai_navigation.all_rects())
 		add_pickup(p, i%3==0,false,supply)
+	district.apply_weather(0.0,true)
 	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. Nuevo día y recompensas recibidas.")
 
 func begin_night() -> void:
 	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
+	kills_at_dusk = kills
 	remaining = maxf(0.0,remaining)
 	build_kind = -1
 	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
@@ -242,7 +260,8 @@ func begin_night() -> void:
 	spawn_slot = 0
 	spawn_clock = 0
 	arena.set_night(true)
-	notify("¡La horda se acerca!")
+	district.apply_weather(0.0,true)
+	notify("¡Última noche! Defiende el refugio." if campaign_goal>0 and wave==campaign_goal else "¡La horda se acerca!")
 
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
@@ -296,8 +315,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
 					dodge_requested = true
 			KEY_ENTER:
-				if not paused:
-					begin_night()
+				if not paused and phase==Phase.DAY:
+					hud.confirm_night()
 			KEY_E:
 				if not paused:
 					upgrade_house()
@@ -341,7 +360,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not paused:
 					armory.craft_ammo(self)
 			KEY_R:
-				if phase == Phase.DEFEAT:
+				if phase == Phase.DEFEAT or phase == Phase.VICTORY:
 					restart()
 				elif not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					armory.start_reload(self)
@@ -374,6 +393,7 @@ func _physics_process(delta: float) -> void:
 		attack()
 	attack_buffer = maxf(0.0,attack_buffer-delta)
 	collect()
+	update_tutorial()
 	survival.step(self,delta)
 	district.step(delta)
 	if player_hp<=0.0:
@@ -597,8 +617,8 @@ func refresh_enemy_label(e: Dictionary) -> void:
 	var label = e["label"] as Label3D
 	var ratio = clampf(float(e["hp"])/float(e["max_hp"]),0.0,1.0)
 	var filled = ceili(ratio*8)
-	label.text = ("COLOSO\n" if e["kind"]==3 else "")+"■".repeat(filled)+"□".repeat(8-filled)
-	label.visible = e["kind"]==3 or ratio<0.999 or float(e["windup"])>0.0
+	label.text = (String(e.kind_name)+"\n" if e.kind!=0 else "")+"■".repeat(filled)+"□".repeat(8-filled)
+	label.visible = e["kind"] in [3,5,6] or ratio<0.999 or float(e["windup"])>0.0
 	if float(e["windup"]) > 0.0:
 		label.text += "\n¡ATAQUE!"
 		label.modulate = Color("#ffb245")
@@ -632,7 +652,13 @@ func spawn_enemy(restored: Dictionary = {}) -> void:
 	var kinds: Array = wave_plan.get("kinds",[])
 	var slot = clampi(spawn_slot,0,maxi(0,sides.size()-1))
 	var side = int(sides[slot]) if not sides.is_empty() else rng.randi_range(0,3)
-	node.position = points[side]
+	node.position = Navigation.free_point(points[side],ai_navigation.all_rects())
+	if restored.is_empty() and node.position.distance_to(player.position)<5.0:
+		for offset in range(1,4):
+			var candidate = Navigation.free_point(points[(side+offset)%4],ai_navigation.all_rects())
+			if candidate.distance_to(player.position)>=5.0:
+				node.position = candidate
+				break
 	var kind = int(kinds[slot]) if not kinds.is_empty() else Rules.enemy_kind(wave,rng.randf())
 	if not restored.is_empty():
 		kind = restored.kind
@@ -863,6 +889,7 @@ func collect_pickup(index: int,to_stock: bool = false) -> bool:
 		wood += 1
 	if not to_stock:
 		survival.gain("gather",1)
+		initial_pickups += 1
 	audio_feedback.play_effect("pickup")
 	item["node"].queue_free()
 	pickups.remove_at(index)
@@ -919,6 +946,9 @@ func can_build() -> bool:
 	return true
 
 func upgrade_house() -> bool:
+	if house_level>=8:
+		notify("Casa al máximo nivel.")
+		return false
 	if not can_build():
 		return false
 	if wood<Rules.house_cost(house_level) or metal<1:
@@ -934,6 +964,9 @@ func upgrade_house() -> bool:
 	return true
 
 func upgrade_bat() -> bool:
+	if bat_level>=8:
+		notify("Armas al máximo nivel.")
+		return false
 	if not can_build():
 		return false
 	if metal<Rules.bat_cost(bat_level):
@@ -959,7 +992,7 @@ func repair_house() -> bool:
 	return true
 
 func finish_wave() -> void:
-	if phase!=Phase.NIGHT or pending>0 or not enemies.is_empty():
+	if phase!=Phase.NIGHT or pending>0 or not enemies.is_empty() or player_hp<=0.0 or house_hp<=0.0:
 		return
 	best = maxi(best,wave)
 	save_record()
@@ -971,10 +1004,63 @@ func finish_wave() -> void:
 	survival.add("water",1,true)
 	factions.reward(self)
 	companions.dawn()
+	if campaign_goal>0 and wave>=campaign_goal:
+		victory()
+		return
 	wave += 1
 	begin_day()
 	if not save_checkpoint():
 		notify("No se pudo guardar el nuevo día.")
+
+func victory() -> void:
+	if phase!=Phase.NIGHT or pending>0 or not enemies.is_empty(): return
+	best = maxi(best,wave)
+	save_record()
+	Checkpoint.erase(checkpoint_path)
+	phase = Phase.VICTORY
+	attack_buffer = 0.0
+	dodge_requested = false
+	aim_marker.hide()
+	motion.reset()
+	visual.set_frozen(true)
+	companions.freeze(true)
+	faction_world.freeze(true)
+	combat_fx.clear_corpses()
+	district.rain.emitting = false
+	audio_feedback.set_paused(true)
+	touch_controls.update_visibility()
+	arena.set_night(false)
+	hud.show_victory()
+
+func continue_endless() -> void:
+	if phase!=Phase.VICTORY: return
+	campaign_goal = 0
+	wave += 1
+	tutorial_stage = 4
+	audio_feedback.set_paused(false)
+	visual.set_frozen(false)
+	companions.freeze(false)
+	faction_world.freeze(false)
+	begin_day()
+	save_checkpoint()
+	hud.show_game()
+	touch_controls.update_visibility()
+
+func update_tutorial() -> void:
+	if not tutorial_enabled or wave!=1: return
+	if tutorial_stage==0 and initial_pickups>=2: tutorial_stage = 1
+	if tutorial_stage==1 and (house_level>0 or bat_level>0 or armory.owned[1] or traps.size()>0 or defenses.entries.size()>0): tutorial_stage = 2
+	if phase==Phase.NIGHT and tutorial_stage<3: tutorial_stage = 3
+	if tutorial_stage==3 and kills>kills_at_dusk: tutorial_stage = 4
+
+func objective_text() -> String:
+	if phase==Phase.NIGHT: return "Protege la casa · %d restantes" % (pending+enemies.size())
+	if tutorial_enabled and wave==1:
+		match tutorial_stage:
+			0: return "Recoge 2 recursos (%d/2)" % mini(2,initial_pickups)
+			1: return "Ve a la mesa y prepara una mejora"
+			2: return "Prepárate para la primera noche"
+	return district.mission_text()
 
 func defeat() -> void:
 	if phase!=Phase.DAY and phase!=Phase.NIGHT:
@@ -1067,6 +1153,9 @@ func resume_game() -> bool:
 		member["node"].position = Navigation.free_point(item.p)
 		companions.refresh_label(member)
 	wave = data.wave
+	campaign_goal = data.get("campaign_goal",0)
+	tutorial_stage = data.get("tutorial_stage",4)
+	initial_pickups = data.get("initial_pickups",0)
 	difficulty = data.difficulty
 	wood = data.wood
 	metal = data.metal
@@ -1120,6 +1209,7 @@ func resume_game() -> bool:
 	if data.has("night"):
 		var night = data.night
 		phase = Phase.NIGHT
+		kills_at_dusk = night.get("kills_at_dusk",kills)
 		wave_plan = night.plan.duplicate(true)
 		pending = night.pending
 		spawn_slot = night.spawn_slot

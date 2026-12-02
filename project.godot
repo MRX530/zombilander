@@ -4,7 +4,7 @@ config_version=5
 config/name="Zombilander"
 run/main_scene="res://scenes/arena.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/version="0.12.0-alpha"
+config/version="1.0.0-mvp"
 
 [display]
 window/size/viewport_width=1280

@@ -28,6 +28,7 @@ func craft(game) -> bool:
 	game.wood -= wood_cost
 	game.metal -= metal_cost
 	owned[index] = true
+	game.survival.gain("craft",4)
 	game.notify("%s fabricada. J: cambiar de arma." % NAMES[index])
 	return true
 
