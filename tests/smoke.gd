@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Rules = preload("res://scripts/rules.gd")
+const Director = preload("res://scripts/wave_director.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -31,6 +32,11 @@ func run() -> void:
 	check(Rules.kind_speed(1)>Rules.kind_speed(0),"runner speed")
 	check(Rules.kind_health(2)>Rules.kind_health(0),"brute health")
 	check(Rules.enemy_windup(2)>Rules.enemy_windup(1),"brute windup")
+	var boss_plan = Director.make_plan(5,1,123)
+	check(boss_plan["kinds"].count(3)==1,"one boss in wave five")
+	check(Director.make_plan(3,1,123)["event"]=="rush","rush event")
+	check(Director.make_plan(4,1,123)["event"]=="siege","siege event")
+	check(Director.make_plan(5,1,123)==boss_plan,"deterministic wave plan")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -49,6 +55,11 @@ func run() -> void:
 	game.start_game(1)
 	check(game.phase==1,"day starts")
 	check(game.pickups.size()==12,"resource budget")
+	check(game.companions.members.size()==1,"starting companion")
+	game.companions.members[0]["hp"] = 20.0
+	game.companions.decide(game.companions.members[0],0)
+	check(game.companions.members[0]["action"]=="Retirarse","injured ally retreats")
+	game.companions.members[0]["hp"] = 100.0
 	game.wood = 20
 	game.metal = 20
 	game.player.position = Vector3(12,0,12)
@@ -63,6 +74,16 @@ func run() -> void:
 	game.house_hp = 50
 	check(game.repair_house(),"repair")
 	check(game.house_hp==85,"repair amount")
+	game.wood = 20
+	game.metal = 20
+	check(game.factions.trade(game,0),"faction trade")
+	check(game.factions.reputation[0]==15 and game.factions.reputation[1]==-10,"trade affects rivals")
+	check(not game.factions.trade(game,1),"one deal per day")
+	game.factions.reputation[0] = 30
+	check(game.recruit_ally(),"ally recruitment")
+	check(game.companions.members.size()==2,"recruit added")
+	for ally in game.companions.members:
+		ally["node"].position = Vector3(-10,0,-10)
 	game.begin_night()
 	check(game.pending==7,"night pending")
 	game.spawn_enemy()

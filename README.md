@@ -1,4 +1,4 @@
-# Zombilander · Godot alpha 0.2
+# Zombilander · Godot alpha 0.3
 
 Single-player isometric 3D zombie horde defense for Windows. Godot 4.5.1, GDScript, Compatibility renderer.
 
@@ -15,3 +15,5 @@ WASD moves relative to the camera, Shift sprints using stamina, mouse aims, mous
 Alpha scope: one house exterior, one player, three zombie variants using the same base asset, resources, melee, day/night, three difficulties, pause, defeat and local record. The visual characters are free stylized substitutes rather than Jake. Animation clips are selected from the actual GLB where present; whole-model motion and a bat swing are procedural fallbacks, not retargeted skeletal combat. Procedural combat/pickup sound effects. No music, interior, multiplayer, exploration or campaign. Headless testing cannot verify appearance or Windows playability; those require a graphical run.
 
 Enemy attacks have a short visible wind-up and can miss when the survivor moves away. Zombie steering avoids the workbench, and focus loss pauses gameplay.
+
+Alpha 0.3: autonomous companions gather, repair, fight, retreat and recover. C cycles policy; G recruits at the workbench after an alliance; 1/2/3 trade with factions. Special waves and a Colossus every five waves. Factions are currently represented by relations and trade, not physical rival settlements.

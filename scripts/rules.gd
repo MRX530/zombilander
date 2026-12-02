@@ -38,19 +38,19 @@ static func enemy_kind(wave: int, roll: float) -> int:
 	return 0
 
 static func kind_name(kind: int) -> String:
-	return "CORREDOR" if kind == 1 else ("BRUTO" if kind == 2 else "ZOMBI")
+	return "COLOSO" if kind == 3 else ("CORREDOR" if kind == 1 else ("BRUTO" if kind == 2 else "ZOMBI"))
 
 static func kind_health(kind: int) -> float:
-	return 0.72 if kind == 1 else (1.85 if kind == 2 else 1.0)
+	return 5.2 if kind == 3 else (0.72 if kind == 1 else (1.85 if kind == 2 else 1.0))
 
 static func kind_speed(kind: int) -> float:
-	return 1.55 if kind == 1 else (0.68 if kind == 2 else 1.0)
+	return 0.66 if kind == 3 else (1.55 if kind == 1 else (0.68 if kind == 2 else 1.0))
 
 static func kind_damage(kind: int) -> float:
-	return 0.80 if kind == 1 else (1.65 if kind == 2 else 1.0)
+	return 2.4 if kind == 3 else (0.80 if kind == 1 else (1.65 if kind == 2 else 1.0))
 
 static func enemy_windup(kind: int) -> float:
-	return 0.24 if kind == 1 else (0.52 if kind == 2 else 0.35)
+	return 0.8 if kind == 3 else (0.24 if kind == 1 else (0.52 if kind == 2 else 0.35))
 
 static func enemy_attack_interval(kind: int) -> float:
-	return 0.90 if kind == 1 else (1.65 if kind == 2 else 1.25)
+	return 2.0 if kind == 3 else (0.90 if kind == 1 else (1.65 if kind == 2 else 1.25))

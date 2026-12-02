@@ -5,6 +5,9 @@ const Arena = preload("res://scripts/arena.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const HUD = preload("res://scripts/hud.gd")
 const SFX = preload("res://scripts/sfx.gd")
+const Director = preload("res://scripts/wave_director.gd")
+const Factions = preload("res://scripts/factions.gd")
+const Companions = preload("res://scripts/companions.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -26,6 +29,12 @@ var house_hp: float = 150
 var house_max: float = 150
 var remaining: float = 35
 var pending: int = 0
+var wave_plan: Dictionary = {}
+var wave_seed: int = 0
+var spawn_slot: int = 0
+var factions = Factions.new()
+var companions
+var bosses_defeated: int = 0
 var spawn_clock: float = 0
 var attack_clock: float = 0
 var enemies: Array[Dictionary] = []
@@ -87,6 +96,9 @@ func _ready() -> void:
 	hud = HUD.new()
 	add_child(hud)
 	hud.setup(self)
+	companions = Companions.new()
+	add_child(companions)
+	companions.setup(self)
 	if not models_ready:
 		phase = Phase.ERROR
 		hud.show_error("Faltan los modelos GLB. Ejecuta tools/fetch_assets.py o usa el build de GitHub Actions.")
@@ -97,12 +109,16 @@ func start_game(level: int) -> void:
 	if phase != Phase.MENU or not models_ready:
 		return
 	difficulty = clampi(level,0,2)
+	companions.recruit()
 	begin_day()
 	hud.show_game()
 
 func begin_day() -> void:
 	phase = Phase.DAY
 	remaining = Rules.day_duration(wave)
+	wave_seed = rng.randi()
+	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+	spawn_slot = 0
 	pending = 0
 	stamina = 100.0
 	exhausted = false
@@ -124,7 +140,9 @@ func begin_night() -> void:
 	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
-	pending = Rules.wave_count(wave,difficulty)
+	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+	pending = wave_plan["kinds"].size()
+	spawn_slot = 0
 	spawn_clock = 0
 	arena.set_night(true)
 	notify("¡La horda se acerca!")
@@ -159,6 +177,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_T:
 				if not paused:
 					place_trap()
+			KEY_C:
+				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
+					companions.cycle_policy()
+			KEY_G:
+				if not paused:
+					recruit_ally()
+			KEY_1:
+				factions.trade(self,0)
+			KEY_2:
+				factions.trade(self,1)
+			KEY_3:
+				factions.trade(self,2)
 			KEY_R:
 				if phase == Phase.DEFEAT:
 					restart()
@@ -173,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	move_player(delta)
 	collect()
 	if phase == Phase.DAY:
+		companions.step(delta)
 		remaining -= delta
 		if remaining <= 0:
 			begin_night()
@@ -183,9 +214,10 @@ func _physics_process(delta: float) -> void:
 			if phase == Phase.ERROR:
 				return
 			pending -= 1
-			spawn_clock = Rules.spawn_interval(wave)
+			spawn_clock = float(wave_plan.get("interval",Rules.spawn_interval(wave)))
 		update_enemies(delta)
 		update_traps(delta)
+		companions.step(delta)
 		if player_hp <= 0 or house_hp <= 0:
 			defeat()
 		elif pending == 0 and enemies.is_empty():
@@ -256,6 +288,11 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 	audio_feedback.play_effect("hit")
 	if e["hp"] <= 0:
 		kills += 1
+		if e["kind"] == 3:
+			bosses_defeated += 1
+			wood += 3
+			metal += 3
+			notify("¡Coloso derrotado! +3 madera, +3 metal.")
 		if kills%2==0:
 			add_pickup(node.position,kills%4==0,true)
 		node.queue_free()
@@ -301,7 +338,11 @@ func spawn_enemy() -> void:
 	var t = rng.randf_range(-15,15)
 	var points = [Vector3(-17,0,t),Vector3(17,0,t),Vector3(t,0,-17),Vector3(t,0,17)]
 	add_child(node)
-	node.position = points[rng.randi_range(0,3)]
+	var sides: Array = wave_plan.get("sides",[])
+	var kinds: Array = wave_plan.get("kinds",[])
+	var slot = clampi(spawn_slot,0,maxi(0,sides.size()-1))
+	var side = int(sides[slot]) if not sides.is_empty() else rng.randi_range(0,3)
+	node.position = points[side]
 	var model = Visual.new()
 	node.add_child(model)
 	if not model.configure(true):
@@ -309,7 +350,8 @@ func spawn_enemy() -> void:
 		phase = Phase.ERROR
 		hud.show_error("No se pudo cargar el zombi.")
 		return
-	var kind = Rules.enemy_kind(wave,rng.randf())
+	var kind = int(kinds[slot]) if not kinds.is_empty() else Rules.enemy_kind(wave,rng.randf())
+	spawn_slot += 1
 	var hp = Rules.enemy_health(wave,difficulty)*Rules.kind_health(kind)
 	var label = Label3D.new()
 	label.position.y = 2.05
@@ -323,7 +365,10 @@ func spawn_enemy() -> void:
 	elif kind == 2:
 		model.scale = Vector3(1.18,1.14,1.18)
 		label.position.y = 2.3
-	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
+	elif kind == 3:
+		model.scale = Vector3(1.55,1.50,1.55)
+		label.position.y = 3.0
+	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
@@ -347,9 +392,17 @@ func update_enemies(delta: float) -> void:
 			continue
 		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position)
 		var target = player.position if target_player else house_contact(p)
+		var ally_index = companions.nearest_living(p,5.0)
+		if ally_index >= 0:
+			var ally_position: Vector3 = companions.members[ally_index]["node"].position
+			if not target_player or p.distance_to(ally_position)+0.3 < p.distance_to(player.position):
+				target_player = false
+				target = ally_position
+			else:
+				ally_index = -1
 		var d = target-p
 		d.y = 0
-		var reach = 1.20 if target_player else 0.30
+		var reach = 1.20 if target_player or ally_index>=0 else 0.30
 		if d.length()>reach:
 			var sep = Vector3.ZERO
 			for j in range(enemies.size()):
@@ -382,6 +435,7 @@ func update_enemies(delta: float) -> void:
 				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
 				e["windup"] = Rules.enemy_windup(e["kind"])
 				e["attack_player"] = target_player
+				e["attack_ally"] = ally_index
 				v.strike()
 				refresh_enemy_label(e)
 
@@ -420,7 +474,13 @@ func bench_waypoint(p: Vector3,target: Vector3) -> Vector3:
 func resolve_enemy_attack(e: Dictionary) -> void:
 	var node = e["node"] as Node3D
 	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
-	if e["attack_player"]:
+	if int(e["attack_ally"])>=0:
+		var index = int(e["attack_ally"])
+		var ally_position: Vector3 = companions.members[index]["node"].position
+		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position):
+			companions.hurt(index,8*factor)
+			audio_feedback.play_effect("hurt")
+	elif e["attack_player"]:
 		if player_invulnerability <= 0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
 			player_hp = maxf(0,player_hp-8*factor)
 			player_invulnerability = 0.45
@@ -480,17 +540,39 @@ func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false) -> void:
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
-		var item = pickups[i]
-		var node = item["node"] as Node3D
-		if node.global_position.distance_to(player.position)>1.15:
-			continue
-		if item["metal"]:
-			metal += 1
-		else:
-			wood += 1
-		audio_feedback.play_effect("pickup")
-		node.queue_free()
-		pickups.remove_at(i)
+		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15:
+			collect_pickup(i)
+
+func collect_pickup(index: int) -> void:
+	if index<0 or index>=pickups.size():
+		return
+	var item = pickups[index]
+	if item["metal"]:
+		metal += 1
+	else:
+		wood += 1
+	audio_feedback.play_effect("pickup")
+	item["node"].queue_free()
+	pickups.remove_at(index)
+
+func recruit_ally() -> bool:
+	if not can_build():
+		return false
+	var faction = -1
+	for i in range(factions.reputation.size()):
+		if factions.reputation[i]>=30:
+			faction = i
+			break
+	if faction<0 or wood<5 or metal<3:
+		notify("Reclutar: facción aliada, 5 madera y 3 metal.")
+		return false
+	if not companions.recruit(faction):
+		notify("No hay plazas para más compañeros.")
+		return false
+	wood -= 5
+	metal -= 3
+	notify("Un nuevo compañero se une al grupo.")
+	return true
 
 func near_bench() -> bool:
 	return player.position.distance_to(Arena.BENCH)<2.8
@@ -547,9 +629,11 @@ func repair_house() -> bool:
 func finish_wave() -> void:
 	best = maxi(best,wave)
 	save_record()
-	wood += 2
-	metal += 1
+	wood += int(wave_plan.get("wood",2))
+	metal += int(wave_plan.get("metal",1))
 	player_hp = minf(100,player_hp+20)
+	factions.reward(self)
+	companions.dawn()
 	wave += 1
 	begin_day()
 
@@ -557,6 +641,7 @@ func defeat() -> void:
 	phase = Phase.DEFEAT
 	aim_marker.hide()
 	visual.set_frozen(true)
+	companions.freeze(true)
 	for e in enemies:
 		e["visual"].set_frozen(true)
 	hud.show_defeat(wave,kills)
@@ -569,6 +654,7 @@ func set_paused(value: bool) -> void:
 	paused = value
 	aim_marker.visible = not value and (phase == Phase.DAY or phase == Phase.NIGHT)
 	visual.set_frozen(value)
+	companions.freeze(value)
 	for e in enemies:
 		e["visual"].set_frozen(value)
 	hud.show_pause(value)

@@ -16,6 +16,7 @@ var health_text: Label
 var house_text: Label
 var stamina_text: Label
 var attack_text: Label
+var social_text: Label
 var damage_overlay: ColorRect
 const Rules = preload("res://scripts/rules.gd")
 
@@ -68,6 +69,8 @@ func setup(controller) -> void:
 		bar.add_theme_stylebox_override("fill",fill)
 	attack_text = Label.new()
 	content.add_child(attack_text)
+	social_text = Label.new()
+	content.add_child(social_text)
 	resources = Label.new()
 	content.add_child(resources)
 	info = Label.new()
@@ -121,7 +124,7 @@ func show_menu(best: int) -> void:
 	panel.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.2 · Defiende tu hogar",17)
+	heading("ALPHA 0.3 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift · Clic · Rueda: zoom",14)
@@ -175,6 +178,10 @@ func refresh(state) -> void:
 	house.value = state.house_hp
 	resources.text = "Madera %d   Metal %d   Bajas %d" % [state.wood,state.metal,state.kills]
 	info.text = "Noche en %ds [Enter]" % ceili(state.remaining) if state.phase==1 else "Enemigos: %d" % (state.pending+state.enemies.size())
+	info.text += "\n"+String(state.wave_plan.get("title",""))
+	social_text.text = "Grupo: "+state.companions.summary()+" [C]"
+	if state.phase==1 and state.near_bench():
+		social_text.text += "\n1: Colonos 2 metal → 6 madera (%d)\n2: Chatarreros 4 madera → 3 metal (%d)\n3: Errantes 2 madera, 1 metal → cura (%d)\nG: reclutar (5 madera, 3 metal)" % state.factions.reputation
 	message.text = state.message if state.message_clock>0 else ""
 	if state.phase == 1:
 		bench.text = "T: trampa (3 madera, 1 metal) · %d/8" % state.traps.size()
