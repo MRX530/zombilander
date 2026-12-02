@@ -159,6 +159,19 @@ func run() -> void:
 	check(navigation.route_builds==1 and navigation.route_hits>=1,"route reused across movement")
 	navigation.rebuild_index()
 	check(navigation.route_cache.is_empty(),"obstacle changes invalidate cached routes")
+	# An impossible endpoint must not starve valid routes from other actors.
+	navigation.begin_tick()
+	var before_builds: int = navigation.route_builds
+	var before_failures: int = navigation.route_failures
+	var before_budget: int = navigation.planning_budget
+	for i in range(12):
+		var blocked_actor: Dictionary = {"id":"blocked_%d" % i}
+		var approach: Vector2 = navigation.advance(Vector2.ZERO,Vector2(3,0),blocked_actor,0.1)
+		check(not navigation.blocked_point(approach),"blocked endpoint approach remains outside obstacle")
+	check(navigation.route_builds==before_builds and navigation.route_failures==before_failures and navigation.planning_budget==before_budget,"blocked endpoints do not waste route budget")
+	var valid_actor: Dictionary = {"id":"valid_after_blocked"}
+	navigation.advance(Vector2.ZERO,Vector2(9,0),valid_actor,0.1)
+	check(navigation.route_builds==before_builds+1,"valid route still receives budget")
 	var index = EntityIndex.new()
 	index.put("far",Vector2(20,0))
 	index.put("first",Vector2(-1,0))

@@ -1,6 +1,8 @@
-# Zombilander — MVP 1.0
+# Zombilander — alpha en estabilización
 
 Juego 3D isométrico de defensa y supervivencia, en español. Godot 4.7.2 estable; todos los modelos CC0 necesarios están incluidos.
+
+**Estado actual: congelación de funcionalidades.** El proyecto tiene problemas de jugabilidad reportados por el propietario. No se considera una beta estable ni listo para producción. Se reparan únicamente los sistemas existentes de hordas y mundo abierto. Consulta el [levantamiento de estabilización](docs/stabilization-audit.md) para prioridades y criterios de aceptación. Las secciones de versiones siguientes son historial, no un plan de expansión ni prueba de calidad de la versión actual.
 
 ## Jugar
 Descarga el ZIP de la rama feat/godot-alpha, extráelo y abre project.godot con Godot 4.7.2. F5 inicia el juego. También puedes usar el ejecutable portable de Windows de GitHub Actions. No hace falta ejecutar Python ni descargar modelos.

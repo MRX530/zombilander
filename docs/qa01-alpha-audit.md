@@ -13,34 +13,8 @@ Baseline: `c6e683a59ec393e1090564a597bf931ef887e6af` (AI11). Scope: horde and ex
 - P0 tests: previous apocalypse_assets.gd verified weapon existence, not attachment; new regression checks all four survivor rigs, three melee weapons, poses and grip orientation. This is a mathematical check, not proof that fingers visually close around handle.
 - AI01–AI11 are present; integrated profiling and long-run human/device verification remain required. README includes old experimental milestones; replace misleading status only after validating current behavior.
 
-## Ordered backlog (each gate requires CI plus targeted manual review)
-| Phase | Modules | Deliverable / acceptance |
-|---|---|---|
-| QA01 | M01/M02/M19/M20/M25 | Correct grip, clip selection, no floating weapon; captures idle/walk/run/windup/contact/recovery, all 4 rigs, PC/touch. |
-| QA02 | M01/M02/M22 | Camera/input alignment; collision, dodge, readable attacks, minimal HUD; no missed touch taps or click-through. |
-| QA03 | M02/M03/M18 | Hordes: 10 wave matrix, 3 difficulties, fair spawns, warnings, enemy variety; no forced factions. Measure success, damage, time, resources. |
-| QA04 | M03/M09/M10/M11/M14 | Open-world difficulty independent of hordes: configurable action/scarcity/population; early loot route; survival needs vs day length; finite resources, no arbitrary spawning. |
-| QA05 | M06/M07/M19 | One complete tropical residential block: distinct houses/colmado/pharmacy, accessible doors, windows, rooms, loot containers, matching collision/navigation; quality rather than count. |
-| QA06 | M19/M20/M21 | Visual pass on survivors/zombies, weapon profiles, vehicles, furnishings, vegetation; material palette; footsteps, wind, rain, contextual sounds. Audit licenses, rig, animation, scale, triangle/material/texture costs; replace models only when better in same camera and measured budget. |
-| QA07 | M04/M05/M12/M15/M23 | AI12 integrated profiling, NPC roles, visible routines, threat response, finite encounters, faction consequences, wildlife; distant aggregate simulation. |
-| QA08 | M08/M11/M13/M14 | Repair, barricade, crafting, shelter, transport and economy connected to loot and decisions; defer complex destruction and NPC driving. |
-| QA09 | M16/M17/M18/M22 | Tutorial, progression, meaningful objectives, horde unlocks and open-world narrative, map and accessibility. |
-| QA10 | M23/M24/M25/M26 | 30–60 min phone/PC soak, movement through chunks, combat crowds, save interruption and migrations, export, licensing. |
+## Active audit superseded
 
-## Difficulty targets (provisional, not implemented)
-- Normal open-world standard zombie: 2–3 basic bat hits, upgraded weapons differentiated by reach, speed, stagger, weight, durability; avoid universal one-hit upgrades.
-- Initial 10 minutes: a safe orientation route, then 1–2 isolated threats, a reachable food/water source, escape path; not guaranteed drops everywhere.
-- Difficult zones: higher population in town centers/high-value sites, smaller rural groups, environmental signals before risk, finite migration from existing individuals. No artificial reinforcement based on player HP. Safe starting area must not mean permanent immunity.
-- Hordes: tutorial wave readable; upgrades should improve odds; bosses expose windows rather than HP inflation. Test no-upgrade and expected-upgrade runs. Separate easy/normal/hard reward and threat tuning.
-- Telemetry per seed/difficulty: kills, injuries, misses, damage sources, hunger/thirst, supplies acquired/consumed, elapsed time, abandoned routes, deaths, frame intervals. Run fixed seeds plus varied seeds; human tests decide final tuning.
-- Target mobile 60 FPS average, p95 <=20 ms (stretch p95 <=16.7 ms), record p99, stalls, memory and thermals. Compare same seed, route and graphics settings. Prior baseline 59.53 FPS/p95 29.21 ms is not new validation.
+The previous expansion backlog is withdrawn at the owner's request (2026-12-02). Do not add gameplay systems, content, maps, weapons, factions, NPC capabilities, progression, tutorials or mechanics while stabilization is active. Existing systems remain in place. The verified findings above are historical evidence; priorities and acceptance criteria are now maintained in [stabilization audit](stabilization-audit.md).
 
-## Reference sources
-- Godot BoneAttachment3D: https://docs.godotengine.org/en/stable/classes/class_boneattachment3d.html (bone-following after skeleton update).
-- Godot humanoid retargeting: https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/retargeting_3d_skeletons.html
-- Current CC0 pack: https://quaternius.com/packs/zombieapocalypsekit.html
-- State of Decay 2 independent difficulty dimensions: https://support.stateofdecay.com/hc/en-us/articles/360050372151-Update-21-Patch-Notes
-- Design comparisons from previous audit: Project Zomboid (survival and finite population), 7 Days to Die (defense), Kenshi/RimWorld (agents and communities), Free Fire standard (mobile art target, not equivalence).
-
-## Validation status
-Static review of selected source files, native glTF metadata and existing tests. No engine/device execution in this authoring environment; CI pending. No new models, combat balance or simulation changes yet. Avoid merging to main before review.
+QA01 and QA02 GitHub Actions passed; device and subjective gameplay validation are still outstanding. Prior proposed features are intentionally removed from the active plan. Existing fixes may be revised or reverted if they regress playability. No main merge.

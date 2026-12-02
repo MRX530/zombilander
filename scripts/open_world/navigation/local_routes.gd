@@ -206,6 +206,10 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 				return waypoint(p,goal,actor)
 		route_cache.erase(id)
 	if clear_line(p,goal): return goal
+	# A destination inside a solid obstacle is not a valid graph endpoint.
+	# Keep local approach/escape behavior, but never spend the shared graph
+	# budget rebuilding a route that build_route would immediately reject.
+	if blocked_point(goal): return waypoint(p,goal,actor)
 	if planning_budget<=0: return waypoint(p,goal,actor)
 	planning_budget -= 1
 	route_builds += 1
