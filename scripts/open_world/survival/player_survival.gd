@@ -18,6 +18,8 @@ var campsystems = CampSystems.new()
 var survival_time: float = 0.0
 var skills: Dictionary = {"gathering":0,"crafting":0,"combat":0,"medicine":0,"farming":0}
 var profession: String = "none"
+const Transport = preload("res://scripts/open_world/survival/transport.gd")
+var transport = Transport.new()
 var durability: Dictionary = {"bat":100.0,"reinforced_bat":100.0,"axe":100.0,"spear":100.0}
 var feedback: String = ""
 var feedback_time: float = 0.0
@@ -143,4 +145,4 @@ func melee_damage() -> float:
 	return float(weapon_profile().damage)*lerpf(0.40,1.0,float(durability[equipped])/100.0)*(1.0+0.025*(level("combat")-1))
 
 func snapshot() -> Dictionary:
-	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate(),"profession":profession}
+	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate(),"profession":profession,"transport":transport.snapshot()}

@@ -23,13 +23,13 @@ func setup() -> void:
 	add_child(visual)
 	floor_snap_length = 0.35
 
-func move_input(direction: Vector3,sprint: bool,delta: float) -> void:
-	var planar: Vector3 = motion.step(direction,sprint,delta)
+func move_input(direction: Vector3,sprint: bool,delta: float,speed_factor: float = 1.0) -> void:
+	var planar: Vector3 = motion.step(direction,sprint,delta)*speed_factor
 	velocity.x = planar.x
 	velocity.z = planar.z
 	velocity.y = -0.5 if is_on_floor() else velocity.y-22.0*delta
 	move_and_slide()
-	motion.after_collision(velocity)
+	motion.after_collision(velocity/maxf(0.01,speed_factor))
 
 func input_axis() -> Vector2:
 	var x: float = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))

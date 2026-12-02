@@ -26,6 +26,12 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 var interior: Node3D
 var interior_site: String = ""
 var exterior_position: Vector3
+const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
+const Transport = preload("res://scripts/open_world/survival/transport.gd")
+var transport_visual: TransportVisual
+var driving: bool = false
+var walk_shape: Shape3D
+var drive_shape: BoxShape3D
 const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
@@ -125,6 +131,12 @@ func _ready() -> void:
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
 	player.position = Vector3(local_spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,local_spawn.y)
 	add_child(player)
+	walk_shape = player.get_child(0).shape
+	drive_shape = BoxShape3D.new()
+	drive_shape.size = Transport.SIZE
+	transport_visual = TransportVisual.new()
+	add_child(transport_visual)
+	transport_visual.setup()
 	var listener = AudioListener3D.new()
 	player.add_child(listener)
 	listener.position.y = 1.4
@@ -289,7 +301,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV08-interiors"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV10-transport"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -361,13 +373,26 @@ func _physics_process(delta: float) -> void:
 		player.motion.reset()
 	direction *= survival.movement_factor()
 	if melee.active(): direction *= 0.45
-	var sprinting: bool = not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
+	if driving:
+		# A vehicle needs clearance for its entire body before changing heading.
+		if direction.length_squared()>0.01:
+			var heading: float = atan2(-direction.x,-direction.z)
+			if vehicle_clear(player.position,heading): player.rotation.y = heading
+			else: direction = Vector3.ZERO
+		if survival.transport.speed_factor()<=0.0: direction = Vector3.ZERO
+	var sprinting: bool = not driving and not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
-	player.move_input(direction,sprinting,delta)
+	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0)
 	presenter.predict(pos,Vector2(direction.x,direction.z))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
+	if driving:
+		survival.transport.travel(travel,direction.length_squared()>0.01 and player.get_slide_collision_count()>0 and travel<0.001)
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+	if driving:
+		survival.transport.parked = pos
+		survival.transport.yaw = player.rotation.y
+	sync_transport()
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
@@ -382,7 +407,7 @@ func _physics_process(delta: float) -> void:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
 		var touch_aim: Vector3 = ScreenInput.world_direction(camera,aim_axis)
 		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
-		var attack_requested: bool = touch.fire_held if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null)
+		var attack_requested: bool = not driving and (touch.fire_held if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null))
 		if melee.active(): aim = melee.direction
 		if survival_hud.bag.visible and melee.active():
 			melee.cancel()
@@ -416,6 +441,16 @@ func _physics_process(delta: float) -> void:
 		elif action=="load":
 			load_game()
 			if loading: return
+		elif action=="restore_vehicle":
+			var site: String = survival.gathering.nearby(humans.supplies,pos)
+			var proposed: Vector3 = player.position+Vector3(4.0,0,0)
+			var point: Vector2 = presenter.origin.to_world(Vector2(proposed.x,proposed.z))
+			proposed.y = presenter.field.height_at(point.x,point.y)+0.10
+			if survival.campsystems.built(site,"workbench") and presenter.presented.has(WorldModel.cell_at(point)) and vehicle_clear(proposed,0.0) and survival.transport.restore_vehicle(survival.inventory,point):
+				survival.announce("Vehículo restaurado. Abastécelo y conduce.")
+			else: survival.announce("Necesitas banco, espacio y 10 chatarra, 2 madera, 2 tela")
+		elif action in ["drive_vehicle","refuel_vehicle","repair_vehicle"]:
+			vehicle_action(action,pos)
 		elif action=="enter_building":
 			if enter_interior(pos): return
 		elif action=="tame_chicken":
@@ -497,7 +532,7 @@ func _physics_process(delta: float) -> void:
 	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
 	# Heading belongs to the physical root; visual owns its glTF facing correction.
-	player.rotation.y = atan2(-aim.x,-aim.y)
+	if not driving: player.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.6 if sprinting else 1.0)
 	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
 	hud_clock += delta
@@ -505,7 +540,72 @@ func _physics_process(delta: float) -> void:
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
 
+func vehicle_clear(at: Vector3,heading: float,shape: Shape3D = null) -> bool:
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = drive_shape if shape==null else shape
+	query.transform = Transform3D(Basis(Vector3.UP,heading),at+Vector3(0,0.9,0))
+	query.exclude = [player.get_rid(),transport_visual.body.get_rid()]
+	query.collision_mask = player.collision_mask
+	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func sync_transport() -> void:
+	if not survival.transport.owned:
+		transport_visual.sync(Vector3.ZERO,0.0,false,false)
+		return
+	var p: Vector2 = survival.transport.parked
+	var local: Vector2 = presenter.origin.to_local(p)
+	var shown: bool = presenter.presented.has(WorldModel.cell_at(p))
+	var at: Vector3 = player.position if driving else Vector3(local.x,presenter.field.height_at(p.x,p.y)+0.10,local.y)
+	transport_visual.sync(at,survival.transport.yaw,not driving,shown)
+
+func vehicle_action(action: String,pos: Vector2) -> void:
+	var v = survival.transport
+	if not v.owned or (not driving and pos.distance_to(v.parked)>3.4):
+		survival.announce("Acércate a tu vehículo")
+		return
+	match action:
+		"refuel_vehicle":
+			survival.announce("Combustible añadido" if v.refuel(survival.inventory) else "Sin combustible o tanque lleno")
+		"repair_vehicle":
+			survival.announce("Vehículo reparado" if v.repair(survival.inventory) else "Requiere 2 chatarra y daño")
+		"drive_vehicle":
+			if driving:
+				var exit: Vector3 = player.position+player.transform.basis.x*1.8
+				var p: Vector2 = presenter.origin.to_world(Vector2(exit.x,exit.z))
+				exit.y = presenter.field.height_at(p.x,p.y)+0.10
+				if not presenter.presented.has(WorldModel.cell_at(p)) or not vehicle_clear(exit,0.0,walk_shape):
+					survival.announce("No hay espacio para bajar")
+					return
+				driving = false
+				player.get_child(0).shape = walk_shape
+				player.get_child(0).position.y = 0.875
+				player.position = exit
+				player_visual.show()
+				survival.announce("Vehículo estacionado")
+			else:
+				var local: Vector2 = presenter.origin.to_local(v.parked)
+				var at = Vector3(local.x,presenter.field.height_at(v.parked.x,v.parked.y)+0.10,local.y)
+				if not vehicle_clear(at,v.yaw):
+					survival.announce("Vehículo bloqueado")
+					return
+				driving = true
+				player.position = at
+				player.rotation.y = v.yaw
+				player.get_child(0).shape = drive_shape
+				player.get_child(0).position.y = 0.9
+				player_visual.hide()
+				melee.cancel()
+				player_visual.cancel_strike()
+				survival.announce("Conduciendo. Usa el control de movimiento.")
+			player.motion.reset()
+			player.velocity = Vector3.ZERO
+			survival_hud.bag.hide()
+	sync_transport()
+
 func enter_interior(pos: Vector2) -> bool:
+	if driving:
+		survival.announce("Estaciona antes de entrar")
+		return false
 	var site: String = survival.gathering.nearby(humans.supplies,pos)
 	if site=="" or not humans.nearest_threat(world,pos).is_empty():
 		survival.announce("Acércate a una entrada sin amenazas")
@@ -526,7 +626,7 @@ func enter_interior(pos: Vector2) -> bool:
 	visual_fx.freeze()
 	camera.size = 10.0
 	ambience.audio.set_paused(true)
-	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.hide()
+	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual]: adapter.hide()
 	survival.announce("Interior: busca suministros o sal por la mochila")
 	return true
 
@@ -541,6 +641,7 @@ func leave_interior() -> void:
 	player.motion.reset()
 	camera.size = 24.0
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.show()
+	sync_transport()
 	visual_fx.contacts.show()
 	ambience.audio.set_paused(false)
 	survival_hud.bag.hide()
@@ -702,7 +803,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE: queued_action = "menu"
 
 func save_game(position_2d: Vector2) -> bool:
-	if is_instance_valid(interior): return false
+	if is_instance_valid(interior) or driving:
+		survival.announce("Sal del interior o estaciona antes de guardar")
+		return false
 	if dead or health<=0.0: return false
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
 	payload["wildlife_dead"] = wildlife.dead_ids.duplicate()

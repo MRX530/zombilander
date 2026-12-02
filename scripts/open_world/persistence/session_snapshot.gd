@@ -217,6 +217,10 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	var profession = p.get("profession","none")
 	if profession not in ["none","medic","builder","hunter"]: return {}
 	survival.profession = profession
+	var transport = p.get("transport",survival.transport.snapshot())
+	if not transport is Dictionary or not transport.get("owned") is bool or not vector(transport.get("parked")): return {}
+	if not number(transport.get("yaw"),-TAU,TAU) or not number(transport.get("fuel"),0.0,100.0) or not number(transport.get("condition"),0.0,100.0): return {}
+	for key in ["owned","parked","yaw","fuel","condition"]: survival.transport.set(key,transport[key])
 	var animal_deaths = payload.get("wildlife_dead",{})
 	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
 	for id in animal_deaths:

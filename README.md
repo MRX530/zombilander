@@ -163,3 +163,6 @@ Near a camp, build a warehouse (60 kg), workbench, garden, coop, collector, gene
 
 ### SURV08 / SURV11 — instanced interiors and advanced injuries
 Enter a nearby building only without a zombie threat; one compact roofless interior with physical walls and shared finite supply stock, exit back to the exterior. This initial interior pauses exterior simulation, has no interior enemies, and requires leaving before saving. Pain and trauma persist, splints reduce severe injury, one chosen profession starts a skill bonus. Existing saves default missing fields. This is not yet a seamless multiroom building system.
+
+### SURV10 — usable utility transport
+Restore one player-owned pickup at a workbench when there is free ground. Fuel, condition, parked coordinates and orientation persist. Enter/exit near it, steer with existing mobile/desktop movement, vehicle-size collision and a clearance check when turning. Travel consumes fuel/condition; repair/refuel use inventory. No attacks while driving, save only parked. This is an initial arcade utility vehicle (not a suspension/traffic simulation); the original abandoned vehicles remain decorative. No new external assets. Tests cover model state, not real on-device driving.
