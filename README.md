@@ -160,3 +160,6 @@ Harvest branches from nearby trees and herbs from flower records; depleted resou
 
 ### SURV03–07 / SURV09 — functional camp progression
 Near a camp, build a warehouse (60 kg), workbench, garden, coop, collector, generator and clinic. Store and retrieve items transactionally, plant/water/harvest crops on saved elapsed time, tame chickens near the coop, feed and collect eggs, fuel power and use the clinic. Weapon condition reduces damage and repair restores it at a workbench. Five persistent skill XP values; combat level improves damage. Old-save defaults and strict module validation. Camp props are compact low-poly functional markers, not freely placed architectural construction. Further work needed for fully traversable interiors, drivable vehicles and advanced profession trees. Tests added; validation pending.
+
+### SURV08 / SURV11 — instanced interiors and advanced injuries
+Enter a nearby building only without a zombie threat; one compact roofless interior with physical walls and shared finite supply stock, exit back to the exterior. This initial interior pauses exterior simulation, has no interior enemies, and requires leaving before saving. Pain and trauma persist, splints reduce severe injury, one chosen profession starts a skill bonus. Existing saves default missing fields. This is not yet a seamless multiroom building system.

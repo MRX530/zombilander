@@ -173,7 +173,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	for key in ["hp","hunger","thirst","fatigue","stamina"]:
 		if not number(p.needs.get(key),0.0,100.0): return {}
 		survival.needs.set(key,p.needs[key])
-	for key in ["bleeding","infection","wetness","sickness"]:
+	for key in ["bleeding","infection","wetness","sickness","pain","trauma"]:
 		if not number(p.needs.get(key,0.0),0.0,100.0): return {}
 		survival.needs.set(key,p.needs.get(key,0.0))
 	if not number(p.needs.get("temperature",36.8),30.0,42.0): return {}
@@ -214,6 +214,9 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 			if not target.has(id) or not number(values[id],0.0,1000.0 if key=="skills" else 100.0): return {}
 			if key=="skills" and not values[id] is int: return {}
 			target[id] = values[id]
+	var profession = p.get("profession","none")
+	if profession not in ["none","medic","builder","hunter"]: return {}
+	survival.profession = profession
 	var animal_deaths = payload.get("wildlife_dead",{})
 	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
 	for id in animal_deaths:

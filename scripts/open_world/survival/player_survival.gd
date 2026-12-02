@@ -17,6 +17,7 @@ const CampSystems = preload("res://scripts/open_world/survival/camp_systems.gd")
 var campsystems = CampSystems.new()
 var survival_time: float = 0.0
 var skills: Dictionary = {"gathering":0,"crafting":0,"combat":0,"medicine":0,"farming":0}
+var profession: String = "none"
 var durability: Dictionary = {"bat":100.0,"reinforced_bat":100.0,"axe":100.0,"spear":100.0}
 var feedback: String = ""
 var feedback_time: float = 0.0
@@ -40,6 +41,16 @@ func act(action: String,position: Vector2,supplies: Supplies) -> bool:
 		announce("Acción realizada" if ok else "Requiere refugio, módulo, recursos o tiempo de producción")
 		return ok
 	match action:
+		"profession_medic","profession_builder","profession_hunter":
+			if profession=="none":
+				profession = action.trim_prefix("profession_")
+				var skill: String = {"medic":"medicine","builder":"crafting","hunter":"combat"}[profession]
+				gain(skill,200)
+				ok = true
+		"craft_splint":
+			ok = inventory.transact({"wood":1,"cloth":1},{"splint":1})
+		"splint":
+			ok = needs.use(inventory,"splint")
 		"repair_weapon":
 			if campsystems.built(site,"workbench") and durability[equipped]<100.0:
 				ok = inventory.transact({"wood":1,"scrap":1},{})
@@ -50,6 +61,8 @@ func act(action: String,position: Vector2,supplies: Supplies) -> bool:
 				if ok:
 					needs.infection = maxf(0.0,needs.infection-60.0)
 					needs.sickness = maxf(0.0,needs.sickness-50.0)
+					needs.trauma = maxf(0.0,needs.trauma-40.0)
+					needs.pain = maxf(0.0,needs.pain-40.0)
 		"food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water":
 			ok = needs.use(inventory,action)
 		"craft_bandage":
@@ -91,6 +104,8 @@ func act(action: String,position: Vector2,supplies: Supplies) -> bool:
 						announce("Recogido: "+item)
 						return true
 	if ok:
+		if action in ["bandage","antiseptic","splint"]:
+			needs.pain = maxf(0.0,needs.pain-2.0*level("medicine"))
 		if action.begins_with("craft_"): gain("crafting",2)
 		elif action in ["bandage","antiseptic","clinic_treatment"]: gain("medicine",2)
 	announce("Acción realizada" if ok else "Sin recursos, fuera de alcance o acción innecesaria")
@@ -121,11 +136,11 @@ func level(skill: String) -> int:
 	return mini(10,1+floori(float(skills.get(skill,0))/100.0))
 
 func wear_weapon() -> void:
-	durability[equipped] = maxf(0.0,float(durability[equipped])-1.5)
+	durability[equipped] = maxf(0.0,float(durability[equipped])-1.5*(1.0-0.04*(level("crafting")-1)))
 	gain("combat",2)
 
 func melee_damage() -> float:
 	return float(weapon_profile().damage)*lerpf(0.40,1.0,float(durability[equipped])/100.0)*(1.0+0.025*(level("combat")-1))
 
 func snapshot() -> Dictionary:
-	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate()}
+	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate(),"profession":profession}

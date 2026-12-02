@@ -10,6 +10,8 @@ var infection: float = 0.0
 var wetness: float = 0.0
 var temperature: float = 36.8
 var sickness: float = 0.0
+var pain: float = 0.0
+var trauma: float = 0.0
 
 func step(delta: float,moving: bool,sprinting: bool,resting: bool,rest_bonus: float = 1.0,weather: int = 0,hour: float = 12.0,sheltered: bool = false) -> void:
 	var dt: float = clampf(delta,0.0,0.25)
@@ -36,6 +38,8 @@ func step(delta: float,moving: bool,sprinting: bool,resting: bool,rest_bonus: fl
 	if infection>0.0:
 		infection = minf(100.0,infection+dt*(0.09+wetness*0.0007))
 		if infection>=60.0: hurt(dt*0.14)
+	pain = maxf(0.0,pain-dt*(0.20 if resting else 0.045))
+	trauma = maxf(0.0,trauma-dt*(0.10 if resting else 0.008))
 	sickness = maxf(0.0,sickness-dt*(0.13 if resting else 0.04))
 	thirst = minf(100.0,thirst+dt*(sickness*0.0012+maxf(0.0,temperature-37.5)*0.08))
 	if temperature<35.0: fatigue = minf(100.0,fatigue+dt*0.14)
@@ -43,7 +47,7 @@ func step(delta: float,moving: bool,sprinting: bool,resting: bool,rest_bonus: fl
 	if temperature<34.0: hurt(dt*0.2)
 
 func can_sprint() -> bool:
-	return hp>0.0 and stamina>8.0 and fatigue<85.0 and thirst<95.0 and bleeding<70.0 and temperature>=34.5
+	return hp>0.0 and stamina>8.0 and fatigue<85.0 and thirst<95.0 and bleeding<70.0 and temperature>=34.5 and trauma<65.0
 
 func hurt(amount: float) -> void:
 	if is_finite(amount) and amount>0.0: hp = maxf(0.0,hp-amount)
@@ -53,11 +57,13 @@ func zombie_wound(amount: float) -> void:
 	hurt(amount)
 	bleeding = minf(100.0,bleeding+amount*1.3)
 	infection = minf(100.0,infection+amount*0.55)
+	pain = minf(100.0,pain+amount*1.7)
+	if amount>=18.0: trauma = minf(100.0,trauma+amount*0.8)
 
 func movement_factor() -> float:
 	var injury: float = 1.0-0.30*bleeding/100.0
 	var illness: float = 1.0-0.18*maxf(sickness,infection)/100.0
-	return clampf(injury*illness,0.50,1.0)
+	return clampf(injury*illness*(1.0-0.22*trauma/100.0)*(1.0-0.12*pain/100.0),0.40,1.0)
 
 func use(inventory: Inventory,item: String) -> bool:
 	if hp<=0.0: return false
@@ -72,6 +78,10 @@ func use(inventory: Inventory,item: String) -> bool:
 			if (hp>=100.0 and bleeding<=0.0) or not inventory.remove(item): return false
 			bleeding = maxf(0.0,bleeding-45.0)
 			hp = minf(100.0,hp+25.0)
+		"splint":
+			if trauma<=0.0 or not inventory.remove(item): return false
+			trauma = maxf(0.0,trauma-50.0)
+			pain = maxf(0.0,pain-25.0)
 		"antiseptic":
 			if infection<=0.0 or not inventory.remove(item): return false
 			infection = maxf(0.0,infection-45.0)
@@ -90,4 +100,4 @@ func use(inventory: Inventory,item: String) -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"hp":hp,"hunger":hunger,"thirst":thirst,"fatigue":fatigue,"stamina":stamina,"bleeding":bleeding,"infection":infection,"wetness":wetness,"temperature":temperature,"sickness":sickness}
+	return {"hp":hp,"hunger":hunger,"thirst":thirst,"fatigue":fatigue,"stamina":stamina,"bleeding":bleeding,"infection":infection,"wetness":wetness,"temperature":temperature,"sickness":sickness,"pain":pain,"trauma":trauma}

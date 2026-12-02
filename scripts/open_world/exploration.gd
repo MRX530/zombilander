@@ -22,6 +22,10 @@ var ambience: Ambient
 const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
 var visual_fx: VisualFX
 var resource_marker: Label3D
+const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
+var interior: Node3D
+var interior_site: String = ""
+var exterior_position: Vector3
 const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
@@ -285,7 +289,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV03-07-09-camps"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV08-interiors"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -325,6 +329,9 @@ func _physics_process(delta: float) -> void:
 	if dead or loading or preparing: return
 	if health<=0.0:
 		enter_death()
+		return
+	if is_instance_valid(interior):
+		step_interior(delta)
 		return
 	var profile_total: int = capture.stamp()
 	var profile_mark: int = profile_total
@@ -409,6 +416,8 @@ func _physics_process(delta: float) -> void:
 		elif action=="load":
 			load_game()
 			if loading: return
+		elif action=="enter_building":
+			if enter_interior(pos): return
 		elif action=="tame_chicken":
 			var site: String = survival.gathering.nearby(humans.supplies,pos)
 			if survival.refuge.camps.has(site) and survival.campsystems.built(site,"coop") and survival.campsystems.records[site].chickens<3 and survival.inventory.count("food")>0:
@@ -495,6 +504,91 @@ func _physics_process(delta: float) -> void:
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
+
+func enter_interior(pos: Vector2) -> bool:
+	var site: String = survival.gathering.nearby(humans.supplies,pos)
+	if site=="" or not humans.nearest_threat(world,pos).is_empty():
+		survival.announce("Acércate a una entrada sin amenazas")
+		return false
+	exterior_position = player.position
+	interior_site = site
+	interior = Interior.new()
+	add_child(interior)
+	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z))
+	player.position = interior.position+Vector3(0,0.15,1.5)
+	player.motion.reset()
+	player.velocity = Vector3.ZERO
+	melee.cancel()
+	player_visual.cancel_strike()
+	survival_hud.bag.hide()
+	resource_marker.hide()
+	visual_fx.contacts.hide()
+	visual_fx.freeze()
+	camera.size = 10.0
+	ambience.audio.set_paused(true)
+	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.hide()
+	survival.announce("Interior: busca suministros o sal por la mochila")
+	return true
+
+func leave_interior() -> void:
+	if not is_instance_valid(interior): return
+	remove_child(interior)
+	interior.queue_free()
+	interior = null
+	interior_site = ""
+	player.position = exterior_position
+	player.velocity = Vector3.ZERO
+	player.motion.reset()
+	camera.size = 24.0
+	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.show()
+	visual_fx.contacts.show()
+	ambience.audio.set_paused(false)
+	survival_hud.bag.hide()
+	hud_clock = 1.0
+	update_view()
+
+func step_interior(delta: float) -> void:
+	touch.set_active(mobile_controls and not survival_hud.bag.visible)
+	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
+	var direction: Vector3 = ScreenInput.world_direction(camera,axis)*survival.movement_factor()
+	if survival_hud.bag.visible: direction = Vector3.ZERO
+	player.move_input(direction,false,delta)
+	if direction.length_squared()>0.01:
+		aim = Vector2(direction.x,direction.z).normalized()
+		player.rotation.y = atan2(-aim.x,-aim.y)
+	player_visual.animate(direction.length_squared()>0.01,delta,0.8)
+	var pos: Vector2 = humans.supplies.active[interior_site].position
+	if queued_action!="":
+		var action: String = queued_action
+		queued_action = ""
+		if action in ["leave_building","menu"]:
+			leave_interior()
+			return
+		if action=="save" or action=="load":
+			survival.announce("Sal del edificio para guardar o cargar")
+		elif action=="loot":
+			if player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0:
+				survival.act("loot",pos,humans.supplies)
+			else: survival.announce("Acércate al estante")
+		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water"]:
+			survival.act(action,pos,humans.supplies)
+	survival.survival_time += clampf(delta,0.0,0.25)
+	survival.needs.step(delta,direction.length_squared()>0.01,false,false,1.0,0,global_sim.clock.hour(),true)
+	survival.feedback_time = maxf(0.0,survival.feedback_time-delta)
+	if health<=0.0:
+		leave_interior()
+		enter_death()
+		return
+	camera.position = player.position+Vector3(6,9,6)
+	camera.look_at(player.position+Vector3(0,0.5,0))
+	hud_clock += delta
+	if hud_clock>=0.12:
+		hud_clock = 0.0
+		touch.loot_available = player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0
+		touch.queue_redraw()
+		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
+		survival_hud.camp_actions.hide()
+		status.text = "Interior · Vida %d · %d FPS" % [int(health),Engine.get_frames_per_second()]
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -608,6 +702,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE: queued_action = "menu"
 
 func save_game(position_2d: Vector2) -> bool:
+	if is_instance_valid(interior): return false
 	if dead or health<=0.0: return false
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
 	payload["wildlife_dead"] = wildlife.dead_ids.duplicate()
