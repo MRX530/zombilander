@@ -102,7 +102,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	humans.visited = h.visited.duplicate(true)
 	for id in h.stores:
 		if not id is String or not h.stores[id] is Dictionary: return {}
-		for key in ["food","water","wood","scrap","cloth","herbs","antiseptic","dirty_water"]:
+		for key in ["food","water","wood","scrap","cloth","herbs","antiseptic","dirty_water","seeds","fuel"]:
 			if not nonnegative_int(h.stores[id].get(key,0)): return {}
 	humans.supplies.stores = h.stores.duplicate(true)
 	var seen: Dictionary = {}
@@ -203,6 +203,17 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 			corpse_ids[id] = true
 	survival.nature.depleted = natural.depleted.duplicate()
 	survival.nature.carcasses = natural.carcasses.duplicate(true)
+	if not survival.campsystems.restore(p.get("camp_systems",{}),survival.refuge.camps,survival.inventory): return {}
+	if not number(p.get("survival_time",0.0),0.0,1.0e12): return {}
+	survival.survival_time = p.get("survival_time",0.0)
+	for key in ["skills","durability"]:
+		var values = p.get(key,{})
+		if not values is Dictionary: return {}
+		var target: Dictionary = survival.get(key)
+		for id in values:
+			if not target.has(id) or not number(values[id],0.0,1000.0 if key=="skills" else 100.0): return {}
+			if key=="skills" and not values[id] is int: return {}
+			target[id] = values[id]
 	var animal_deaths = payload.get("wildlife_dead",{})
 	if not animal_deaths is Dictionary or animal_deaths.size()>100000: return {}
 	for id in animal_deaths:

@@ -182,3 +182,12 @@ func _process(delta: float) -> void:
 	for node in visuals.values():
 		node.position = node.position.lerp(node.get_meta("target_position",node.position),weight)
 		node.rotation.y = lerp_angle(node.rotation.y,float(node.get_meta("target_yaw",node.rotation.y)),weight)
+
+func catch_chicken(origin: Vector2,line_clear: Callable) -> String:
+	for id in animals.keys():
+		var a: Dictionary = animals[id]
+		if a.kind=="chicken" and origin.distance_squared_to(a.position)<=2.4*2.4 and line_clear.call(origin,a.position):
+			# Mark the wild identity removed permanently; the coop owns it now.
+			remove_animal(id,true)
+			return id
+	return ""

@@ -13,7 +13,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 				var rng = RandomNumberGenerator.new()
 				rng.seed = hash([seed_value,id,0x5b23])
 				var bonus: int = 4 if building.kind!="house" else 0
-				stores[id] = {"food":rng.randi_range(1,4)+bonus,"water":rng.randi_range(1,4)+bonus,"wood":rng.randi_range(2,5),"scrap":rng.randi_range(1,4)+bonus,"cloth":rng.randi_range(1,3),"herbs":rng.randi_range(0,2),"antiseptic":rng.randi_range(0,1),"dirty_water":rng.randi_range(0,2)}
+				stores[id] = {"food":rng.randi_range(1,4)+bonus,"water":rng.randi_range(1,4)+bonus,"wood":rng.randi_range(2,5),"scrap":rng.randi_range(1,4)+bonus,"cloth":rng.randi_range(1,3),"herbs":rng.randi_range(0,2),"antiseptic":rng.randi_range(0,1),"dirty_water":rng.randi_range(0,2),"seeds":rng.randi_range(1,3),"fuel":rng.randi_range(0,2)}
 			var front: Vector2 = building.facing
 			var footprint: Vector2 = building.footprint
 			var depth: float = footprint.x*0.5 if absf(front.x)>0.5 else footprint.y*0.5

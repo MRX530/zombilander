@@ -13,6 +13,8 @@ var summary: Label
 var context_label: Label
 var bag: VBoxContainer
 var bag_label: Label
+var storage_item: OptionButton
+var camp_actions: VBoxContainer
 var mobile_mode: bool = false
 var toggle: Button
 const ICONS = {
@@ -58,6 +60,27 @@ func _ready() -> void:
 	scroll.visible = false
 	bag_label = Label.new()
 	bag.add_child(bag_label)
+	camp_actions = VBoxContainer.new()
+	bag.add_child(camp_actions)
+	var heading = Label.new()
+	heading.text = "Refugio y producción"
+	camp_actions.add_child(heading)
+	storage_item = OptionButton.new()
+	for item in ["food","water","wood","scrap","cloth","bandage","raw_meat","cooked_meat","dirty_water","antiseptic","herbs","charcoal","seeds","fuel"]: storage_item.add_item(item)
+	camp_actions.add_child(storage_item)
+	for mode in ["store_","take_"]:
+		var btn = Button.new()
+		btn.text = "Guardar 1" if mode=="store_" else "Retirar 1"
+		btn.custom_minimum_size.y = 40
+		btn.pressed.connect(func(): action_requested.emit(mode+storage_item.get_item_text(storage_item.selected)))
+		camp_actions.add_child(btn)
+	for item in [["Construir almacén","build_storage"],["Construir banco de trabajo","build_workbench"],["Construir huerto","build_garden"],["Construir gallinero","build_coop"],["Construir recolector","build_collector"],["Construir generador","build_generator"],["Construir puesto médico","build_clinic"],["Sembrar","plant"],["Regar","water_crop"],["Cosechar","harvest"],["Domesticar gallina","tame_chicken"],["Alimentar gallinas","feed_chickens"],["Recoger huevos","collect_eggs"],["Abastecer generador","fuel_generator"],["Tratamiento médico","clinic_treatment"],["Reparar arma","repair_weapon"]]:
+		var btn = Button.new()
+		btn.text = item[0]
+		btn.custom_minimum_size.y = 40
+		var action: String = item[1]
+		btn.pressed.connect(func(): action_requested.emit(action))
+		camp_actions.add_child(btn)
 	quality_label = Label.new()
 	bag.add_child(quality_label)
 	quality_selector = OptionButton.new()
@@ -117,8 +140,14 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	if not warnings.is_empty(): detail = " · ".join(warnings)+"\n"+detail
 	context_label.text = detail
 	if bag.visible:
+		camp_actions.visible = model.refuge.camps.has(site)
 		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nArma: %s | Hachas %d | Lanzas %d" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),model.weapon_profile().label,inv.count("axe"),inv.count("spear")]
 		bag_label.text += "\nHeridas %.0f | Infección %.0f | Malestar %.0f\nHumedad %.0f | Temperatura %.1f °C\nCarne cruda %d | Cocida %d | Agua sucia %d\nHierbas %d | Carbón %d | Desinfectante %d" % [n.bleeding,n.infection,n.sickness,n.wetness,n.temperature,inv.count("raw_meat"),inv.count("cooked_meat"),inv.count("dirty_water"),inv.count("herbs"),inv.count("charcoal"),inv.count("antiseptic")]
+		bag_label.text += "\nSemillas %d | Combustible %d | Arma %.0f%%\nCombate Nv.%d | Fabricación Nv.%d | Recolección Nv.%d" % [inv.count("seeds"),inv.count("fuel"),model.durability[model.equipped],model.level("combat"),model.level("crafting"),model.level("gathering")]
+		if model.campsystems.records.has(site):
+			var camp: Dictionary = model.campsystems.records[site]
+			bag_label.text += "\nAlmacén %.1f/60 kg | Gallinas %d | Energía %s" % [inv.weight_of(camp.stock),camp.chickens,"activa" if model.campsystems.powered(site,model.survival_time) else "apagada"]
+			if camp.crop_at>=0: bag_label.text += "\nHuerto: "+("regar" if camp.crop_ready<0 else ("listo" if model.survival_time>=camp.crop_ready else "%d s" % int(camp.crop_ready-model.survival_time)))
 
 func set_quality_status(level: int,automatic: bool) -> void:
 	quality_label.text = "Gráficos: "+["Bajo","Equilibrado","Alto"][clampi(level,0,2)]

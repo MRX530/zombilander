@@ -285,7 +285,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV02-hunting-foraging"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"SURV03-07-09-camps"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -409,11 +409,22 @@ func _physics_process(delta: float) -> void:
 		elif action=="load":
 			load_game()
 			if loading: return
+		elif action=="tame_chicken":
+			var site: String = survival.gathering.nearby(humans.supplies,pos)
+			if survival.refuge.camps.has(site) and survival.campsystems.built(site,"coop") and survival.campsystems.records[site].chickens<3 and survival.inventory.count("food")>0:
+				var caught: String = wildlife.catch_chicken(pos,zombies.routes.clear_line)
+				if caught!="":
+					survival.inventory.remove("food")
+					survival.campsystems.accept_chicken(site)
+					survival.announce("Gallina domesticada en el gallinero")
+				else: survival.announce("Acércate a una gallina")
+			else: survival.announce("Necesitas gallinero y comida")
 		elif action=="loot":
 			var record: Dictionary = survival.nature.nearby(presenter,pos,zombies.routes.clear_line)
 			var site: String = survival.gathering.nearby(humans.supplies,pos)
 			if not record.is_empty() and (record.kind=="carcass" or site==""):
 				if survival.nature.collect(survival.inventory,record):
+					survival.gain("gathering",1)
 					survival.announce("Recogido: "+str({"raw_meat":"carne cruda","wood":"madera","herbs":"hierbas"}[record.item]))
 					ambience.play_effect("pickup")
 					world.report_activity(pos,1,false)
@@ -495,6 +506,7 @@ func resolve_melee(pos: Vector2) -> void:
 			survival.nature.record_hunt(hunted.id,hunted.position,hunted.kind)
 			survival.announce("Presa abatida. Acércate para recoger carne.")
 		hit_info = hunted
+	survival.wear_weapon()
 	ambience.play_effect("hit")
 	var at: Vector2 = hit_info.position
 	var local_hit: Vector2 = presenter.origin.to_local(at)

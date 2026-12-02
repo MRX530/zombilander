@@ -92,6 +92,20 @@ func run() -> void:
 	check(not nature.collect(wounded.inventory,carcass),"carcass depleted")
 	var herb = {"id":"herb:0:0:0","cell":cell,"kind":"herb","item":"herbs"}
 	check(nature.collect(wounded.inventory,herb) and not nature.collect(wounded.inventory,herb),"herbs cannot be gathered twice")
+	var base = Survival.new()
+	base.inventory.capacity = 100.0
+	base.refuge.camps["site"] = 2
+	for item in ["wood","scrap","cloth","water","seeds","fuel"]: base.inventory.add(item,10)
+	for module in ["storage","garden","coop"]: check(base.act("build_"+module,p,supplies),"build "+module)
+	check(base.act("store_wood",p,supplies) and base.act("take_wood",p,supplies),"storage roundtrip")
+	check(base.act("plant",p,supplies) and base.act("water_crop",p,supplies) and not base.act("harvest",p,supplies),"crop takes time")
+	base.survival_time += 181.0
+	check(base.act("harvest",p,supplies),"harvest matured crop")
+	check(base.campsystems.accept_chicken("site") and base.act("feed_chickens",p,supplies),"chicken feed")
+	base.survival_time += 121.0
+	check(base.act("collect_eggs",p,supplies),"egg production")
+	base.wear_weapon()
+	check(base.durability.bat<100.0 and base.melee_damage()<30.0,"weapon wears")
 	var scene = load("res://scenes/open_world_exploration.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_physics_process(false)
