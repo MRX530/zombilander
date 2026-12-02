@@ -37,6 +37,7 @@ var message_clock: float = 0.0
 var models_ready: bool = false
 var stamina: float = 100.0
 var exhausted: bool = false
+var camera_zoom: float = 20.0
 var player_invulnerability: float = 0.0
 var sprinting: bool = false
 var audio_feedback
@@ -120,7 +121,7 @@ func begin_day() -> void:
 	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. +2 madera, +1 metal, +20 vida.")
 
 func begin_night() -> void:
-	if phase != Phase.DAY:
+	if phase != Phase.DAY or paused:
 		return
 	phase = Phase.NIGHT
 	pending = Rules.wave_count(wave,difficulty)
@@ -128,7 +129,16 @@ func begin_night() -> void:
 	arena.set_night(true)
 	notify("¡La horda se acerca!")
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
+		set_paused(true)
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera_zoom = maxf(12.0,camera_zoom-1.5)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera_zoom = minf(29.0,camera_zoom+1.5)
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE:
@@ -185,6 +195,7 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if camera == null or player == null or paused:
 		return
+	camera.size = lerpf(camera.size,camera_zoom,1-exp(-8*delta))
 	camera.position = camera.position.lerp(player.position+Vector3(12,18,12),1-exp(-6*delta))
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	arena.set_house_faded(crosses_house(camera.position,player.position))
@@ -251,9 +262,10 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 		enemies.remove_at(index)
 		return
 	e["stagger"] = 0.20
+	e["windup"] = 0.0
 	e["cooldown"] = maxf(e["cooldown"],0.35)
 	var target = node.position+impulse
-	if not inside_house(target,0.32):
+	if not inside_house(target,0.32) and not inside_bench(target):
 		node.position = Vector3(clampf(target.x,-Arena.LIMIT,Arena.LIMIT),0,clampf(target.z,-Arena.LIMIT,Arena.LIMIT))
 	refresh_enemy_label(e)
 
@@ -262,7 +274,11 @@ func refresh_enemy_label(e: Dictionary) -> void:
 	var ratio = clampf(float(e["hp"])/float(e["max_hp"]),0.0,1.0)
 	var filled = ceili(ratio*8)
 	label.text = String(e["kind_name"])+"\n"+"■".repeat(filled)+"□".repeat(8-filled)
-	label.modulate = Color("#dbebc4") if ratio > 0.5 else Color("#ff9c7e")
+	if float(e["windup"]) > 0.0:
+		label.text += "\n¡ATAQUE!"
+		label.modulate = Color("#ffb245")
+	else:
+		label.modulate = Color("#dbebc4") if ratio > 0.5 else Color("#ff9c7e")
 
 func inside_house(p: Vector3, margin: float = 0.0) -> bool:
 	var v = p-Arena.HOUSE
@@ -307,7 +323,7 @@ func spawn_enemy() -> void:
 	elif kind == 2:
 		model.scale = Vector3(1.18,1.14,1.18)
 		label.position.y = 2.3
-	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
+	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"kind":kind,"kind_name":Rules.kind_name(kind),"label":label}
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
@@ -316,17 +332,24 @@ func update_enemies(delta: float) -> void:
 		var e = enemies[i]
 		var node = e["node"] as Node3D
 		var v = e["visual"]
+		e["cooldown"] = maxf(0.0,float(e["cooldown"])-delta)
 		e["stagger"] = maxf(0.0,float(e["stagger"])-delta)
 		if e["stagger"] > 0.0:
 			v.animate(false,delta)
 			continue
 		var p = node.position
+		if e["windup"] > 0.0:
+			e["windup"] = maxf(0.0,float(e["windup"])-delta)
+			v.animate(false,delta)
+			if e["windup"] <= 0.0:
+				resolve_enemy_attack(e)
+				refresh_enemy_label(e)
+			continue
 		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position)
 		var target = player.position if target_player else house_contact(p)
 		var d = target-p
 		d.y = 0
-		var reach = 1.12 if target_player else 0.24
-		e["cooldown"] -= delta
+		var reach = 1.20 if target_player else 0.30
 		if d.length()>reach:
 			var sep = Vector3.ZERO
 			for j in range(enemies.size()):
@@ -335,33 +358,77 @@ func update_enemies(delta: float) -> void:
 				var other = enemies[j]["node"] as Node3D
 				var diff = p-other.position
 				var dist = diff.length()
-				if dist>0.01 and dist<0.7:
-					sep += diff.normalized()*(0.7-dist)
-			var step = (d.normalized()+sep*0.7).limit_length(1)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,d.length()-reach)
+				if dist>0.01 and dist<0.84:
+					sep += diff.normalized()*(0.84-dist)
+				elif dist<=0.01:
+					sep += Vector3(0.4 if i<j else -0.4,0,0.0)
+			var destination = bench_waypoint(p,target)
+			var steering = destination-p
+			steering.y = 0.0
+			var step = (steering.normalized()+sep*0.85).limit_length(1)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
 			var next = p+step
-			if not inside_house(next,0.22):
+			if not blocks_zombie(next):
 				node.position = next
-			elif not inside_house(Vector3(next.x,0,p.z),0.22):
+			elif not blocks_zombie(Vector3(next.x,0,p.z)):
 				node.position.x = next.x
-			elif not inside_house(Vector3(p.x,0,next.z),0.22):
+			elif not blocks_zombie(Vector3(p.x,0,next.z)):
 				node.position.z = next.z
-			if d.length_squared()>0.001:
-				node.look_at(node.position+d)
+			if steering.length_squared()>0.001:
+				node.look_at(node.position+steering)
 			v.animate(true,delta)
 		else:
 			v.animate(false,delta)
 			if e["cooldown"]<=0:
-				e["cooldown"] = 1.15
+				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
+				e["windup"] = Rules.enemy_windup(e["kind"])
+				e["attack_player"] = target_player
 				v.strike()
-				var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
-				if target_player:
-					if player_invulnerability <= 0.0:
-						player_hp = maxf(0,player_hp-8*factor)
-						player_invulnerability = 0.45
-						audio_feedback.play_effect("hurt")
-				else:
-					house_hp = maxf(0,house_hp-5*factor)
-					audio_feedback.play_effect("house")
+				refresh_enemy_label(e)
+
+func inside_bench(p: Vector3) -> bool:
+	var q = p-Arena.BENCH
+	return absf(q.x)<1.15 and absf(q.z)<0.70
+
+func blocks_zombie(p: Vector3) -> bool:
+	return inside_house(p,0.22) or inside_bench(p)
+
+func crosses_bench(a: Vector3,b: Vector3) -> bool:
+	var steps = maxi(1,ceili(a.distance_to(b)/0.18))
+	for i in range(1,steps+1):
+		if inside_bench(a.lerp(b,float(i)/float(steps))):
+			return true
+	return false
+
+func bench_waypoint(p: Vector3,target: Vector3) -> Vector3:
+	if not crosses_bench(p,target):
+		return target
+	var best_point = target
+	var best_score = INF
+	for x in [-1.4,1.4]:
+		for z in [-0.95,0.95]:
+			var corner = Arena.BENCH+Vector3(x,0,z)
+			if p.distance_to(corner)<0.22 or crosses_bench(p,corner):
+				continue
+			var score = p.distance_to(corner)+corner.distance_to(target)
+			if crosses_bench(corner,target):
+				score += 3.0
+			if score<best_score:
+				best_score = score
+				best_point = corner
+	return best_point
+
+func resolve_enemy_attack(e: Dictionary) -> void:
+	var node = e["node"] as Node3D
+	var factor = (0.75+0.25*difficulty)*Rules.kind_damage(e["kind"])
+	if e["attack_player"]:
+		if player_invulnerability <= 0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
+			player_hp = maxf(0,player_hp-8*factor)
+			player_invulnerability = 0.45
+			audio_feedback.play_effect("hurt")
+	else:
+		if node.position.distance_to(house_contact(node.position))<=0.55:
+			house_hp = maxf(0,house_hp-5*factor)
+			audio_feedback.play_effect("house")
 
 func place_trap() -> bool:
 	if paused or phase != Phase.DAY:

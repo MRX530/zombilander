@@ -30,6 +30,7 @@ func run() -> void:
 	check(Rules.enemy_kind(4,0.1)==2,"brute introduced")
 	check(Rules.kind_speed(1)>Rules.kind_speed(0),"runner speed")
 	check(Rules.kind_health(2)>Rules.kind_health(0),"brute health")
+	check(Rules.enemy_windup(2)>Rules.enemy_windup(1),"brute windup")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -86,6 +87,25 @@ func run() -> void:
 		game.update_traps(0.1)
 		check(game.traps[0]["charges"]==2,"trap cooldown prevents immediate repeat")
 		game.enemies[0]["node"].queue_free()
+		game.enemies.clear()
+	game.spawn_enemy()
+	if game.enemies.size()==1:
+		var enemy = game.enemies[0]
+		game.player.position = Vector3(10,0,10)
+		enemy["node"].position = Vector3(10,0,11)
+		enemy["cooldown"] = 0.0
+		var hp_before = game.player_hp
+		game.update_enemies(0.01)
+		check(enemy["windup"]>0 and game.player_hp==hp_before,"attack telegraph before damage")
+		game.player.position = Vector3(10,0,14)
+		game.update_enemies(1.0)
+		check(game.player_hp==hp_before,"moving away dodges attack")
+		game.player.position = Vector3(10,0,10)
+		enemy["cooldown"] = 0.0
+		game.update_enemies(0.01)
+		game.update_enemies(1.0)
+		check(game.player_hp<hp_before,"attack lands when not dodged")
+		enemy["node"].queue_free()
 		game.enemies.clear()
 	check(not game.upgrade_house(),"night upgrade blocked")
 	check(not game.place_trap(),"night trap blocked")

@@ -48,3 +48,9 @@ static func kind_speed(kind: int) -> float:
 
 static func kind_damage(kind: int) -> float:
 	return 0.80 if kind == 1 else (1.65 if kind == 2 else 1.0)
+
+static func enemy_windup(kind: int) -> float:
+	return 0.24 if kind == 1 else (0.52 if kind == 2 else 0.35)
+
+static func enemy_attack_interval(kind: int) -> float:
+	return 0.90 if kind == 1 else (1.65 if kind == 2 else 1.25)

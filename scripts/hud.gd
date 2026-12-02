@@ -16,6 +16,7 @@ var health_text: Label
 var house_text: Label
 var stamina_text: Label
 var attack_text: Label
+var damage_overlay: ColorRect
 const Rules = preload("res://scripts/rules.gd")
 
 func setup(controller) -> void:
@@ -24,6 +25,11 @@ func setup(controller) -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	damage_overlay = ColorRect.new()
+	root.add_child(damage_overlay)
+	damage_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	damage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	damage_overlay.color = Color(0.85,0.07,0.04,0.0)
 	panel = PanelContainer.new()
 	panel.position = Vector2(16,16)
 	panel.custom_minimum_size = Vector2(340,0)
@@ -117,6 +123,8 @@ func show_menu(best: int) -> void:
 	heading("ZOMBILANDER",32)
 	heading("ALPHA 0.2 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
+	heading("Recoge materiales de día. Defiende de noche.",15)
+	heading("WASD · Shift · Clic · Rueda: zoom",14)
 	action("Fácil",func(): game.start_game(0))
 	action("Normal",func(): game.start_game(1))
 	action("Difícil",func(): game.start_game(2))
@@ -138,6 +146,7 @@ func show_pause(value: bool) -> void:
 
 func show_defeat(wave: int,kills: int) -> void:
 	clear_menu()
+	damage_overlay.color.a = 0.0
 	heading("FIN DE PARTIDA",28)
 	heading("Oleada %d · %d bajas" % [wave,kills],18)
 	action("Volver al menú",func(): game.restart())
@@ -154,6 +163,7 @@ func show_error(reason: String) -> void:
 	action("Salir",func(): get_tree().quit(1))
 
 func refresh(state) -> void:
+	damage_overlay.color.a = clampf(float(state.player_invulnerability)*0.36,0.0,0.16)
 	stats.text = "OLEADA %d · %s" % [state.wave,"DÍA" if state.phase==1 else "NOCHE"]
 	health_text.text = "SUPERVIVIENTE  %d / 100" % ceili(state.player_hp)
 	health.value = state.player_hp
