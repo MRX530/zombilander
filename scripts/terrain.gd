@@ -14,6 +14,9 @@ func scatter_allowed(p: Vector3, house: Vector3, bench: Vector3, camps: Array) -
 		return false
 	if p.distance_to(bench)<2.3 or absf(p.z-6.0)<1.5 or (absf(p.x)<1.7 and p.z>-2.0):
 		return false
+	for site in [Vector3(-33,0,-24),Vector3(33,0,-24),Vector3(0,0,-34)]:
+		if absf(p.x-site.x)<4.2 and absf(p.z-site.z)<4.2: return false
+	if absf(absf(p.x)-33.0)<1.6 and p.z>-24 and p.z<6: return false
 	for camp in camps:
 		if p.distance_to(camp)<4.8:
 			return false
@@ -67,7 +70,7 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	var rock_transforms: Array[Transform3D] = []
 	var rock_colors: Array[Color] = []
 	for i in range(850 if OS.has_feature("mobile") else 2200):
-		var p = Vector3(rng.randf_range(-30,30),0.025,rng.randf_range(-30,30))
+		var p = Vector3(rng.randf_range(-40,40),0.025,rng.randf_range(-40,40))
 		if not scatter_allowed(p,house,bench,camps):
 			continue
 		var angle = rng.randf()*TAU
@@ -89,8 +92,8 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	var leaves: Array[Transform3D] = []
 	var leaf_colors: Array[Color] = []
 	for i in range(48):
-		var along = -29.0+float(i%12)*5.25+rng.randf_range(-0.7,0.7)
-		var edge = 30.9+rng.randf_range(0,0.8)
+		var along = -39.0+float(i%12)*7.0+rng.randf_range(-0.7,0.7)
+		var edge = 40.9+rng.randf_range(0,0.8)
 		var p = [Vector3(along,0,-edge),Vector3(along,0,edge),Vector3(-edge,0,along),Vector3(edge,0,along)][i/12]
 		var height = rng.randf_range(3.4,5.8)
 		var width = rng.randf_range(0.75,1.20)

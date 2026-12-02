@@ -59,13 +59,17 @@ func update_label(e: Dictionary) -> void:
 	e.panel.material_override.albedo_color = [Color("#786044"),Color("#747776"),Color("#9b7950")][e.kind].darkened((1.0-e.hp/HP[e.kind])*0.6)
 
 func can_place(kind: int,p: Vector3,axis: int) -> bool:
-	if kind<0 or kind>=NAMES.size() or axis<0 or axis>1 or entries.size()>=LIMIT or not p.is_finite() or absf(p.x)>27 or absf(p.z)>27:
+	if kind<0 or kind>=NAMES.size() or axis<0 or axis>1 or entries.size()>=LIMIT or not p.is_finite() or absf(p.x)>Arena.LIMIT-3 or absf(p.z)>Arena.LIMIT-3:
 		return false
 	if p.distance_to(game.player.position)>5.0 or p.distance_to(game.player.position)<1.5:
 		return false
 	var h = half(kind,axis)
 	for rect in [[Arena.HOUSE,Navigation.HOUSE_HALF],[Arena.BENCH,Navigation.BENCH_HALF]]:
 		if Navigation.inside(p,rect[0],rect[1]+h+Vector2(0.25,0.25)): return false
+	for rect in game.ai_navigation.world_rects:
+		if Navigation.inside(p,rect[0],rect[1]+h): return false
+	for center in game.district.CENTERS:
+		if p.distance_to(center)<4.5: return false
 	for e in entries:
 		if Navigation.inside(p,e.p,half(e.kind,e.axis)+h+Vector2(0.04,0.04)): return false
 	for ally in game.companions.members:
@@ -170,7 +174,7 @@ static func valid_snapshot(data) -> bool:
 		ids.append(e.id)
 		if not e.get("kind") is int or e.kind<0 or e.kind>=NAMES.size(): return false
 		if not e.get("axis") is int or e.axis<0 or e.axis>1: return false
-		if not e.get("p") is Vector3 or not e.p.is_finite() or absf(e.p.x)>27 or absf(e.p.z)>27 or absf(e.p.y)>0.01: return false
+		if not e.get("p") is Vector3 or not e.p.is_finite() or absf(e.p.x)>Arena.LIMIT-3 or absf(e.p.z)>Arena.LIMIT-3 or absf(e.p.y)>0.01: return false
 		if not (e.get("hp") is int or e.get("hp") is float) or not is_finite(float(e.hp)) or e.hp<=0 or e.hp>HP[e.kind]: return false
 		if not e.get("open") is bool or (e.open and e.kind!=2): return false
 	return true

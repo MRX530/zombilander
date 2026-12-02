@@ -77,7 +77,7 @@ func nearest_enemy(p: Vector3, radius: float, require_los: bool = true) -> int:
 	for i in range(game.enemies.size()):
 		var enemy = game.enemies[i]["node"] as Node3D
 		var d = p.distance_to(enemy.position)
-		if d < distance and (not require_los or not Navigation.blocked(p,enemy.position,game.ai_navigation.extra_rects)):
+		if d < distance and (not require_los or not Navigation.blocked(p,enemy.position,game.ai_navigation.all_rects())):
 			distance = d
 			index = i
 	return index
@@ -294,7 +294,7 @@ func step(delta: float) -> void:
 			var threat = game.enemies[enemy_index]
 			if threat["windup"]>0.0 and threat["attack_ally"]==i and m["cooldown"]>0.0:
 				var away = (p-threat["node"].position).normalized()
-				body.position = AINavigation.move_safe(p,away*5.0*delta,game.ai_navigation.extra_rects)
+				body.position = AINavigation.move_safe(p,away*5.0*delta,game.ai_navigation.all_rects())
 				visual.animate(true,delta)
 				continue
 		if holding_melee and m["cooldown"]<=0.0:
@@ -309,7 +309,7 @@ func step(delta: float) -> void:
 			m["cooldown"] = 0.85 if role==0 else 1.0
 		if m["action"] == "Recolectar":
 			var pickup = pickup_by_id(m["pickup_id"])
-			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position,game.ai_navigation.extra_rects):
+			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position,game.ai_navigation.all_rects()):
 				if game.collect_pickup(pickup,true):
 					m["experience"] = minf(100.0,float(m["experience"])+0.5)
 				m["pickup_id"] = 0
@@ -356,7 +356,7 @@ func step(delta: float) -> void:
 				elif dist<=0.01:
 					steering += Vector3(0.5 if body.get_instance_id()<other["node"].get_instance_id() else -0.5,0,0)
 			speed *= 1.0-float(m["fatigue"])*0.0015
-			body.position = AINavigation.move_safe(p,steering.limit_length(1.0)*minf(speed*delta,direction.length()),game.ai_navigation.extra_rects)
+			body.position = AINavigation.move_safe(p,steering.limit_length(1.0)*minf(speed*delta,direction.length()),game.ai_navigation.all_rects())
 			body.position.x = clampf(body.position.x,-Arena.LIMIT,Arena.LIMIT)
 			body.position.z = clampf(body.position.z,-Arena.LIMIT,Arena.LIMIT)
 			var actual = body.position-p

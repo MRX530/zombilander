@@ -45,6 +45,15 @@ func _draw() -> void:
 		draw_arc(point,influence,0,TAU,24,Color(color.r,color.g,color.b,0.55),1.0)
 		draw_circle(point,4.0,color)
 		draw_string(font,point+Vector2(7,4),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,11,color)
+	for i in range(game.district.sites.size()):
+		var site = game.district.sites[i]
+		var spot = map_position(site.p,area)
+		var color = Color("#e4d397") if game.district.visited[i] else Color("#7b8478")
+		draw_rect(Rect2(spot-Vector2(3,3),Vector2(6,6)),color)
+		if game.district.mission_state==0 and game.district.mission_site==i:
+			draw_arc(spot,6.0,0,TAU,16,Color("#e8cc70"),1.5)
+	if is_instance_valid(game.district.event_node) and game.phase==1:
+		draw_circle(map_position(game.district.event_node.position,area),4.0,Color("#9dd3a0"))
 	for pickup in game.pickups:
 		draw_circle(map_position(pickup["node"].position,area),1.2,Color("#a99c70"))
 	for trap in game.traps:

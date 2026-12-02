@@ -5,6 +5,10 @@ var region: NavigationRegion3D
 var path_queries: int = 0
 var navmesh_queries: int = 0
 var extra_rects: Array = []
+var world_rects: Array = []
+
+func all_rects() -> Array:
+	return extra_rects+world_rects
 
 func _ready() -> void:
 	# A rectangular polygon mesh fits this flat district exactly. Cutouts include
@@ -16,8 +20,8 @@ func _ready() -> void:
 
 static func build_mesh() -> NavigationMesh:
 	var mesh = NavigationMesh.new()
-	var xs = [-30.0,-6.5,-3.5,3.5,30.0]
-	var zs = [-30.0,-6.0,0.0,1.0,3.0,30.0]
+	var xs = [-Arena.LIMIT,-6.5,-3.5,3.5,Arena.LIMIT]
+	var zs = [-Arena.LIMIT,-6.0,0.0,1.0,3.0,Arena.LIMIT]
 	var vertices = PackedVector3Array()
 	for z in zs:
 		for x in xs:
@@ -36,8 +40,10 @@ static func build_mesh() -> NavigationMesh:
 
 func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
 	path_queries += 1
-	if not extra_rects.is_empty():
-		return Navigation.waypoint(origin,goal,extra_rects)
+	var extra = all_rects()
+	for rect in extra:
+		if Navigation.segment_hits(origin,goal,rect[0],rect[1]):
+			return Navigation.waypoint(origin,goal,extra)
 	var start = Navigation.free_point(origin)
 	var end = Navigation.free_point(goal)
 	if not Navigation.blocked(start,end):
@@ -49,19 +55,19 @@ func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
 			if route.size()>=2 and route[0].distance_to(start)<0.8 and route[-1].distance_to(end)<0.8:
 				for p in route:
 					if p.distance_to(start)>0.22:
-						if not Navigation.blocked(start,p):
+						if not Navigation.blocked(start,p,extra):
 							navmesh_queries += 1
 							return p
 						break
 	# During synchronization or if the route crosses an edge, use the exact
 	# visibility graph rather than send an actor through a wall.
-	return Navigation.waypoint(origin,goal)
+	return Navigation.waypoint(origin,goal,extra)
 
 func steer(origin: Vector3,goal: Vector3,state: Dictionary,delta: float) -> Vector3:
 	state["route_clock"] = float(state.get("route_clock",0.0))-delta
 	var last: Vector3 = state.get("route_goal",Vector3.INF)
 	var next: Vector3 = state.get("route_next",origin)
-	if state["route_clock"]<=0.0 or goal.distance_to(last)>0.85 or origin.distance_to(next)<0.20 or Navigation.blocked(origin,next,extra_rects):
+	if state["route_clock"]<=0.0 or goal.distance_to(last)>0.85 or origin.distance_to(next)<0.20 or Navigation.blocked(origin,next,all_rects()):
 		next = next_waypoint(origin,goal)
 		state["route_next"] = next
 		state["route_goal"] = goal

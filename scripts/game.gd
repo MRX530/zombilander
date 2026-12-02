@@ -19,6 +19,8 @@ const AINavigation = preload("res://scripts/ai_navigation.gd")
 const EnemyBrain = preload("res://scripts/enemy_brain.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Defenses = preload("res://scripts/defenses.gd")
+const District = preload("res://scripts/district.gd")
+var district
 var survival = Survival.new()
 var defenses = Defenses.new()
 var build_kind: int = -1
@@ -136,6 +138,10 @@ func _ready() -> void:
 	add_child(companions)
 	companions.setup(self)
 	defenses.setup(self)
+	district = District.new()
+	add_child(district)
+	district.setup(self)
+	ai_navigation.world_rects = district.walls
 	faction_world = FactionWorld.new()
 	add_child(faction_world)
 	if models_ready:
@@ -176,6 +182,7 @@ func begin_day() -> void:
 	phase = Phase.DAY
 	remaining = Rules.day_duration(wave)
 	wave_seed = rng.randi()
+	district.start_day(wave,wave_seed)
 	factions.advance_day(wave,wave_seed)
 	refresh_forecast()
 	faction_world.set_day(true)
@@ -209,7 +216,7 @@ func begin_night() -> void:
 		return
 	phase = Phase.NIGHT
 	build_kind = -1
-	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices())
+	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
 	faction_world.set_day(false)
 	pending = wave_plan["kinds"].size()
 	spawn_slot = 0
@@ -247,6 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				attack_buffer = 0.20
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
+			KEY_L:
+				if not paused and phase==Phase.DAY:
+					district.interact()
 			KEY_I:
 				if phase==Phase.DAY or phase==Phase.NIGHT:
 					hud.open_survival()
@@ -341,6 +351,7 @@ func _physics_process(delta: float) -> void:
 	attack_buffer = maxf(0.0,attack_buffer-delta)
 	collect()
 	survival.step(self,delta)
+	district.step(delta)
 	if player_hp<=0.0:
 		defeat()
 		return
@@ -475,7 +486,7 @@ func attack() -> void:
 	targets.reverse()
 	for index in targets:
 		var direction = CombatGeometry.flat(enemies[index]["node"].position-player.position).normalized()
-		if defenses.blocking(player.position,enemies[index]["node"].position)<0:
+		if defenses.blocking(player.position,enemies[index]["node"].position)<0 and not district.blocked(player.position,enemies[index]["node"].position):
 			damage_enemy(index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*(1.7 if axe else 1.15))
 			survival.gain("combat",1)
 
@@ -487,7 +498,7 @@ func ranged_attack() -> void:
 		positions.append(enemy["node"].position)
 		radii.append(0.75 if enemy["kind"]==3 else (0.55 if enemy["kind"]==2 else 0.43))
 	var hit = CombatGeometry.first_hit(player.position,direction,positions,radii,13.0)
-	var barrier_distance = defenses.ray_distance(player.position,direction,float(hit.distance))
+	var barrier_distance = district.ray_distance(player.position,direction,defenses.ray_distance(player.position,direction,float(hit.distance)))
 	if hit.index>=0 and barrier_distance>=float(hit.distance)-0.001:
 		damage_enemy(hit.index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*0.55)
 		survival.gain("combat",1)
@@ -540,7 +551,9 @@ func damage_enemy(index: int, amount: float, impulse: Vector3) -> void:
 		e["stagger"] = 0.08 if heavy else 0.20
 		e["windup"] = 0.0
 		e["cooldown"] = maxf(e["cooldown"],0.20 if heavy else 0.35)
-	node.position = CombatGeometry.knockback(node.position,impulse*(0.35 if heavy else 1.0))
+	var knocked = CombatGeometry.knockback(node.position,impulse*(0.35 if heavy else 1.0))
+	if not Navigation.blocked(node.position,knocked,ai_navigation.all_rects()):
+		node.position = knocked
 	refresh_enemy_label(e)
 
 func refresh_enemy_label(e: Dictionary) -> void:
@@ -571,7 +584,8 @@ func house_contact(p: Vector3) -> Vector3:
 func spawn_enemy() -> void:
 	var node = Node3D.new()
 	var t = rng.randf_range(-15,15)
-	var points = [Vector3(-17,0,t),Vector3(17,0,t),Vector3(t,0,-17),Vector3(t,0,17)]
+	var edge = 17.0 if wave<=2 else 26.0
+	var points = [Vector3(-edge,0,t),Vector3(edge,0,t),Vector3(t,0,-edge),Vector3(t,0,edge)]
 	add_child(node)
 	var sides: Array = wave_plan.get("sides",[])
 	var kinds: Array = wave_plan.get("kinds",[])
@@ -604,6 +618,12 @@ func spawn_enemy() -> void:
 	elif kind == 3:
 		model.scale = Vector3(1.55,1.50,1.55)
 		label.position.y = 3.0
+	elif kind==5:
+		model.scale = Vector3(0.90,1.05,0.90)
+		label.modulate = Color("#e5bc6f")
+	elif kind==6:
+		model.scale = Vector3(1.12,0.92,1.12)
+		label.modulate = Color("#a8df78")
 	var kind_name = Rules.kind_name(kind)
 	if kind==4:
 		var raids: Array = wave_plan.get("raiders",[])
@@ -647,13 +667,19 @@ func update_enemies(delta: float) -> void:
 		var d = target-p
 		d.y = 0.0
 		var reach = 1.20 if actor>=-1 else 0.30
+		var frenzy = 1.0
+		if int(e["kind"])!=5:
+			for other in enemies:
+				if int(other["kind"])==5 and other["node"].position.distance_to(p)<5.0:
+					frenzy = 1.18
+					break
 		if d.length()>reach or actor==-3:
 			var sep = EnemyBrain.separation(enemies,cells,i,p)
 			var destination: Vector3 = ai_navigation.steer(p,target,e,delta)
 			var steering = destination-p
 			steering.y = 0.0
-			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
-			node.position = AINavigation.move_safe(p,step,ai_navigation.extra_rects)
+			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*frenzy*delta,steering.length())
+			node.position = AINavigation.move_safe(p,step,ai_navigation.all_rects())
 			var actual = node.position-p
 			if actual.length_squared()>0.000001:
 				node.look_at(node.position+actual)
@@ -693,12 +719,14 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 		if index>=companions.members.size() or companions.members[index]["hp"]<=0.0:
 			return
 		var ally_position: Vector3 = companions.members[index]["node"].position
-		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position) and defenses.blocking(node.position,ally_position)<0:
+		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position) and defenses.blocking(node.position,ally_position)<0 and not district.blocked(node.position,ally_position):
 			companions.hurt(index,8*factor)
 			audio_feedback.play_effect("hurt")
 	elif e["attack_player"]:
-		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position) and defenses.blocking(node.position,player.position)<0:
+		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position) and defenses.blocking(node.position,player.position)<0 and not district.blocked(node.position,player.position):
 			player_hp = maxf(0,player_hp-survival.hurt(8*factor,e["kind"]!=4))
+			if e["kind"]==6:
+				survival.infection = minf(100.0,survival.infection+7.0)
 			player_invulnerability = 0.45
 			audio_feedback.play_effect("hurt")
 	else:
@@ -765,7 +793,7 @@ func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false,supply: String = 
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
-		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position,ai_navigation.extra_rects):
+		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position,ai_navigation.all_rects()):
 			collect_pickup(i)
 
 func collect_pickup(index: int,to_stock: bool = false) -> bool:
@@ -937,9 +965,14 @@ func set_paused(value: bool) -> void:
 	touch_controls.update_visibility()
 	hud.show_pause(value)
 
+func pressure() -> float:
+	if wave<=2: return 1.0
+	var health_ratio = minf(player_hp/100.0,house_hp/maxf(1.0,house_max))
+	return clampf(0.85+health_ratio*0.18+float(companions.members.size()-1)*0.035+float(bat_level)*0.025,0.85,1.25)
+
 func refresh_forecast() -> void:
 	if phase == Phase.DAY:
-		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices())
+		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
 		faction_world.refresh()
 
 func has_checkpoint() -> bool:
@@ -1016,6 +1049,10 @@ func resume_game() -> bool:
 	for item in data.pickups:
 		add_pickup(item.p,item.metal,item.loot,item.get("supply",""))
 	phase = Phase.DAY
+	if data.has("district"):
+		district.restore(data.district)
+	else:
+		district.start_day(wave,wave_seed)
 	refresh_forecast()
 	faction_world.set_day(true)
 	arena.set_night(false)

@@ -240,7 +240,7 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.9.1 · Defiende tu hogar",17)
+	heading("ALPHA 0.10 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	if game.mobile_mode:
@@ -424,15 +424,17 @@ func refresh(state) -> void:
 	message.text = state.message if state.message_clock>0 else ""
 	message.add_theme_font_size_override("font_size",22 if state.mobile_mode else 15)
 	var active = not state.paused and (state.phase==1 or state.phase==2)
-	context_panel.visible = active and not state.mobile_mode and state.phase==1 and (state.near_bench() or state.near_faction()>=0)
+	context_panel.visible = active and not state.mobile_mode and state.phase==1 and (state.near_bench() or state.near_faction()>=0 or state.district.near_site(state.player.position)>=0 or (is_instance_valid(state.district.event_node) and state.player.position.distance_to(state.district.event_node.position)<3.0))
 	if state.phase==1 and state.near_bench():
-		context_text.text = "E Reforzar   Q Mejorar armas   F Reparar\nB Fabricar arma   X Munición   G Reclutar   Tab: detalles"
+		context_text.text = "E Reforzar   Q Mejorar armas   F Reparar\nB Fabricar arma   X Munición   G Reclutar   L: entregar encargo   Tab: detalles"
 	elif state.phase==1 and state.near_faction()>=0:
 		var index = state.near_faction()
 		context_text.text = "%s · %s\n%d: %s" % [Factions.NAMES[index],state.factions.relation(index),index+1,state.factions.offer_text(index)]
+	elif state.phase==1:
+		context_text.text = "L · Interactuar / explorar"
 	details_panel.visible = active and details_open
 	if details_open:
-		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política · V defender cursor","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
+		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")), "Clima: "+state.district.WEATHER[state.district.weather],state.district.mission_text(),"Evento: "+state.district.EVENTS[state.district.event],"Tab cerrar · M mapa · C política · V defender cursor","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
 			"E: %d madera + 1 metal" % Rules.house_cost(state.house_level),
 			"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
 		for i in range(3):

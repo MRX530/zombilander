@@ -3,7 +3,7 @@ extends Node3D
 const Terrain = preload("res://scripts/terrain.gd")
 const HOUSE = Vector3(0, 0, -3)
 const BENCH = Vector3(-5, 0, 2)
-const LIMIT = 30.0
+const LIMIT = 40.0
 const OUTPOSTS = [Vector3(-24,0,6),Vector3(24,0,6),Vector3(0,0,24)]
 var light: DirectionalLight3D
 var environment: Environment
@@ -33,11 +33,14 @@ func build() -> void:
 	if OS.has_feature("mobile"):
 		light.directional_shadow_max_distance = 24.0
 	add_child(light)
-	var ground = box(Vector3(0,-0.25,0),Vector3(64,0.5,64),Color("#48503b"))
+	var ground = box(Vector3(0,-0.25,0),Vector3(84,0.5,84),Color("#48503b"))
 	ground.material_override = Terrain.material(Color("#333d2b"),Color("#66704c"))
 	var road_mat = Terrain.material(Color("#595344"),Color("#93856b"),1.7)
 	box(Vector3(0,0.015,13),Vector3(2.8,0.03,29),Color("#77705c"),false).material_override = road_mat
-	box(Vector3(0,0.016,6),Vector3(52,0.03,2.4),Color("#77705c"),false).material_override = road_mat
+	box(Vector3(0,0.016,6),Vector3(72,0.03,2.4),Color("#77705c"),false).material_override = road_mat
+	for side in [-33.0,33.0]:
+		box(Vector3(side,0.016,-9),Vector3(2.6,0.03,30),Color("#77705c"),false).material_override = road_mat
+	box(Vector3(0,0.016,-21),Vector3(2.6,0.03,26),Color("#77705c"),false).material_override = road_mat
 	var first_house_child = get_child_count()
 	# House exterior: separate timber siding, foundation, roof, door and windows.
 	box(HOUSE+Vector3(0,0.19,0),Vector3(6.25,0.38,5.25),Color("#585955"))

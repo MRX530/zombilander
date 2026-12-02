@@ -5,12 +5,12 @@ const MEMORY = 2.8
 
 static func choose(game,e: Dictionary,p: Vector3,delta: float) -> Dictionary:
 	var kind = int(e["kind"])
-	var sense = 9.0 if kind==1 or kind==4 else (5.5 if kind==2 or kind==3 else 7.0)
+	var sense = (9.0 if kind==1 or kind==4 or kind==5 else (5.5 if kind==2 or kind==3 else 7.0))*game.district.sight_factor
 	var best = INF
 	var target = game.house_contact(p)
 	var actor = -2
 	var player_distance = p.distance_to(game.player.position)
-	if player_distance<sense and not Navigation.blocked(p,game.player.position):
+	if player_distance<sense and not Navigation.blocked(p,game.player.position,game.ai_navigation.all_rects()):
 		best = player_distance
 		actor = -1
 		target = game.player.position
@@ -20,7 +20,7 @@ static func choose(game,e: Dictionary,p: Vector3,delta: float) -> Dictionary:
 			continue
 		var pos: Vector3 = ally["node"].position
 		var d = p.distance_to(pos)
-		if d<sense and d+0.35<best and not Navigation.blocked(p,pos):
+		if d<sense and d+0.35<best and not Navigation.blocked(p,pos,game.ai_navigation.all_rects()):
 			best = d+0.35
 			actor = i
 			target = pos

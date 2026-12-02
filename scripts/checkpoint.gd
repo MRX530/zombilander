@@ -7,6 +7,7 @@ const Armory = preload("res://scripts/armory.gd")
 const Traits = preload("res://scripts/npc_traits.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Defenses = preload("res://scripts/defenses.gd")
+const District = preload("res://scripts/district.gd")
 
 static func point(value) -> bool:
 	if not value is Vector3:
@@ -56,6 +57,7 @@ static func valid(data: Dictionary) -> bool:
 		return false
 	if data.has("survival") and not Survival.valid_snapshot(data.survival): return false
 	if data.has("defenses") and not Defenses.valid_snapshot(data.defenses): return false
+	if data.has("district") and (not District.valid_snapshot(data.district) or data.district.day!=data.wave): return false
 	for item in data.pickups:
 		if item.has("supply") and item.supply!="" and not item.supply in Survival.ITEMS: return false
 	if data.has("armory") and not Armory.valid_snapshot(data.armory):
@@ -76,7 +78,7 @@ static func capture(game) -> Dictionary:
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
+		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"district":game.district.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
 
 static func read_candidate(path: String) -> Dictionary:
 	var config = ConfigFile.new()
