@@ -115,3 +115,6 @@ Mochila → Diagnóstico FPS (30 s). Se cierra la mochila automáticamente; juga
 
 ### PERF03 — CPU navigation
 Spatial obstacle index (8m buckets), rebuilt on chunk membership changes. Queries inspect only buckets overlapping the segment; exact existing collision test retained. Target selection skips farther candidates before line-of-sight and reuses verified visible targets. Survivor threat queries visit only cells intersecting the 9m range. No population, graphic quality or simulation frequency reductions. Tests added; device benchmark pending. Index callers changing obstacles in-place must rebuild explicitly.
+
+### UX — pantalla de muerte
+El mundo abierto detiene simulación y controles al morir y muestra un modal táctil con cargar último guardado vivo (incluida copia de seguridad), nueva partida con confirmación y menú principal. No se sobrescribe ni borra el guardado al morir. Pruebas de modal, controles, pausa y confirmación añadidas; pendiente ejecución en dispositivo.

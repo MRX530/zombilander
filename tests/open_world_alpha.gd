@@ -57,6 +57,21 @@ func run() -> void:
 	check(t.move_axis==Vector2.ZERO and t.aim_axis.length()>0.9,"independent release")
 	t.set_active(false)
 	check(t.aim_axis==Vector2.ZERO and t.move_id==Touch.NONE,"clear disabled input")
+	# Death freezes logical time, clears controls, and exposes recovery buttons.
+	scene.save_store.path = "user://ow_death_missing_%d.sav" % Time.get_ticks_usec()
+	t.set_active(true)
+	t.begin(9,t.move_center)
+	scene.health = 0.0
+	scene.enter_death()
+	check(scene.dead and scene.death_screen.visible,"death modal visible")
+	check(not t.enabled and t.move_id==Touch.NONE,"death clears touch controls")
+	check(scene.death_screen.load_button.disabled and not scene.death_screen.new_button.disabled and not scene.death_screen.menu_button.disabled,"recovery choices without save")
+	var before_clock: int = scene.global_sim.clock.seconds
+	scene._physics_process(0.25)
+	check(scene.global_sim.clock.seconds==before_clock,"death freezes simulation")
+	check(not scene.save_game(Vector2(16,16)),"dead state cannot overwrite save")
+	scene.death_screen.choose("new")
+	check(scene.death_screen.confirming and not scene.loading,"new game requires confirmation")
 	scene.free()
 	print("OW10 alpha integration failures: ",failures)
 	quit(0 if failures==0 else 1)

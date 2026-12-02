@@ -38,6 +38,9 @@ var environment: Environment
 static var pending_session: Dictionary = {}
 var save_store = SaveStore.new()
 var loading: bool = false
+var dead: bool = false
+const DeathScreen = preload("res://scripts/open_world/survival/death_screen.gd")
+var death_screen: DeathScreen
 var survival = Survival.new()
 var survival_hud: SurvivalHUD
 var camp_visuals: CampPresenter
@@ -148,8 +151,12 @@ func _ready() -> void:
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
 	humans.sync(world,presenter.presented)
 	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
+	death_screen = DeathScreen.new()
+	add_child(death_screen)
+	death_screen.action_requested.connect(on_death_action)
 	apply_quality()
 	update_view()
+	if health<=0.0: enter_death()
 
 func _exit_tree() -> void:
 	var view: Viewport = get_viewport()
@@ -176,6 +183,7 @@ func apply_quality() -> void:
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
 func _process(delta: float) -> void:
+	if dead: return
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
 	if quality.sample(delta): apply_quality()
 	if capture.active: sample_diagnostic()
@@ -214,6 +222,10 @@ func sample_diagnostic() -> void:
 		survival_hud.diagnostic_finished(capture.finish())
 
 func _physics_process(delta: float) -> void:
+	if dead or loading: return
+	if health<=0.0:
+		enter_death()
+		return
 	var profile_total: int = capture.stamp()
 	var profile_mark: int = profile_total
 	var local = Vector2(player.position.x,player.position.z)
@@ -291,6 +303,9 @@ func _physics_process(delta: float) -> void:
 			if action=="loot": ambience.play_effect("pickup")
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
+	if health<=0.0:
+		enter_death()
+		return
 	profile_mark = capture.mark("survival_and_actions",profile_mark)
 	# AI and navigation run at 20 Hz. Player movement/input retain physics rate.
 	simulation_debt += delta
@@ -311,6 +326,9 @@ func _physics_process(delta: float) -> void:
 		human_visuals.sync_visuals(pos,dt)
 		if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
 		health = maxf(0.0,health-world.simulation.damage_dealt)
+		if health<=0.0:
+			enter_death()
+			return
 		ambience.play_encounters(world,humans,presenter,pos)
 		zombies.sync_visuals(pos,dt,world.simulation.attacks)
 		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
@@ -344,7 +362,46 @@ func update_view() -> void:
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
 	status.text = "Día %d · %02d:00 · Vida %d · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
+func living_save(payload: Dictionary) -> bool:
+	return SessionSnapshot.validate(payload) and float(payload.survival.needs.hp)>0.0
+
+func enter_death() -> void:
+	if dead: return
+	dead = true
+	queued_action = ""
+	player.motion.reset()
+	player.velocity = Vector3.ZERO
+	touch.set_active(false)
+	if capture.active: survival_hud.diagnostic_finished(capture.finish())
+	survival_hud.hide()
+	status.hide()
+	ambience.audio.set_paused(true)
+	var has_save: bool = not save_store.load_valid(living_save).is_empty()
+	death_screen.load_button.set_meta("available",has_save)
+	death_screen.present(global_sim.clock.day(),int(global_sim.clock.hour()),has_save)
+
+func on_death_action(action: String) -> void:
+	if not dead or loading: return
+	match action:
+		"load":
+			if not load_game():
+				death_screen.failed("No se pudo cargar una partida válida.",false)
+		"new":
+			pending_session = {}
+			loading = true
+			call_deferred("reload_saved_scene")
+		"menu":
+			loading = true
+			call_deferred("return_from_death")
+
+func return_from_death() -> void:
+	var error: Error = get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	if error!=OK:
+		loading = false
+		death_screen.failed("No se pudo abrir el menú.",not save_store.load_valid(living_save).is_empty())
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if dead: return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.physical_keycode:
 		KEY_I: survival_hud.toggle_bag()
@@ -360,6 +417,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ESCAPE: queued_action = "menu"
 
 func save_game(position_2d: Vector2) -> bool:
+	if dead or health<=0.0: return false
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
 	var ok: bool = save_store.write(payload,SessionSnapshot.validate)
 	survival.announce("Partida guardada" if ok else "No se pudo guardar. La copia anterior se conserva.")
@@ -367,7 +425,7 @@ func save_game(position_2d: Vector2) -> bool:
 
 func load_game() -> bool:
 	if loading: return false
-	var result: Dictionary = save_store.load_valid(SessionSnapshot.validate)
+	var result: Dictionary = save_store.load_valid(living_save)
 	if result.is_empty():
 		survival.announce("No hay partida válida. El mundo actual se conserva.")
 		return false
@@ -385,4 +443,5 @@ func reload_saved_scene() -> void:
 	if error!=OK:
 		pending_session = {}
 		loading = false
-		survival.announce("No se pudo recargar la escena.")
+		if dead: death_screen.failed("No se pudo reiniciar la partida.",not save_store.load_valid(living_save).is_empty())
+		else: survival.announce("No se pudo recargar la escena.")
