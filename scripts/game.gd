@@ -6,11 +6,11 @@ const Visual = preload("res://scripts/character_visual.gd")
 const HUD = preload("res://scripts/hud.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
-var arena: Node3D
+var arena
 var player: CharacterBody3D
-var visual: Node3D
+var visual
 var camera: Camera3D
-var hud: CanvasLayer
+var hud
 var phase = Phase.MENU
 var paused = false
 var wave: int = 1
@@ -171,7 +171,7 @@ func move_player(delta: float) -> void:
 	var mouse = get_viewport().get_mouse_position()
 	var hit = Plane(Vector3.UP,0).intersects_ray(camera.project_ray_origin(mouse),camera.project_ray_normal(mouse))
 	if hit is Vector3:
-		var target = hit as Vector3
+		var target: Vector3 = hit
 		target.y = player.position.y
 		if player.position.distance_squared_to(target)>0.02:
 			player.look_at(target)
@@ -236,7 +236,7 @@ func update_enemies(delta: float) -> void:
 	for i in range(enemies.size()):
 		var e = enemies[i]
 		var node = e["node"] as Node3D
-		var v = e["visual"] as Node3D
+		var v = e["visual"]
 		var p = node.position
 		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position)
 		var target = player.position if target_player else house_contact(p)

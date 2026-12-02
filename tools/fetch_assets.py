@@ -11,7 +11,13 @@ ASSETS = {
     "survivor": ("assets/characters/q-toonshooter-u-worker-male.glb", "ca3f8a0b6d6a2a012d929c955985f8731506637e"),
     "zombie": ("assets/buildings/k-graveyard-character-zombie.glb", "2322c4976eac6e7bb3cf72ebaa0cce9eb56d4322"),
 }
-def validate(data, expected):
+TEXTURE_URL = "https://raw.githubusercontent.com/shorepine/kenney/3694c6879e487c108f55677be7dd2ca75b07cc3b/3d/graveyard/Textures/colormap.png"
+TEXTURE_HASH = "5f616287a29b18896273c484ffa1def7d20742ac"
+
+def blob_hash(data):
+    return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+
+def validate(data, expected, allowed_external=()):
     if hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest() != expected:
         raise ValueError("Unexpected model bytes")
     magic, version, length = struct.unpack_from("<4sII", data)
@@ -25,7 +31,7 @@ def validate(data, expected):
         raise ValueError("Missing model meshes")
     for entry in manifest.get("images", []) + manifest.get("buffers", []):
         uri = entry.get("uri", "")
-        if uri and not uri.startswith("data:"):
+        if uri and not uri.startswith("data:") and uri not in allowed_external:
             raise ValueError("Model requires external file: " + uri)
     print("Meshes:", len(manifest["meshes"]), "Animations:", [a.get("name") for a in manifest.get("animations", [])])
     return manifest
@@ -33,6 +39,16 @@ def validate(data, expected):
 def main():
     destination = ROOT / "assets/models"
     destination.mkdir(parents=True, exist_ok=True)
+    texture = destination / "Textures/colormap.png"
+    texture.parent.mkdir(parents=True, exist_ok=True)
+    if texture.exists():
+        tex = texture.read_bytes()
+    else:
+        with urllib.request.urlopen(TEXTURE_URL, timeout=60) as response:
+            tex = response.read(2_000_000)
+    if blob_hash(tex) != TEXTURE_HASH or not tex.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Unexpected texture bytes")
+    texture.write_bytes(tex)
     for name, (source, expected) in ASSETS.items():
         path = destination / f"{name}.glb"
         if path.exists():
@@ -40,7 +56,7 @@ def main():
         else:
             with urllib.request.urlopen(BASE + source, timeout=60) as response:
                 data = response.read(30_000_000)
-        validate(data, expected)
+        validate(data, expected, ("Textures/colormap.png",) if name == "zombie" else ())
         path.write_bytes(data)
         print("Verified:", path.name)
 

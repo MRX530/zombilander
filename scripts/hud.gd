@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-var game: Node3D
+var game
 var panel: PanelContainer
 var menu: CenterContainer
 var menu_box: VBoxContainer
@@ -12,7 +12,7 @@ var health: ProgressBar
 var house: ProgressBar
 var bench: Label
 
-func setup(controller: Node3D) -> void:
+func setup(controller) -> void:
 	game = controller
 	var root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -130,7 +130,7 @@ func show_error(reason: String) -> void:
 	menu_box.add_child(label)
 	action("Salir",func(): get_tree().quit(1))
 
-func refresh(state: Node3D) -> void:
+func refresh(state) -> void:
 	stats.text = "OLEADA %d · %s" % [state.wave,"DÍA" if state.phase==1 else "NOCHE"]
 	health.value = state.player_hp
 	house.max_value = state.house_max
