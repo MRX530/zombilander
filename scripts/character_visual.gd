@@ -229,6 +229,9 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 	rotation.x = lerpf(rotation.x,lean,1.0-exp(-28.0*delta))
 	rotation.z = lerpf(rotation.z,roll,1.0-exp(-28.0*delta))
 	rotation.y = lerp_angle(rotation.y,PI+twist,1.0-exp(-28.0*delta))
+	# Sample the strike at its gameplay contact, not just total clip duration.
+	if attack_timer>0.0 and active_attack_clip!=&"" and delta>0.0:
+		sync_melee_phase(attack_phase(),contact_time,attack_duration)
 	var hand = Vector3(-0.48,0.85,0.28)
 	if skeleton!=null and hand_index>=0:
 		var candidate = to_local(skeleton.to_global(skeleton.get_bone_global_pose(hand_index).origin))
@@ -318,7 +321,8 @@ func set_weapon(kind: int) -> void:
 	if bat==null:
 		return
 	bat.visible = kind==0
-	if weapon_prop!=null:
+	if is_instance_valid(weapon_prop):
+		weapon_prop.hide()
 		weapon_prop.queue_free()
 		weapon_prop = null
 	if kind in [0,1,3]:
@@ -379,6 +383,23 @@ func apply_animation_lod(distance_sq: float,delta: float,combat: bool = false) -
 			animator.advance(animation_debt)
 			animation_debt = 0.0
 			animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+## Reset transient visual state when a pooled model acquires a new identity.
+func reset_actor_pose() -> void:
+	cancel_strike()
+	hit_timer = 0.0
+	dodge_timer = 0.0
+	reload_fraction = -1.0
+	blend = 0.0
+	cycle = 0.0
+	rotation = Vector3(0,PI,0)
+	reset_animation_lod()
+	set_frozen(false)
+	if animator!=null and idle_clip!=&"":
+		animator.stop()
+		animator.play(idle_clip)
+		animator.advance(0.0)
+	_update_native_weapon_grip()
 
 func reset_animation_lod() -> void:
 	animation_debt = 0.0

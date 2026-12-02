@@ -30,6 +30,9 @@ func run() -> void:
 	check(game.audio_feedback.rain.volume_db> -35.0,"storm audio")
 	game.set_paused(true)
 	check(game.audio_feedback.wind.stream_paused,"pause freezes audio")
+	var audio_cursor: int = game.audio_feedback.cursor
+	game.audio_feedback.play_effect("hit")
+	check(game.audio_feedback.cursor==audio_cursor,"no new one-shots while paused")
 	game.set_paused(false)
 	game.begin_night()
 	game.spawn_enemy()

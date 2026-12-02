@@ -12,6 +12,8 @@ var quality_label: Label
 var summary: Label
 var context_label: Label
 var bag: VBoxContainer
+var bag_scroll: ScrollContainer
+var hud_column: VBoxContainer
 var bag_label: Label
 var storage_item: OptionButton
 var loot_item: OptionButton
@@ -29,12 +31,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var root = VBoxContainer.new()
+	hud_column = root
 	root.position = Vector2(16,44)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	summary = Label.new()
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(summary)
 	context_label = Label.new()
+	context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(context_label)
 	toggle = Button.new()
 	toggle.text = "" if mobile_mode else "Mochila / I"
@@ -52,14 +57,19 @@ func _ready() -> void:
 	root.add_child(diagnostic_banner)
 	bag = VBoxContainer.new()
 	var scroll = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(280,340)
+	bag_scroll = scroll
+	scroll.custom_minimum_size = Vector2(0,100)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 	scroll.add_child(bag)
+	bag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bag.visibility_changed.connect(func(): scroll.visible = bag.visible)
 	bag.visible = false
 	scroll.visible = false
 	bag_label = Label.new()
+	bag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag.add_child(bag_label)
 	loot_item = OptionButton.new()
 	var item_names = {"food":"Comida","water":"Agua","wood":"Madera","scrap":"Chatarra","cloth":"Tela","herbs":"Hierbas","antiseptic":"Desinfectante","dirty_water":"Agua sucia","seeds":"Semillas","fuel":"Combustible"}
@@ -130,6 +140,16 @@ func _ready() -> void:
 			button.add_theme_constant_override("icon_max_width",28)
 		button.pressed.connect(func() -> void: action_requested.emit(action))
 		bag.add_child(button)
+	for item in bag.find_children("*","Button",true,false):
+		var control = item as Button
+		control.clip_text = true
+		if control.tooltip_text.is_empty(): control.tooltip_text = control.text
+	get_viewport().size_changed.connect(layout_column)
+	layout_column()
+
+func layout_column() -> void:
+	var available: Vector2 = get_viewport_rect().size
+	hud_column.size = Vector2(minf(420.0,maxf(160.0,available.x-32.0)),maxf(180.0,available.y-60.0))
 
 func toggle_bag() -> void:
 	bag.visible = not bag.visible

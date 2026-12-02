@@ -20,6 +20,12 @@ func run() -> void:
 		check(actor.configure(false,kind) and actor.native_rig,"survivor imported %d"%kind)
 		check(actor.skeleton!=null and actor.walk_clip!=&"" and actor.weapon_clips[0]!=&"","survivor animated")
 		check(actor.hand_index>=0 and actor.skeleton.get_bone_name(actor.hand_index)==&"Middle1.L","authored left grip")
+		actor.strike(0)
+		actor.react_hit()
+		actor.react_dodge()
+		actor.set_frozen(true)
+		actor.reset_actor_pose()
+		check(not actor.frozen and actor.attack_timer==0.0 and actor.hit_timer==0.0 and actor.dodge_timer==0.0,"pooled actor resets transient pose")
 		for weapon in [0,1,3]:
 			actor.set_weapon(weapon)
 			check(is_instance_valid(actor.imported_weapon),"imported melee weapon %d"%weapon)

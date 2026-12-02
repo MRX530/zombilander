@@ -57,6 +57,7 @@ func run() -> void:
 	t.end(4)
 	check(not t.run_held,"release sprint")
 	check(scene.survival_hud.toggle.icon!=null,"backpack icon")
+	check(scene.survival_hud.hud_column.size.x<=420.0 and scene.survival_hud.bag_scroll.follow_focus,"bounded backpack layout")
 	t.end(1)
 	check(t.move_axis==Vector2.ZERO and t.aim_axis.length()>0.9,"independent release")
 	t.end(2)

@@ -15,6 +15,9 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 	var moving: bool = initialized and target_position.distance_to(at)>0.005
 	target_position = at
 	if facing.length_squared()>0.001: target_rotation = atan2(-facing.x,-facing.y)
+	if not initialized:
+		visual.reset_actor_pose()
+		target_rotation = atan2(-facing.x,-facing.y) if facing.length_squared()>0.001 else 0.0
 	if not initialized or position.distance_to(at)>3.0:
 		position = at
 		rotation.y = target_rotation

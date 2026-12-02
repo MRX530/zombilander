@@ -66,9 +66,12 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				body.add_child(visual)
 				visual.configure(false,variant)
 			body.position = at
+			var initial_yaw: float = atan2(-actor.facing.x,-actor.facing.y)
+			body.rotation.y = initial_yaw
+			body.set_meta("target_yaw",initial_yaw)
 			body.set_meta("target_position",at)
 			body.set_meta("last_hp",float(actor.hp))
-			body.get_child(0).hit_timer = 0.0
+			body.get_child(0).reset_actor_pose()
 			actors[id] = body
 			created += 1
 		var body: Node3D = actors[id]
@@ -82,7 +85,8 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		if float(actor.hp)<float(body.get_meta("last_hp",actor.hp)): visual.react_hit()
 		body.set_meta("last_hp",float(actor.hp))
 		if population.attacks.has(id): visual.strike(0,Combat.WINDUP,0.40)
-		visual.animate(moving,delta,1.0)
+		var planar_speed: float = Vector2(at.x-previous.x,at.z-previous.z).length()/maxf(delta,0.001)
+		visual.animate(moving,delta,clampf(planar_speed/1.8,0.35,1.8))
 		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))
 
 func _process(delta: float) -> void:

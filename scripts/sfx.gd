@@ -10,6 +10,7 @@ var wind: AudioStreamPlayer
 var rain: AudioStreamPlayer
 var drone: AudioStreamPlayer
 var rng = RandomNumberGenerator.new()
+var paused: bool = false
 
 func _ready() -> void:
 	streams["swing"] = make_sound(0.13,180.0,75.0,0.50)
@@ -60,7 +61,7 @@ func make_sound(duration: float, start_hz: float, end_hz: float, noise_amount: f
 	return stream
 
 func play_effect(kind: String) -> void:
-	if not streams.has(kind) or voices.is_empty():
+	if paused or not streams.has(kind) or voices.is_empty():
 		return
 	var voice = voices[cursor]
 	cursor = (cursor+1)%voices.size()
@@ -69,7 +70,7 @@ func play_effect(kind: String) -> void:
 	voice.play()
 
 func play_at(kind: String,pos: Vector3,volume: float = -12.0) -> void:
-	if not streams.has(kind) or spatial.is_empty(): return
+	if paused or not streams.has(kind) or spatial.is_empty(): return
 	var voice = spatial[spatial_cursor]
 	spatial_cursor = (spatial_cursor+1)%spatial.size()
 	voice.global_position = pos
@@ -117,8 +118,14 @@ func ambience(night: bool,weather: int,delta: float) -> void:
 	drone.volume_db = lerpf(drone.volume_db,-32.0 if night else -60.0,weight)
 
 func set_paused(value: bool) -> void:
-	for voice in voices: voice.stream_paused = value
-	for voice in spatial: voice.stream_paused = value
+	paused = value
+	# One-shot effects must not resume as delayed attacks or footsteps.
+	for voice in voices:
+		if value: voice.stop()
+		voice.stream_paused = false
+	for voice in spatial:
+		if value: voice.stop()
+		voice.stream_paused = false
 	for voice in [wind,rain,drone]: voice.stream_paused = value
 
 func make_nature(kind: int) -> AudioStreamWAV:
