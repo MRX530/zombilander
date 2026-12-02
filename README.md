@@ -20,3 +20,6 @@ Un distrito, tres interiores, tres facciones simuladas, compañeros, siete tipos
 La CI importa recursos, ejecuta pruebas generales, física, IA, entrada táctil, supervivencia, exploración, audiovisual, guardados y un recorrido de campaña instrumentado; captura imágenes y exporta Windows. El recorrido automatizado verifica el ciclo y las reglas, no sustituye una partida humana ni una prueba física de iPhone. Las capturas están en el artefacto visual-evidence. El ZIP de fuente y el ejecutable portable se publican como artefactos de CI. Consulta ATTRIBUTION.md para licencias.
 
 Para iOS: exporta el preset iOS Xcode en macOS con Godot 4.7.2 y templates correspondientes; configura el Team ID, firma y ejecuta desde Xcode. No hay IPA firmado disponible.
+
+### MVP 1.0.1
+HUD minimalista: tres barras sin marco, recursos separados, contador de fase, minimapa de 104 px lógicos (118 táctil), mensajes contextuales. Tab o Pausa > Estado del refugio para información detallada. M o botón Mapa oculta el minimapa.

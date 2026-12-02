@@ -10,7 +10,7 @@ func setup(controller) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
-	if elapsed>=0.12:
+	if visible and elapsed>=0.18:
 		elapsed = 0.0
 		queue_redraw()
 
@@ -21,12 +21,10 @@ func map_position(p: Vector3,area: Rect2) -> Vector2:
 func _draw() -> void:
 	if game==null or game.player==null:
 		return
-	draw_rect(Rect2(Vector2.ZERO,size),Color(0.055,0.075,0.073,0.90))
-	draw_rect(Rect2(Vector2.ZERO,size),Color("#687d71"),false,1.0)
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.055,0.075,0.073,0.60))
 	var font = ThemeDB.fallback_font
-	draw_string(font,Vector2(9,17),"DISTRITO",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#dbd9c7"))
-	var area = Rect2(Vector2(8,26),Vector2(size.x-16,size.y-34))
-	draw_rect(area,Color("#29372d"))
+	var area = Rect2(Vector2(5,5),size-Vector2(10,10))
+	draw_rect(area,Color(0.16,0.22,0.17,0.72))
 	for i in range(1,6):
 		var x = area.position.x+area.size.x*float(i)/6.0
 		var y = area.position.y+area.size.y*float(i)/6.0
@@ -78,5 +76,5 @@ func _draw() -> void:
 	var side = Vector2(-forward.y,forward.x)
 	var arrow = PackedVector2Array([player_point+forward*6.0,player_point-forward*4.0+side*3.5,player_point-forward*4.0-side*3.5])
 	draw_colored_polygon(arrow,Color("#fff8df"))
-	draw_rect(area,Color("#7a8877"),false,1.0)
+	draw_rect(area,Color(0.48,0.53,0.47,0.5),false,1.0)
 	draw_string(font,Vector2(area.end.x-11,area.position.y+12),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#dfdfc9"))

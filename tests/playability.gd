@@ -29,7 +29,11 @@ func run() -> void:
 	game.start_game(1)
 	await process_frame
 	await physics_frame
-	check(game.hud.panel.size.x<=240.0 and game.hud.panel.size.y<=240.0,"compact HUD actual layout")
+	check(game.hud.panel.size.x<=180.0 and game.hud.panel.size.y<=90.0,"three compact vital bars")
+	check(game.hud.panel.get_child(0).get_child_count()==3,"only three vital rows")
+	check(not game.hud.social_text.visible and not game.hud.dodge_text.visible,"detailed status hidden")
+	check(not game.hud.panel.get_global_rect().intersects(game.hud.resource_group.get_global_rect()),"separated resource block")
+	check(game.hud.minimap.size.x<=116.0,"compact minimap")
 	check(not game.hud.details_panel.visible,"details not obstructing play")
 	var start = Vector3(10,0,10)
 	game.player.position = start
