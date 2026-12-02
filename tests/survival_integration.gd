@@ -39,6 +39,10 @@ func run() -> void:
 	check(game.defenses.build(1,Vector3(10,0,13),0),"place wall")
 	check(not game.defenses.build(0,Vector3(10,0,13),0),"overlap rejected")
 	check(game.defenses.blocking(Vector3(10,0,10),Vector3(10,0,15))==0,"wall blocks route")
+	check(game.defenses.ray_distance(Vector3(10,0,10),Vector3.BACK,5.0)<3.0,"wall blocks projectiles")
+	check(game.ai_navigation.extra_rects.size()==1,"dynamic navigation obstacle")
+	var waypoint: Vector3 = game.ai_navigation.next_waypoint(Vector3(10,0,10),Vector3(10,0,15))
+	check(waypoint!=Vector3(10,0,15),"path detours around new wall")
 	game.defenses.hurt(0,20)
 	game.player.position = Vector3(10,0,11)
 	check(game.defenses.repair(game.player.position) and game.defenses.entries[0].hp==100,"repair localized structure")
@@ -47,6 +51,9 @@ func run() -> void:
 	check(game.defenses.toggle_gate(game.player.position),"gate opens")
 	check(game.defenses.entries[1].open,"gate state")
 	s.jobs[0] = 3
+	game.companions.policy = 0
+	game.companions.decide(game.companions.members[0],0)
+	check(game.companions.members[0].action=="Defender","individual base job")
 	check(game.save_checkpoint(),"save extended state")
 	var saved = Checkpoint.read(game.checkpoint_path)
 	check(saved.has("survival") and saved.defenses.size()==2,"persistent construction and inventory")

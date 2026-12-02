@@ -220,9 +220,9 @@ func heading(value: String, size: int = 24) -> void:
 func action(value: String, callback: Callable) -> void:
 	var button = Button.new()
 	button.text = value
-	button.custom_minimum_size.y = 72 if game.mobile_mode else 44
+	button.custom_minimum_size.y = (54 if survival_open else 72) if game.mobile_mode else 44
 	if game.mobile_mode:
-		button.add_theme_font_size_override("font_size",22)
+		button.add_theme_font_size_override("font_size",19 if survival_open else 22)
 	button.pressed.connect(callback)
 	menu_box.add_child(button)
 
@@ -260,6 +260,7 @@ func show_game() -> void:
 	refresh(game)
 
 func show_pause(value: bool) -> void:
+	survival_open = false
 	if not value:
 		survival_open = false
 		menu.hide()

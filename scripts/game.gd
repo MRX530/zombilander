@@ -466,11 +466,12 @@ func ranged_attack() -> void:
 		positions.append(enemy["node"].position)
 		radii.append(0.75 if enemy["kind"]==3 else (0.55 if enemy["kind"]==2 else 0.43))
 	var hit = CombatGeometry.first_hit(player.position,direction,positions,radii,13.0)
-	if hit.index>=0 and defenses.blocking(player.position,positions[hit.index])<0:
+	var barrier_distance = defenses.ray_distance(player.position,direction,float(hit.distance))
+	if hit.index>=0 and barrier_distance>=float(hit.distance)-0.001:
 		damage_enemy(hit.index,armory.damage(bat_level)*(1.0+survival.level("combat")*0.035),direction*0.55)
 		survival.gain("combat",1)
-	if hit.distance>0.1:
-		create_tracer(player.position+Vector3(0,0.9,0),direction,hit.distance)
+	if barrier_distance>0.1:
+		create_tracer(player.position+Vector3(0,0.9,0),direction,barrier_distance)
 
 func create_tracer(origin: Vector3,direction: Vector3,distance: float) -> void:
 	var node = MeshInstance3D.new()
@@ -631,7 +632,7 @@ func update_enemies(delta: float) -> void:
 			var steering = destination-p
 			steering.y = 0.0
 			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
-			node.position = AINavigation.move_safe(p,step,defenses.rectangles())
+			node.position = AINavigation.move_safe(p,step,ai_navigation.extra_rects)
 			var actual = node.position-p
 			if actual.length_squared()>0.000001:
 				node.look_at(node.position+actual)
@@ -671,11 +672,11 @@ func resolve_enemy_attack(e: Dictionary) -> void:
 		if index>=companions.members.size() or companions.members[index]["hp"]<=0.0:
 			return
 		var ally_position: Vector3 = companions.members[index]["node"].position
-		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position):
+		if node.position.distance_to(ally_position)<=1.5 and not crosses_house(node.position,ally_position) and not crosses_bench(node.position,ally_position) and defenses.blocking(node.position,ally_position)<0:
 			companions.hurt(index,8*factor)
 			audio_feedback.play_effect("hurt")
 	elif e["attack_player"]:
-		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position):
+		if player_invulnerability <= 0.0 and motion.dodge_time<=0.0 and node.position.distance_to(player.position)<=1.5 and not crosses_house(node.position,player.position) and not crosses_bench(node.position,player.position) and defenses.blocking(node.position,player.position)<0:
 			player_hp = maxf(0,player_hp-survival.hurt(8*factor,e["kind"]!=4))
 			player_invulnerability = 0.45
 			audio_feedback.play_effect("hurt")
@@ -743,7 +744,7 @@ func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false,supply: String = 
 
 func collect() -> void:
 	for i in range(pickups.size()-1,-1,-1):
-		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position):
+		if pickups[i]["node"].global_position.distance_to(player.position)<=1.15 and not Navigation.blocked(player.position,pickups[i]["node"].global_position,ai_navigation.extra_rects):
 			collect_pickup(i)
 
 func collect_pickup(index: int,to_stock: bool = false) -> bool:

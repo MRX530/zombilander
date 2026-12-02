@@ -36,6 +36,10 @@ func run() -> void:
 	# Force initial region/map synchronization before deterministic headless assertions.
 	NavigationServer3D.map_force_update(map)
 	var route = NavigationServer3D.map_get_path(map,Vector3(-9,0,-3),Vector3(9,0,-3),false)
+	for attempt in range(120):
+		if route.size()>=3: break
+		await physics_frame
+		route = NavigationServer3D.map_get_path(map,Vector3(-9,0,-3),Vector3(9,0,-3),false)
 	print("Native route: ",route," region count: ",NavigationServer3D.map_get_regions(map).size())
 	check(route.size()>=3 and route[-1].distance_to(Vector3(9,0,-3))<0.5,"native navigation path around house")
 	var p = Vector3(-9,0,-3)

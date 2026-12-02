@@ -77,7 +77,7 @@ func nearest_enemy(p: Vector3, radius: float, require_los: bool = true) -> int:
 	for i in range(game.enemies.size()):
 		var enemy = game.enemies[i]["node"] as Node3D
 		var d = p.distance_to(enemy.position)
-		if d < distance and (not require_los or not Navigation.blocked(p,enemy.position)):
+		if d < distance and (not require_los or not Navigation.blocked(p,enemy.position,game.ai_navigation.extra_rects)):
 			distance = d
 			index = i
 	return index
@@ -309,9 +309,9 @@ func step(delta: float) -> void:
 			m["cooldown"] = 0.85 if role==0 else 1.0
 		if m["action"] == "Recolectar":
 			var pickup = pickup_by_id(m["pickup_id"])
-			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position):
-				game.collect_pickup(pickup,true)
-				m["experience"] = minf(100.0,float(m["experience"])+0.5)
+			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position,game.ai_navigation.extra_rects):
+				if game.collect_pickup(pickup,true):
+					m["experience"] = minf(100.0,float(m["experience"])+0.5)
 				m["pickup_id"] = 0
 		if m["action"] == "Reparar" and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
 			game.wood -= 2

@@ -12,6 +12,7 @@ func _ready() -> void:
 	region = NavigationRegion3D.new()
 	region.navigation_mesh = build_mesh()
 	add_child(region)
+	NavigationServer3D.map_set_use_async_iterations(region.get_navigation_map(),false)
 
 static func build_mesh() -> NavigationMesh:
 	var mesh = NavigationMesh.new()

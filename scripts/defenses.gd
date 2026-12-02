@@ -1,6 +1,7 @@
 extends RefCounted
 const Arena = preload("res://scripts/arena.gd")
 const Navigation = preload("res://scripts/navigation.gd")
+const CombatGeometry = preload("res://scripts/combat_geometry.gd")
 const NAMES = ["Cerca","Muro","Puerta"]
 const COSTS = [Vector2i(3,0),Vector2i(5,2),Vector2i(4,1)]
 const HP = [45.0,100.0,70.0]
@@ -135,6 +136,13 @@ func blocking(a: Vector3,b: Vector3) -> int:
 				distance = d
 				nearest_index = i
 	return nearest_index
+
+func ray_distance(origin: Vector3,direction: Vector3,maximum: float) -> float:
+	var distance = maximum
+	for e in entries:
+		if not e.open:
+			distance = minf(distance,CombatGeometry.rect_entry(origin,direction,e.p,half(e.kind,e.axis),distance))
+	return distance
 
 func hurt(index: int,amount: float) -> void:
 	if index<0 or index>=entries.size() or amount<=0: return
