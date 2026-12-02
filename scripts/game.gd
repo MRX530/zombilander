@@ -12,6 +12,9 @@ const Director = preload("res://scripts/wave_director.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Companions = preload("res://scripts/companions.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Preferences = preload("res://scripts/preferences.gd")
+var preferences = Preferences.new()
+var autosave_clock: float = 30.0
 const Navigation = preload("res://scripts/navigation.gd")
 const FactionWorld = preload("res://scripts/faction_world.gd")
 const Armory = preload("res://scripts/armory.gd")
@@ -91,6 +94,8 @@ var traps: Array[Dictionary] = []
 
 func _ready() -> void:
 	rng.randomize()
+	preferences.load_file()
+	checkpoint_path = preferences.slot_path()
 	best = load_record()
 	arena = Arena.new()
 	add_child(arena)
@@ -151,6 +156,7 @@ func _ready() -> void:
 	add_child(faction_world)
 	if models_ready:
 		faction_world.setup(self)
+	preferences.apply(self)
 	if not models_ready:
 		phase = Phase.ERROR
 		hud.show_error("Faltan los modelos GLB. Descarga el proyecto completo de GitHub Actions o comprueba assets/models.")
@@ -170,6 +176,13 @@ func toggle_touch_preview() -> void:
 		hud.show_menu(best)
 	else:
 		hud.refresh(self)
+
+func select_slot(index: int) -> void:
+	if phase!=Phase.MENU: return
+	preferences.values.slot = clampi(index,0,2)
+	checkpoint_path = preferences.slot_path()
+	preferences.save_file()
+	hud.show_menu(best)
 
 func start_game(level: int) -> void:
 	if phase != Phase.MENU or not models_ready:
@@ -233,6 +246,8 @@ func begin_night() -> void:
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
 		set_paused(true)
+		if what==NOTIFICATION_APPLICATION_PAUSED:
+			save_checkpoint(true)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
@@ -371,7 +386,7 @@ func _physics_process(delta: float) -> void:
 			begin_night()
 	elif phase == Phase.NIGHT:
 		spawn_clock -= delta
-		if pending > 0 and enemies.size() < (24 if OS.has_feature("mobile") else Rules.MAX_ALIVE) and spawn_clock <= 0:
+		if pending > 0 and enemies.size() < enemy_limit() and spawn_clock <= 0:
 			spawn_enemy()
 			if phase == Phase.ERROR:
 				return
@@ -384,6 +399,10 @@ func _physics_process(delta: float) -> void:
 			defeat()
 		elif pending == 0 and enemies.is_empty():
 			finish_wave()
+	autosave_clock -= delta
+	if autosave_clock<=0.0:
+		autosave_clock = 30.0
+		if phase==Phase.DAY and not save_checkpoint(): notify("No se pudo guardar automáticamente.")
 	hud_clock -= delta
 	if hud_clock<=0.0:
 		hud_clock = 0.10
@@ -426,8 +445,9 @@ func move_player(delta: float) -> void:
 	if mobile_mode:
 		move_with_input(touch_controls.movement(),touch_controls.sprint_latched,delta)
 		return
-	var x = float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
-	var y = float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
+	var arrows = preferences.values.move_keys==1
+	var x = float(Input.is_physical_key_pressed(KEY_RIGHT if arrows else KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT if arrows else KEY_A))
+	var y = float(Input.is_physical_key_pressed(KEY_UP if arrows else KEY_W))-float(Input.is_physical_key_pressed(KEY_DOWN if arrows else KEY_S))
 	move_with_input(Vector2(x,y),Input.is_physical_key_pressed(KEY_SHIFT),delta)
 
 func move_with_input(input_vector: Vector2,run: bool,delta: float) -> void:
@@ -597,7 +617,11 @@ func house_contact(p: Vector3) -> Vector3:
 		return Arena.HOUSE+Vector3(signf(local.x)*3.5,0,clampf(local.z,-2.5,2.5))
 	return Arena.HOUSE+Vector3(clampf(local.x,-3,3),0,signf(local.z)*3.0)
 
-func spawn_enemy() -> void:
+func enemy_limit() -> int:
+	if preferences.values.quality==0: return 16
+	return 24 if OS.has_feature("mobile") else Rules.MAX_ALIVE
+
+func spawn_enemy(restored: Dictionary = {}) -> void:
 	var node = Node3D.new()
 	var t = rng.randf_range(-15,15)
 	var edge = 17.0 if wave<=2 else 26.0
@@ -609,6 +633,10 @@ func spawn_enemy() -> void:
 	var side = int(sides[slot]) if not sides.is_empty() else rng.randi_range(0,3)
 	node.position = points[side]
 	var kind = int(kinds[slot]) if not kinds.is_empty() else Rules.enemy_kind(wave,rng.randf())
+	if not restored.is_empty():
+		kind = restored.kind
+		node.position = Navigation.free_point(restored.p,ai_navigation.all_rects())
+		node.rotation.y = restored.yaw
 	var model = Visual.new()
 	node.add_child(model)
 	if not model.configure(kind!=4):
@@ -617,7 +645,7 @@ func spawn_enemy() -> void:
 		touch_controls.update_visibility()
 		hud.show_error("No se pudo cargar el zombi.")
 		return
-	spawn_slot += 1
+	if restored.is_empty(): spawn_slot += 1
 	var hp = Rules.enemy_health(wave,difficulty)*Rules.kind_health(kind)
 	var label = Label3D.new()
 	label.position.y = 2.05
@@ -648,11 +676,17 @@ func spawn_enemy() -> void:
 		if faction>=0 and faction<Factions.NAMES.size():
 			kind_name = "SAQUEADOR · "+Factions.NAMES[faction]
 	var enemy = {"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
+	if not restored.is_empty():
+		for key in ["hp","max_hp","cooldown","stagger","windup","attack_player","attack_ally","memory_clock","last_seen","kind_name"]:
+			enemy[key] = restored[key]
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
 func update_enemies(delta: float) -> void:
 	var cells = EnemyBrain.buckets(enemies)
+	var screamers: Array[Vector3] = []
+	for enemy in enemies:
+		if enemy.kind==5: screamers.append(enemy.node.position)
 	for i in range(enemies.size()):
 		var e = enemies[i]
 		var node = e["node"] as Node3D
@@ -686,8 +720,8 @@ func update_enemies(delta: float) -> void:
 		var reach = 1.20 if actor>=-1 else 0.30
 		var frenzy = 1.0
 		if int(e["kind"])!=5:
-			for other in enemies:
-				if int(other["kind"])==5 and other["node"].position.distance_to(p)<5.0:
+			for screamer in screamers:
+				if screamer.distance_to(p)<5.0:
 					frenzy = 1.18
 					break
 		if d.length()>reach or actor==-3:
@@ -946,6 +980,7 @@ func defeat() -> void:
 		return
 	Checkpoint.erase(checkpoint_path)
 	phase = Phase.DEFEAT
+	audio_feedback.set_paused(true)
 	attack_buffer = 0.0
 	dodge_requested = false
 	aim_marker.hide()
@@ -968,7 +1003,7 @@ func set_paused(value: bool) -> void:
 		return
 	paused = value
 	audio_feedback.set_paused(value)
-	district.rain.emitting = not value and district.weather>=2
+	district.rain.emitting = district.weather_particles and not value and district.weather>=2
 	desktop_attack_held = false
 	if value:
 		build_kind = -1
@@ -999,13 +1034,13 @@ func refresh_forecast() -> void:
 func has_checkpoint() -> bool:
 	return not Checkpoint.read(checkpoint_path).is_empty()
 
-func save_checkpoint() -> bool:
-	if phase != Phase.DAY:
+func save_checkpoint(include_night: bool = false) -> bool:
+	if phase != Phase.DAY and not (include_night and phase==Phase.NIGHT):
 		return false
 	return Checkpoint.write(Checkpoint.capture(self),checkpoint_path)
 
 func save_and_exit() -> void:
-	if save_checkpoint():
+	if save_checkpoint(true):
 		restart()
 	else:
 		notify("No se pudo guardar la partida.")
@@ -1059,6 +1094,10 @@ func resume_game() -> bool:
 		survival.restore(data.survival)
 	if data.has("defenses"):
 		defenses.restore(data.defenses)
+	player.position = Navigation.free_point(player.position,ai_navigation.all_rects())
+	for member in companions.members:
+		member.node.position = Navigation.free_point(member.node.position,ai_navigation.all_rects())
+	update_camera(0.0,true)
 	if data.has("armory"):
 		armory.restore(data.armory)
 		visual.set_weapon(armory.selected)
@@ -1077,6 +1116,23 @@ func resume_game() -> bool:
 	refresh_forecast()
 	faction_world.set_day(true)
 	arena.set_night(false)
+	if data.has("night"):
+		var night = data.night
+		phase = Phase.NIGHT
+		wave_plan = night.plan.duplicate(true)
+		pending = night.pending
+		spawn_slot = night.spawn_slot
+		spawn_clock = night.spawn_clock
+		attack_clock = night.attack_clock
+		armory.reload_clock = night.reload_clock
+		player_invulnerability = night.invulnerability
+		for item in night.enemies:
+			spawn_enemy(item)
+			if phase==Phase.ERROR: return false
+		rng.state = night.rng_state
+		arena.set_night(true)
+		faction_world.set_day(false)
+	district.apply_weather(0.0,true)
 	attack_release_required = true
 	notify("Partida recuperada.")
 	hud.show_game()

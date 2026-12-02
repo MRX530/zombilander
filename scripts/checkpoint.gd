@@ -31,7 +31,7 @@ static func valid(data: Dictionary) -> bool:
 	for key in ["wood","metal","kills","house_level","bat_level","bosses"]:
 		if not number(data[key],0,10000000):
 			return false
-	if not number(data.hp,0.001,100) or not number(data.house_hp,0.001,150+45.0*data.house_level) or not number(data.stamina,0,100) or not number(data.remaining,0.001,90) or not point(data.position):
+	if not number(data.hp,0.001,100) or not number(data.house_hp,0.001,150+45.0*data.house_level) or not number(data.stamina,0,100) or not number(data.remaining,0.0 if data.has("night") else 0.001,90) or not point(data.position):
 		return false
 	if not data.reputation is Array or data.reputation.size()!=3:
 		return false
@@ -62,7 +62,41 @@ static func valid(data: Dictionary) -> bool:
 		if item.has("supply") and item.supply!="" and not item.supply in Survival.ITEMS: return false
 	if data.has("armory") and not Armory.valid_snapshot(data.armory):
 		return false
+	if data.has("night") and not valid_night(data.night,data.members.size()): return false
 	return true
+
+static func valid_night(n,roster: int) -> bool:
+	if not n is Dictionary: return false
+	for key in ["pending","spawn_slot","rng_state"]:
+		if not n.get(key) is int: return false
+	if n.pending<0 or n.pending>100 or n.spawn_slot<0 or n.spawn_slot>100: return false
+	for key in ["spawn_clock","attack_clock","reload_clock","invulnerability"]:
+		if not number(n.get(key),-5.0 if key=="spawn_clock" else 0.0,10.0): return false
+	if not n.get("plan") is Dictionary: return false
+	var plan = n.plan
+	for key in ["kinds","sides","raiders"]:
+		if not plan.get(key) is Array or plan[key].size()>100: return false
+	if plan.kinds.size()!=plan.sides.size() or plan.kinds.size()!=plan.raiders.size() or plan.kinds.size()!=n.pending+n.spawn_slot: return false
+	for i in range(plan.kinds.size()):
+		if not plan.kinds[i] is int or not number(plan.kinds[i],0,6) or not plan.sides[i] is int or not number(plan.sides[i],0,3) or not plan.raiders[i] is int or not number(plan.raiders[i],-1,2): return false
+	if not number(plan.get("interval"),0.1,10.0) or not plan.get("title") is String or not plan.get("event") is String: return false
+	for key in ["wood","metal"]:
+		if not plan.get(key) is int or not number(plan[key],0,100): return false
+	if not n.get("enemies") is Array or n.enemies.size()>32 or n.enemies.size()>n.spawn_slot: return false
+	for e in n.enemies:
+		if not e is Dictionary or not point(e.get("p")) or not point(e.get("last_seen")): return false
+		if not e.get("kind") is int or not number(e.kind,0,6) or not e.get("kind_name") is String or e.kind_name.length()>128: return false
+		if not number(e.get("hp"),0.001,2000) or not number(e.get("max_hp"),e.hp,2000): return false
+		for key in ["cooldown","stagger","windup","memory_clock"]:
+			if not number(e.get(key),0,10.0): return false
+		if not number(e.get("yaw"),-TAU,TAU) or not e.get("attack_player") is bool or not e.get("attack_ally") is int or not number(e.attack_ally,-1,roster-1): return false
+	return true
+
+static func capture_night(game) -> Dictionary:
+	var active = []
+	for e in game.enemies:
+		active.append({"p":e.node.position,"yaw":e.node.rotation.y,"kind":e.kind,"kind_name":e.kind_name,"hp":e.hp,"max_hp":e.max_hp,"cooldown":e.cooldown,"stagger":e.stagger,"windup":e.windup,"attack_player":e.attack_player,"attack_ally":e.attack_ally,"memory_clock":e.memory_clock,"last_seen":e.last_seen})
+	return {"pending":game.pending,"spawn_slot":game.spawn_slot,"spawn_clock":maxf(-5.0,game.spawn_clock),"attack_clock":game.attack_clock,"reload_clock":game.armory.reload_clock,"invulnerability":game.player_invulnerability,"rng_state":game.rng.state,"plan":game.wave_plan.duplicate(true),"enemies":active}
 
 static func capture(game) -> Dictionary:
 	var members: Array = []
@@ -74,11 +108,13 @@ static func capture(game) -> Dictionary:
 	var pickups: Array = []
 	for item in game.pickups:
 		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"],"supply":item.get("supply","")})
-	return {"version":VERSION,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
+	var result = {"version":VERSION,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
 		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"district":game.district.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
+	if game.phase==2: result["night"] = capture_night(game)
+	return result
 
 static func read_candidate(path: String) -> Dictionary:
 	var config = ConfigFile.new()

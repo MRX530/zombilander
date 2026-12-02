@@ -6,6 +6,7 @@ const FIRE_START = 0.72
 const FIRE_STOP = 0.48
 const AIM_MEMORY_SECONDS = 0.45
 var floating_sticks: bool = true
+var sensitivity: float = 1.0
 var auto_attack: bool = true
 var aim_firing: bool = false
 var aim_memory: float = 0.0
@@ -128,7 +129,7 @@ func layout_menu() -> void:
 		menu_buttons[actions[i]] = Rect2(Vector2(cx+(col-1.5)*(width+8)+4,safe.get_center().y+(row-2.0)*(height+8)),Vector2(width,height))
 
 func normalized_axis(point: Vector2,center: Vector2) -> Vector2:
-	var raw = (point-center)/radius
+	var raw = (point-center)/radius*sensitivity
 	var length_value = raw.length()
 	if length_value<=DEAD_ZONE:
 		return Vector2.ZERO
@@ -278,10 +279,14 @@ func invoke(key: String) -> void:
 			layout_menu()
 		"autofire":
 			auto_attack = not auto_attack
+			game.preferences.values.auto_attack = auto_attack
+			game.preferences.save_file()
 			aim_firing = false
 			game.attack_buffer = 0.0
 		"floating":
 			floating_sticks = not floating_sticks
+			game.preferences.values.floating = floating_sticks
+			game.preferences.save_file()
 		"map":
 			game.hud.toggle_map()
 		"run":

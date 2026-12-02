@@ -71,6 +71,11 @@ jobs:
           set -o pipefail
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/audiovisual_integration.gd 2>&1 | tee /tmp/av.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/av.log; then exit 1; fi
+      - name: Test beta persistence, options and balance
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/beta_integration.gd 2>&1 | tee /tmp/beta.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/beta.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
@@ -88,6 +93,10 @@ jobs:
           mkdir -p build/windows
           Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --export-debug "Windows Desktop" build/windows/Zombilander.exe
           test -s build/windows/Zombilander.exe
+      - name: Write portable build metadata
+        run: |
+          printf "Zombilander Alpha 0.12\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
+          (cd build/windows && sha256sum Zombilander.exe > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: Zombilander-Windows-alpha

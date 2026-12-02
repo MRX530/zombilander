@@ -111,8 +111,9 @@ func hurt(amount: float,zombie: bool) -> float:
 	return actual
 
 func step(game,delta: float) -> void:
-	hunger = maxf(0.0,hunger-delta*0.065)
-	thirst = maxf(0.0,thirst-delta*(0.12 if game.sprinting else 0.085))
+	var survival_factor = [0.75,1.0,1.15][clampi(game.difficulty,0,2)]
+	hunger = maxf(0.0,hunger-delta*0.065*survival_factor)
+	thirst = maxf(0.0,thirst-delta*(0.12 if game.sprinting else 0.085)*survival_factor)
 	fatigue = clampf(fatigue+delta*(0.16 if game.sprinting else (0.035 if game.phase==2 else -0.055)),0.0,100.0)
 	if infection>0.0:
 		infection = minf(100.0,infection+delta*0.025)

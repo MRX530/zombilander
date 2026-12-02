@@ -23,6 +23,7 @@ var mission_state: int = 0
 var completed: int = 0
 var current_day: int = 0
 var rain: GPUParticles3D
+var weather_particles: bool = true
 var weather_mix: float = 0.0
 var sight_factor: float = 1.0
 
@@ -265,7 +266,7 @@ func apply_weather(delta: float,snap: bool = false) -> void:
 	game.arena.light.light_energy = (0.48 if night else 1.18)*[1.0,0.80,0.72,0.56][weather]
 	game.arena.environment.ambient_light_energy = (0.35 if night else 0.65)*[1.0,0.9,0.8,0.7][weather]
 	rain.position = game.player.position+Vector3(0,7,0)
-	rain.emitting = weather>=2 and not game.paused
+	rain.emitting = weather_particles and weather>=2 and not game.paused
 
 func mission_text() -> String:
 	if mission_state==2: return "Encargo entregado"

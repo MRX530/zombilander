@@ -1,12 +1,13 @@
 extends Node3D
 const LIMIT = 32
+var enabled: bool = true
 var effects: Array[Dictionary] = []
 var corpses: Array[Dictionary] = []
 var rng = RandomNumberGenerator.new()
 var shared: Dictionary = {}
 
 func burst(pos: Vector3,tint: Color,count: int = 8) -> void:
-	if effects.size()>=LIMIT: return
+	if not enabled or effects.size()>=LIMIT: return
 	var node = CPUParticles3D.new()
 	node.amount = mini(count,5) if OS.has_feature("mobile") else count
 	node.one_shot = true
@@ -36,6 +37,9 @@ func burst(pos: Vector3,tint: Color,count: int = 8) -> void:
 
 func fallen(body: Node3D,visual) -> void:
 	if not is_instance_valid(body): return
+	if not enabled:
+		body.queue_free()
+		return
 	for label in body.find_children("*","Label3D",true,false):
 		label.hide()
 	visual.set_frozen(true)

@@ -30,8 +30,12 @@ const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Survival = preload("res://scripts/survival.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
 var inventory_page: int = 0
 var survival_open: bool = false
+var options_open: bool = false
+var options_page: int = 0
+var menu_scroll: ScrollContainer
 
 func setup(controller) -> void:
 	game = controller
@@ -133,7 +137,12 @@ func setup(controller) -> void:
 	card.add_child(pad)
 	menu_box = VBoxContainer.new()
 	menu_box.add_theme_constant_override("separation",12)
-	pad.add_child(menu_box)
+	menu_scroll = ScrollContainer.new()
+	menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	menu_scroll.custom_minimum_size = Vector2(400,0)
+	pad.add_child(menu_scroll)
+	menu_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_scroll.add_child(menu_box)
 
 func compact_label(parent: Control, font_size: int, color: Color = Color("#e3dfcc")) -> Label:
 	var label = Label.new()
@@ -211,6 +220,8 @@ func make_theme() -> Theme:
 	return theme
 
 func clear_menu() -> void:
+	menu_scroll.custom_minimum_size.y = minf(580.0,get_viewport().get_visible_rect().size.y-70.0)
+	menu_scroll.scroll_vertical = 0
 	for child in menu_box.get_children():
 		menu_box.remove_child(child)
 		child.queue_free()
@@ -220,19 +231,20 @@ func heading(value: String, size: int = 24) -> void:
 	var label = Label.new()
 	label.text = value
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",size)
+	label.add_theme_font_size_override("font_size",roundi(size*(1.15 if game.preferences.values.large_ui else 1.0)))
 	menu_box.add_child(label)
 
 func action(value: String, callback: Callable) -> void:
 	var button = Button.new()
 	button.text = value
-	button.custom_minimum_size.y = (54 if survival_open else 72) if game.mobile_mode else 44
+	button.custom_minimum_size.y = (54 if survival_open or options_open else 64) if game.mobile_mode else 44
 	if game.mobile_mode:
 		button.add_theme_font_size_override("font_size",19 if survival_open else 22)
 	button.pressed.connect(callback)
 	menu_box.add_child(button)
 
 func show_menu(best: int) -> void:
+	options_open = false
 	panel.hide()
 	minimap.hide()
 	context_panel.hide()
@@ -240,7 +252,7 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.11 · Defiende tu hogar",17)
+	heading("ALPHA 0.12 · Candidata a beta",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	if game.mobile_mode:
@@ -250,13 +262,71 @@ func show_menu(best: int) -> void:
 		heading("I: inventario · M: mapa · C: aliados",13)
 	if not OS.has_feature("mobile"):
 		action("Controles táctiles: "+("activados" if game.mobile_mode else "desactivados"),func(): game.toggle_touch_preview())
+	action("Ranura %d · %s" % [game.preferences.values.slot+1,"Guardada" if game.has_checkpoint() else "Vacía"],func(): game.select_slot((game.preferences.values.slot+1)%3))
 	if game.has_checkpoint():
-		action("Continuar partida guardada",func(): game.resume_game())
-	action("Nueva partida · Fácil",func(): game.start_game(0))
-	action("Nueva partida · Normal",func(): game.start_game(1))
-	action("Nueva partida · Difícil",func(): game.start_game(2))
+		var data = Checkpoint.read(game.checkpoint_path)
+		action("Continuar · Día %d%s" % [data.wave," / Noche" if data.has("night") else ""],func(): game.resume_game())
+		action("Nueva partida (reemplazar ranura)",func(): new_game_menu())
+	else:
+		action("Nueva partida",func(): new_game_menu())
+	action("Configuración",func(): open_options())
 	if not OS.has_feature("ios"):
 		action("Salir",func(): get_tree().quit())
+
+func new_game_menu() -> void:
+	clear_menu()
+	heading("NUEVA PARTIDA")
+	if game.has_checkpoint(): heading("La partida de esta ranura será reemplazada.",15)
+	for i in range(3):
+		var level = i
+		action(["Fácil","Normal","Difícil"][level],func(): game.start_game(level))
+	action("Cancelar",func(): show_menu(game.best))
+
+func apply_accessibility() -> void:
+	var strong = game.preferences.values.contrast
+	for item in [stats,info,health_text,house_text,stamina_text,resources,attack_text,social_text,dodge_text]:
+		item.add_theme_color_override("font_color",Color.WHITE if strong else Color("#e3dfcc"))
+
+func open_options() -> void:
+	options_open = true
+	options_page = 0
+	draw_options()
+
+func change_option(key: String, choices: Array) -> void:
+	var v = game.preferences.values
+	v[key] = choices[(choices.find(v[key])+1)%choices.size()]
+	game.preferences.apply(game)
+	if not game.preferences.save_file(): game.notify("No se pudo guardar la configuración.")
+	draw_options()
+
+func option_button(label: String,key: String,choices: Array) -> void:
+	action(label,func(): change_option(key,choices))
+
+func draw_options() -> void:
+	clear_menu()
+	var v = game.preferences.values
+	heading("CONFIGURACIÓN · "+str(options_page+1)+"/2")
+	if options_page==0:
+		option_button("Volumen: %d%%" % v.volume,"volume",[0,20,40,60,80,100])
+		option_button("Gráficos: "+["Bajo","Equilibrado","Alto"][v.quality],"quality",[0,1,2])
+		option_button("Límite FPS: %d" % v.fps,"fps",[30,60,120])
+		option_button("Efectos reducidos: "+("Sí" if v.reduced_fx else "No"),"reduced_fx",[false,true])
+		if not OS.has_feature("mobile"):
+			option_button("Pantalla: "+("Completa" if v.window else "Ventana"),"window",[0,1])
+	else:
+		option_button("Texto grande: "+("Sí" if v.large_ui else "No"),"large_ui",[false,true])
+		option_button("Contraste alto: "+("Sí" if v.contrast else "No"),"contrast",[false,true])
+		option_button("Movimiento PC: "+("Flechas" if v.move_keys else "WASD"),"move_keys",[0,1])
+		option_button("Joystick: "+["Suave","Normal","Rápido"][v.sensitivity],"sensitivity",[0,1,2])
+		option_button("Autoataque: "+("Sí" if v.auto_attack else "No"),"auto_attack",[false,true])
+		option_button("Joystick: "+("Libre" if v.floating else "Fijo"),"floating",[false,true])
+	action("Página siguiente",func(): options_page=1-options_page; draw_options())
+	action("Volver",func(): close_options())
+
+func close_options() -> void:
+	options_open = false
+	if game.phase==0: show_menu(game.best)
+	else: show_pause(true)
 
 func show_game() -> void:
 	menu.hide()
@@ -266,6 +336,7 @@ func show_game() -> void:
 	refresh(game)
 
 func show_pause(value: bool) -> void:
+	options_open = false
 	survival_open = false
 	if not value:
 		survival_open = false
@@ -278,8 +349,8 @@ func show_pause(value: bool) -> void:
 	heading("PAUSA")
 	action("Continuar",func(): game.set_paused(false))
 	action("Inventario y base",func(): open_survival())
-	if game.phase == 1:
-		action("Guardar y salir",func(): game.save_and_exit())
+	action("Configuración",func(): open_options())
+	action("Guardar y salir",func(): game.save_and_exit())
 	action("Volver al menú (último guardado)",func(): game.restart())
 
 func open_survival() -> void:
@@ -421,8 +492,12 @@ func refresh(state) -> void:
 		stats.add_theme_font_size_override("font_size",13)
 		panel.position = Vector2(12,12)
 		minimap.position = Vector2(get_viewport().get_visible_rect().size.x-minimap.size.x-12,12)
+	if state.preferences.values.large_ui:
+		for item in [stats,info,health_text,house_text,stamina_text,resources,attack_text,social_text,dodge_text]:
+			item.add_theme_font_size_override("font_size",22 if state.mobile_mode else 16)
+		panel.custom_minimum_size.x = 320 if state.mobile_mode else 255
 	message.text = state.message if state.message_clock>0 else ""
-	message.add_theme_font_size_override("font_size",22 if state.mobile_mode else 15)
+	message.add_theme_font_size_override("font_size",26 if state.preferences.values.large_ui else (22 if state.mobile_mode else 15))
 	var active = not state.paused and (state.phase==1 or state.phase==2)
 	context_panel.visible = active and not state.mobile_mode and state.phase==1 and (state.near_bench() or state.near_faction()>=0 or state.district.near_site(state.player.position)>=0 or (is_instance_valid(state.district.event_node) and state.player.position.distance_to(state.district.event_node.position)<3.0))
 	if state.phase==1 and state.near_bench():
