@@ -3,6 +3,7 @@ extends SceneTree
 const Rules = preload("res://scripts/rules.gd")
 const Director = preload("res://scripts/wave_director.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Navigation = preload("res://scripts/navigation.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -16,6 +17,10 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	check(Navigation.segment_hits(Vector3(-10,0,-3),Vector3(10,0,-3),Vector3(0,0,-3),Vector2(3,2.5)),"long segment collision")
+	check(not Navigation.blocked(Vector3(-10,0,10),Vector3(10,0,10)),"clear navigation line")
+	var waypoint = Navigation.waypoint(Vector3(-9,0,-3),Vector3(9,0,-3))
+	check(not Navigation.blocked(Vector3(-9,0,-3),waypoint) and waypoint!=Vector3(9,0,-3),"route around house")
 	check(Rules.wave_count(1,1)==7,"first wave")
 	check(Rules.wave_count(2,1)>Rules.wave_count(1,1),"progressive count")
 	check(Rules.wave_count(1,2)>Rules.wave_count(1,0),"difficulty")

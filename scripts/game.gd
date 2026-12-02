@@ -9,6 +9,7 @@ const Director = preload("res://scripts/wave_director.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Companions = preload("res://scripts/companions.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
+const Navigation = preload("res://scripts/navigation.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -325,10 +326,7 @@ func inside_house(p: Vector3, margin: float = 0.0) -> bool:
 	return absf(v.x)<3+margin and absf(v.z)<2.5+margin
 
 func crosses_house(a: Vector3,b: Vector3) -> bool:
-	for i in range(1,17):
-		if inside_house(a.lerp(b,i/16.0),0.18):
-			return true
-	return false
+	return Navigation.segment_hits(a,b,Arena.HOUSE,Vector2(3.18,2.68))
 
 func house_contact(p: Vector3) -> Vector3:
 	var local = p-Arena.HOUSE
@@ -393,7 +391,7 @@ func update_enemies(delta: float) -> void:
 				resolve_enemy_attack(e)
 				refresh_enemy_label(e)
 			continue
-		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position)
+		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position) and not crosses_bench(p,player.position)
 		var target = player.position if target_player else house_contact(p)
 		var ally_index = companions.nearest_living(p,5.0)
 		if ally_index >= 0:
@@ -450,29 +448,10 @@ func blocks_zombie(p: Vector3) -> bool:
 	return inside_house(p,0.22) or inside_bench(p)
 
 func crosses_bench(a: Vector3,b: Vector3) -> bool:
-	var steps = maxi(1,ceili(a.distance_to(b)/0.18))
-	for i in range(1,steps+1):
-		if inside_bench(a.lerp(b,float(i)/float(steps))):
-			return true
-	return false
+	return Navigation.segment_hits(a,b,Arena.BENCH,Navigation.BENCH_HALF)
 
 func bench_waypoint(p: Vector3,target: Vector3) -> Vector3:
-	if not crosses_bench(p,target):
-		return target
-	var best_point = target
-	var best_score = INF
-	for x in [-1.4,1.4]:
-		for z in [-0.95,0.95]:
-			var corner = Arena.BENCH+Vector3(x,0,z)
-			if p.distance_to(corner)<0.22 or crosses_bench(p,corner):
-				continue
-			var score = p.distance_to(corner)+corner.distance_to(target)
-			if crosses_bench(corner,target):
-				score += 3.0
-			if score<best_score:
-				best_score = score
-				best_point = corner
-	return best_point
+	return Navigation.waypoint(p,target)
 
 func resolve_enemy_attack(e: Dictionary) -> void:
 	var node = e["node"] as Node3D
