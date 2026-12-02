@@ -148,3 +148,6 @@ Open-world player windup 0.30 s, recovery 0.38 s, contact once after windup usin
 
 ### COMBAT02 — craftable weapons
 Bat/reinforced bat, axe and spear profiles include damage, reach, contact and recovery timings. Craft/equip in backpack, explicit ownership, unique inventory items and old-save defaults. Axe and spear use bundled existing CC0 models; spear selects Stab. Existing horde weapon indices preserved. Export size not yet measured; no artificial assets added to approach 100 MB. New tests authored, execution pending.
+
+### Build-size budget
+Aim around 100 MB of useful game content, not padding. The Windows and unsigned iOS Xcode export workflows now attach `size-report.json` with real build directory size, package and separate PCK size when available, and source asset totals. An unsigned Xcode project is not an installed IPA; the actual iPhone size still needs a signed export or device measurement. At COMBAT02, the repository tree was 18,750,024 bytes, including 18,033,643 bytes of assets. Budget is a planning target, not a verified export size.

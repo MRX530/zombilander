@@ -45,6 +45,8 @@ jobs:
           mkdir -p build/ios
           "$godot" --headless --path . --export-debug "iOS Xcode" build/ios/Zombilander.ipa
           test -d build/ios/Zombilander.xcodeproj
+      - name: Measure exported Xcode project size
+        run: python3 tools/report_build_size.py --platform ios-xcode-unsigned --build build/ios --output build/ios/size-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: Zombilander-iOS-Xcode-unsigned
