@@ -16,6 +16,10 @@ var aim_zone: Rect2
 var fire_zone: Rect2
 var fire_id: int = NONE
 var fire_held: bool = false
+const BUFFER_SECONDS: float = 0.20
+const AIM_GRACE: float = 0.45
+var fire_buffer: float = 0.0
+var aim_grace: float = 0.0
 var remembered_aim: Vector2 = Vector2.ZERO
 var run_zone: Rect2
 var loot_zone: Rect2
@@ -71,9 +75,14 @@ func begin(index: int,point: Vector2) -> bool:
 	if loot_zone.has_point(point):
 		if loot_available: action_requested.emit("loot")
 		return true
-	if fire_zone.has_point(point) and fire_id==NONE:
-		fire_id = index
-		fire_held = true
+	if fire_zone.has_point(point):
+		if fire_id==NONE:
+			fire_id = index
+			fire_held = true
+			fire_buffer = BUFFER_SECONDS
+			aim_grace = AIM_GRACE
+			queue_redraw()
+		return true
 	elif move_id==NONE and move_zone.has_point(point):
 		move_id = index
 		move_origin = point
@@ -90,7 +99,9 @@ func drag(index: int,point: Vector2) -> bool:
 	if index==move_id: move_axis = axis_at(point,move_origin)
 	elif index==aim_id:
 		aim_axis = axis_at(point,aim_origin)
-		if aim_axis.length()>0.12: remembered_aim = aim_axis.normalized()
+		if aim_axis.length()>0.12:
+			remembered_aim = aim_axis.normalized()
+			aim_grace = AIM_GRACE
 	elif index==fire_id or index==run_id: return true
 	else: return false
 	queue_redraw()
@@ -125,9 +136,25 @@ func clear_input() -> void:
 	move_axis = Vector2.ZERO
 	aim_axis = Vector2.ZERO
 	remembered_aim = Vector2.ZERO
+	fire_buffer = 0.0
+	aim_grace = 0.0
 	move_origin = move_center
 	aim_origin = aim_center
 	queue_redraw()
+
+func advance(delta: float) -> void:
+	fire_buffer = maxf(0.0,fire_buffer-delta)
+	if aim_axis.length()>0.12 or fire_held:
+		aim_grace = AIM_GRACE
+	else:
+		aim_grace = maxf(0.0,aim_grace-delta)
+		if aim_grace<=0.0: remembered_aim = Vector2.ZERO
+
+func wants_fire() -> bool:
+	return enabled and (fire_held or fire_buffer>0.0)
+
+func consume_fire() -> void:
+	fire_buffer = 0.0
 
 func set_active(value: bool) -> void:
 	if enabled==value: return

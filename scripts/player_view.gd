@@ -23,7 +23,7 @@ static func follow(camera: Camera3D,position: Vector3,zoom: float,delta: float,s
 	camera.size = requested if snap else lerpf(camera.size,requested,1.0-exp(-12.0*maxf(delta,0.0)))
 
 static func aim(camera: Camera3D,screen: Vector2,position: Vector3) -> Vector3:
-	var hit = Plane(Vector3.UP,AIM_HEIGHT).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
+	var hit = Plane(Vector3.UP,position.y+AIM_HEIGHT).intersects_ray(camera.project_ray_origin(screen),camera.project_ray_normal(screen))
 	return hit if hit is Vector3 else position
 
 static func horizontal_direction(origin: Vector3,target: Vector3) -> Vector3:

@@ -43,6 +43,9 @@ func run() -> void:
 	check(t.begin(3,t.fire_zone.get_center()) and t.fire_held,"dedicated attack")
 	t.end(3)
 	check(not t.fire_held,"attack release")
+	check(t.wants_fire(),"short tap survives release until physics consumes it")
+	t.consume_fire()
+	check(not t.wants_fire(),"tap consumed exactly once")
 	var origin: Vector3 = scene.player.position
 	var center: Vector2 = scene.camera.unproject_position(origin)
 	for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2(1,-1).normalized(),Vector2(-1,1).normalized()]:
@@ -56,7 +59,13 @@ func run() -> void:
 	check(scene.survival_hud.toggle.icon!=null,"backpack icon")
 	t.end(1)
 	check(t.move_axis==Vector2.ZERO and t.aim_axis.length()>0.9,"independent release")
+	t.end(2)
+	check(t.remembered_aim.length()>0.9,"released aim remembered briefly")
+	t.advance(0.5)
+	check(t.remembered_aim==Vector2.ZERO,"aim grace expires")
+	t.begin(3,t.fire_zone.get_center())
 	t.set_active(false)
+	check(not t.wants_fire(),"disable discards queued attack")
 	check(t.aim_axis==Vector2.ZERO and t.move_id==Touch.NONE,"clear disabled input")
 	# Death freezes logical time, clears controls, and exposes recovery buttons.
 	scene.save_store.path = "user://ow_death_missing_%d.sav" % Time.get_ticks_usec()

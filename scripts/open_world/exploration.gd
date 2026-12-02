@@ -80,6 +80,9 @@ var health: float:
 var noise_clock: float = 0.0
 const PlayerMelee = preload("res://scripts/open_world/population/player_melee.gd")
 var melee = PlayerMelee.new()
+var desktop_fire_held: bool = false
+var desktop_fire_buffer: float = 0.0
+const FIRE_BUFFER_SECONDS: float = 0.20
 var aim: Vector2 = Vector2(0,1)
 @export var world_seed: int = 194
 var world: WorldModel
@@ -214,6 +217,7 @@ func _ready() -> void:
 	touch.set_active(false)
 	touch.action_requested.connect(func(action: String) -> void: queued_action = action)
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
+	survival_hud.bag.visibility_changed.connect(_on_bag_visibility)
 	humans.sync(world,presenter.presented)
 	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
 	death_screen = DeathScreen.new()
@@ -356,6 +360,7 @@ func _physics_process(delta: float) -> void:
 	var shift: Vector2 = presenter.recenter(local)
 	if shift!=Vector2.ZERO:
 		player.position -= Vector3(shift.x,0,shift.y)
+		camera.position -= Vector3(shift.x,0,shift.y)
 		visual_fx.recenter(shift)
 		local -= shift
 	var pos: Vector2 = presenter.origin.to_world(local)
@@ -394,6 +399,7 @@ func _physics_process(delta: float) -> void:
 	presenter.predict(pos,Vector2(direction.x,direction.z))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
+	var actual_speed: float = travel/maxf(delta,0.0001)
 	if driving:
 		survival.transport.travel(travel,direction.length_squared()>0.01 and player.get_slide_collision_count()>0 and travel<0.001)
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
@@ -405,6 +411,9 @@ func _physics_process(delta: float) -> void:
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	noise_clock = maxf(0.0,noise_clock-delta)
+	# Cancel before advancing the contact clock when a modal blocks combat.
+	if survival_hud.bag.visible or driving:
+		_clear_attack_input()
 	var contact: bool = melee.advance(delta)
 	if health>0.0:
 		if direction.length_squared()>0.01:
@@ -415,12 +424,12 @@ func _physics_process(delta: float) -> void:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
 		var touch_aim: Vector3 = ScreenInput.world_direction(camera,aim_axis)
 		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
-		var attack_requested: bool = not driving and (touch.fire_held if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null))
-		if melee.active(): aim = melee.direction
-		if survival_hud.bag.visible and melee.active():
-			melee.cancel()
-			player_visual.cancel_strike()
-			contact = false
+		var pointer_clear: bool = get_viewport().gui_get_hovered_control()==null and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position())
+		if not mobile_controls and not melee.active() and pointer_clear:
+			var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
+			if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
+		var attack_requested: bool = not driving and (touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))))
+		if melee.active() or contact: aim = melee.direction
 		if contact and not survival_hud.bag.visible:
 			resolve_melee(pos)
 		if attack_requested and not melee.active() and not contact and not survival_hud.bag.visible:
@@ -428,10 +437,14 @@ func _physics_process(delta: float) -> void:
 				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
 			if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
+				desktop_fire_buffer = 0.0
+				touch.consume_fire()
 				player_visual.strike(melee.style,melee.windup,melee.duration-melee.windup)
 				ambience.play_effect("swing")
 				world.report_activity(pos,1,true)
 				aim = melee.direction
+	touch.advance(delta)
+	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
 	profile_mark = capture.mark("player_input_combat",profile_mark)
 	humans.sync(world,presenter.presented)
 	if queued_action!="":
@@ -553,7 +566,7 @@ func _physics_process(delta: float) -> void:
 	profile_mark = capture.mark("ambient_effects",profile_mark)
 	# Heading belongs to the physical root; visual owns its glTF facing correction.
 	if not driving: player.rotation.y = atan2(-aim.x,-aim.y)
-	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.6 if sprinting else 1.0)
+	player_visual.animate(actual_speed>0.10 and health>0.0,delta,clampf(actual_speed/4.7,0.35,1.6))
 	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
 	hud_clock += delta
 	update_view()
@@ -617,6 +630,7 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 				player_visual.hide()
 				melee.cancel()
 				player_visual.cancel_strike()
+				_clear_attack_input()
 				survival.announce("Conduciendo. Usa el control de movimiento.")
 			player.motion.reset()
 			player.velocity = Vector3.ZERO
@@ -641,6 +655,7 @@ func enter_interior(pos: Vector2) -> bool:
 	player.velocity = Vector3.ZERO
 	melee.cancel()
 	player_visual.cancel_strike()
+	_clear_attack_input()
 	survival_hud.bag.hide()
 	resource_marker.hide()
 	visual_fx.contacts.hide()
@@ -678,7 +693,8 @@ func step_interior(delta: float) -> void:
 	if direction.length_squared()>0.01:
 		aim = Vector2(direction.x,direction.z).normalized()
 		player.rotation.y = atan2(-aim.x,-aim.y)
-	player_visual.animate(direction.length_squared()>0.01,delta,0.8)
+	var actual_speed: float = Vector2(player.get_real_velocity().x,player.get_real_velocity().z).length()
+	player_visual.animate(actual_speed>0.10,delta,clampf(actual_speed/4.7,0.35,1.6))
 	var pos: Vector2 = humans.supplies.active[interior_site].position
 	if queued_action!="":
 		var action: String = queued_action
@@ -806,6 +822,33 @@ func return_from_death() -> void:
 	if error!=OK:
 		loading = false
 		death_screen.failed("No se pudo abrir el menú.",not save_store.load_valid(living_save).is_empty())
+
+func _clear_attack_input() -> void:
+	desktop_fire_held = false
+	desktop_fire_buffer = 0.0
+	if is_instance_valid(touch): touch.clear_input()
+	if melee.active():
+		melee.cancel()
+		if is_instance_valid(player_visual): player_visual.cancel_strike()
+
+func _on_bag_visibility() -> void:
+	if survival_hud.bag.visible: _clear_attack_input()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+		_clear_attack_input()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		desktop_fire_held = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if mobile_controls or dead or preparing or loading or driving or is_instance_valid(interior) or not is_instance_valid(survival_hud): return
+	if survival_hud.bag.visible: return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		desktop_fire_held = true
+		desktop_fire_buffer = FIRE_BUFFER_SECONDS
+		get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if dead or preparing or loading: return
