@@ -52,3 +52,6 @@ Vegetación y piedras pequeñas excluyen los obstáculos registrados y el camino
 
 ### Base del futuro mundo abierto (experimental, no jugable)
 `open_world/chunk_world.gd` implementa chunks lógicos de 32 m deterministas por semilla, ventana de carga configurable y presupuesto de generación por actualización. Cada chunk genera una población finita; el ruido de personas, peleas y disparos atrae individuos existentes, sin oleadas ni regeneración por ruido. Los zombis migran entre chunks activos y las bajas se conservan al descargar y restaurar datos. Por defecto se simulan 25 chunks; radio 1 para un futuro perfil móvil (9). Los datos aún no instancian terrenos ni personajes 3D, no tienen navegación de obstáculos, guardado en disco ni simulación lejana. La precisión de coordenadas a grandes distancias requerirá origen flotante antes de un mundo realmente extenso. No afecta el modo hordas.
+
+### Arquitectura modular del mundo abierto
+Ver [plan de fases y contratos](docs/open_world_architecture.md). OW01 divide la simulación existente en módulos independientes; `chunk_world.gd` conserva la API de integración. La escena de hordas no depende del mundo abierto.

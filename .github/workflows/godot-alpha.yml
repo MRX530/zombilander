@@ -118,6 +118,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/living_environment.gd 2>&1 | tee /tmp/living.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/living.log; then exit 1; fi
+      - name: Test independent open-world modules
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_modules.gd 2>&1 | tee /tmp/world-modules.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/world-modules.log; then exit 1; fi
       - name: Test independent open-world chunk simulation
         run: |
           set -o pipefail

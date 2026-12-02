@@ -1,0 +1,33 @@
+# Zombilander: arquitectura del mundo abierto
+
+Monolito modular. El modo hordas conserva su escena, director y guardados. El mundo abierto tiene una raíz de composición propia; no importa el director de oleadas.
+
+## OW01 — núcleo
+- OW01.1: core/chunk_coordinates.gd — tamaño de celda y conversión espacial, sin estado.
+- OW01.2: generation/chunk_generator.gd — generación reproducible de metadatos y población inicial por semilla.
+- OW01.3: persistence/chunk_state.gd — propietario único de chunks activos, cambios y snapshots en memoria.
+- OW01.4: streaming/chunk_streamer.gd — selección y presupuesto de carga, descarga.
+- OW01.5: perception/noise_field.gd — eventos temporales acotados de actividad humana.
+- OW01.6: population/zombie_population.gd — movimiento y migración de individuos existentes.
+- OW01.7: chunk_world.gd — fachada de composición, pruebas unitarias e integración.
+
+Estado: código de OW01 implementado; aprobación condicionada a CI. No hay todavía escena abierta jugable.
+
+## Dependencias
+Grid no depende de nadie. Generator depende de Grid. State depende de Grid y Generator. Streamer depende de State y Grid. Noise no depende de nadie. Population depende de State, Noise y Grid. La fachada compone los módulos. Ningún módulo depende de la fachada ni de las hordas.
+
+## Fases siguientes
+| Fase | Subfases | Criterio de aceptación |
+| --- | --- | --- |
+| OW02 Terreno | 01 malla, 02 biomas, 03 carreteras coherentes, 04 estructuras, 05 colisiones | bordes sin grietas; escena de exploración independiente |
+| OW03 Rendimiento | 01 cola de construcción, 02 pooling, 03 LOD, 04 origen flotante | presupuesto medido; memoria activa acotada |
+| OW04 Zombis | 01 actores y vida, 02 percepción visual y sonora, 03 navegación, 04 combate, 05 migración | ruido atrae existentes; bajas persistentes, sin oleadas |
+| OW05 Supervivientes | 01 necesidades, 02 personalidad, 03 tareas, 04 grupo y combate | agentes autónomos con actividad sin jugador |
+| OW06 Facciones | 01 membresía, 02 relaciones, 03 territorios, 04 economía, 05 conflictos | conflictos causales, sin intervención obligatoria del jugador |
+| OW07 Simulación global | 01 reloj, 02 simulación distante, 03 migración remota, 04 eventos | resultados reproducibles y coste limitado |
+| OW08 Supervivencia | 01 recursos, 02 inventario, 03 fabricación, 04 refugio | bucle de supervivencia jugable |
+| OW09 Persistencia | 01 formato y versión, 02 escritura atómica, 03 recuperación, 04 migración | guardar/reanudar sin pérdidas ni duplicación |
+| OW10 Integración | 01 menú y modo, 02 controles, 03 QA, 04 pruebas de rendimiento PC/iOS | exploración jugable; rendimiento medido, no supuesto |
+
+## Reglas de trabajo
+Una subfase por cambio revisable cuando sea viable. Tests de módulo más integración, sin romper regresiones del modo hordas. No introducir facciones en hordas. No activar sistemas experimentales en producción sin validación. Priorizar comportamiento y legibilidad sobre realismo gráfico.
