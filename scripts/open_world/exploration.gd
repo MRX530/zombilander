@@ -306,7 +306,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST03-physical-stabilization","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST04-survival-stabilization","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -521,7 +521,7 @@ func _physics_process(delta: float) -> void:
 				var kind: int = survival.weapon_profile().kind
 				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
-	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe,Conditions.weather_at(world_seed,global_sim.clock.seconds),global_sim.clock.hour())
+	survival.step(delta,pos,humans.supplies,actual_speed>0.10 and not driving,sprinting and actual_speed>0.10,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe,Conditions.weather_at(world_seed,global_sim.clock.seconds),global_sim.clock.hour())
 	if health<=0.0:
 		enter_death()
 		return
@@ -565,9 +565,12 @@ func _physics_process(delta: float) -> void:
 		profile_mark = capture.mark("remote_simulation",profile_mark)
 		human_visuals.sync_visuals(pos,dt)
 		if world.simulation.damage_dealt>0.0:
+			# Interrupt the committed attack on injury, matching horde combat.
+			melee.cancel()
+			player_visual.cancel_strike()
 			ambience.play_effect("hurt")
 			player_visual.react_hit()
-		if world.simulation.damage_dealt>0.0: survival.needs.zombie_wound(world.simulation.damage_dealt)
+			survival.needs.zombie_wound(world.simulation.damage_dealt)
 		if health<=0.0:
 			enter_death()
 			return
@@ -748,10 +751,14 @@ func step_interior(delta: float) -> void:
 			if player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0:
 				survival.act(action,pos,humans.supplies)
 			else: survival.announce("Acércate al estante")
-		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water"]:
-			survival.act(action,pos,humans.supplies)
+		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water","splint","craft_splint","craft_bandage","craft_antiseptic","craft_bat","craft_axe","craft_spear","equip_bat","equip_axe","equip_spear","profession_medic","profession_builder","profession_hunter"]:
+			if survival.act(action,pos,humans.supplies):
+				var kind: int = survival.weapon_profile().kind
+				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
+		else:
+			survival.announce("Esta acción requiere salir del edificio.")
 	survival.survival_time += clampf(delta,0.0,0.25)
-	survival.needs.step(delta,direction.length_squared()>0.01,false,false,1.0,0,global_sim.clock.hour(),true)
+	survival.needs.step(delta,actual_speed>0.10,false,false,1.0,0,global_sim.clock.hour(),true)
 	survival.feedback_time = maxf(0.0,survival.feedback_time-delta)
 	if health<=0.0:
 		leave_interior()

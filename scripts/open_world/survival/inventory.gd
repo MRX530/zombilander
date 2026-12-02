@@ -23,6 +23,9 @@ func transact(cost: Dictionary,output: Dictionary) -> bool:
 	for item in output:
 		if not WEIGHTS.has(item) or not output[item] is int or int(output[item])<=0: return false
 		next[item] = int(next.get(item,0))+int(output[item])
+		# Save validation and crafting already require unique weapons. Enforce
+		# the same invariant at the shared inventory transaction boundary.
+		if item in ["reinforced_bat","axe","spear"] and int(next[item])>1: return false
 	if weight_of(next)>capacity+0.0001: return false
 	items = next
 	return true

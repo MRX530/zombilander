@@ -1,5 +1,9 @@
 extends RefCounted
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
+const HUNGER_RATE: float = 0.045
+const THIRST_RATE: float = 0.065
+const SPRINT_THIRST_RATE: float = 0.12
+const DEPRIVATION_DAMAGE: float = 0.25
 var hunger: float = 15.0
 var thirst: float = 15.0
 var fatigue: float = 5.0
@@ -16,8 +20,8 @@ var trauma: float = 0.0
 func step(delta: float,moving: bool,sprinting: bool,resting: bool,rest_bonus: float = 1.0,weather: int = 0,hour: float = 12.0,sheltered: bool = false) -> void:
 	var dt: float = clampf(delta,0.0,0.25)
 	if hp<=0.0: return
-	hunger = minf(100.0,hunger+dt*0.065)
-	thirst = minf(100.0,thirst+dt*(0.18 if sprinting and moving else 0.095))
+	hunger = minf(100.0,hunger+dt*HUNGER_RATE)
+	thirst = minf(100.0,thirst+dt*(SPRINT_THIRST_RATE if sprinting and moving else THIRST_RATE))
 	if resting:
 		fatigue = maxf(0.0,fatigue-dt*3.5*rest_bonus)
 	else:
@@ -43,7 +47,7 @@ func step(delta: float,moving: bool,sprinting: bool,resting: bool,rest_bonus: fl
 	sickness = maxf(0.0,sickness-dt*(0.13 if resting else 0.04))
 	thirst = minf(100.0,thirst+dt*(sickness*0.0012+maxf(0.0,temperature-37.5)*0.08))
 	if temperature<35.0: fatigue = minf(100.0,fatigue+dt*0.14)
-	if hunger>=100.0 or thirst>=100.0: hurt(dt*0.8)
+	if hunger>=100.0 or thirst>=100.0: hurt(dt*DEPRIVATION_DAMAGE)
 	if temperature<34.0: hurt(dt*0.2)
 
 func can_sprint() -> bool:
