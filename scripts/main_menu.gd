@@ -5,6 +5,7 @@ const Exploration = preload("res://scripts/open_world/exploration.gd")
 const Store = preload("res://scripts/open_world/persistence/save_store.gd")
 const Session = preload("res://scripts/open_world/persistence/session_snapshot.gd")
 var feedback: Label
+var switching: bool = false
 
 func _ready() -> void:
 	var bg = ColorRect.new()
@@ -42,18 +43,28 @@ func add_option(parent: VBoxContainer,label: String,action: Callable) -> void:
 	parent.add_child(button)
 
 func launch(path: String) -> void:
+	if switching: return
 	Exploration.pending_session = {}
-	get_tree().change_scene_to_file(path)
+	_switch_scene(path)
 
 func continue_world() -> void:
-	var result: Dictionary = Store.new().load_valid(Session.validate)
+	if switching: return
+	var result: Dictionary = Store.new().load_valid(Session.validate_living)
 	if result.is_empty():
 		feedback.text = "No hay una partida válida."
 		return
 	var restored: Dictionary = Session.stage(result.payload,1 if OS.has_feature("mobile") else 2)
-	if restored.is_empty(): return
+	if restored.is_empty():
+		feedback.text = "No se pudo preparar la partida guardada."
+		return
 	restored["recovered"] = result.recovered
 	Exploration.pending_session = restored
-	if get_tree().change_scene_to_file(OPEN_WORLD)!=OK:
+	_switch_scene(OPEN_WORLD)
+
+func _switch_scene(path: String) -> void:
+	if switching: return
+	switching = true
+	if get_tree().change_scene_to_file(path)!=OK:
+		switching = false
 		Exploration.pending_session = {}
-		feedback.text = "No se pudo abrir el mundo."
+		feedback.text = "No se pudo abrir el modo seleccionado."

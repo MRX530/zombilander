@@ -67,6 +67,22 @@ func run() -> void:
 	t.set_active(false)
 	check(not t.wants_fire(),"disable discards queued attack")
 	check(t.aim_axis==Vector2.ZERO and t.move_id==Touch.NONE,"clear disabled input")
+	# Application focus loss must not allow simulation or buffered attacks.
+	scene.desktop_fire_held = true
+	scene.desktop_fire_buffer = 0.2
+	scene.player.motion.velocity = Vector3.RIGHT*3.0
+	scene.queued_action = "loot"
+	var focus_clock: int = scene.global_sim.clock.seconds
+	var focus_position: Vector3 = scene.player.position
+	scene._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	scene._physics_process(0.25)
+	check(scene.focus_lost and scene.global_sim.clock.seconds==focus_clock and scene.player.position==focus_position,"focus loss freezes gameplay")
+	check(not scene.desktop_fire_held and scene.desktop_fire_buffer==0.0 and scene.queued_action=="" and scene.player.motion.velocity==Vector3.ZERO,"focus loss clears buffered actions and momentum")
+	scene._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	scene._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	check(scene.application_paused,"focus gain does not override application suspension")
+	scene._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	check(not scene.focus_lost and not scene.application_paused,"resume clears suspension")
 	# Death freezes logical time, clears controls, and exposes recovery buttons.
 	scene.save_store.path = "user://ow_death_missing_%d.sav" % Time.get_ticks_usec()
 	t.set_active(true)

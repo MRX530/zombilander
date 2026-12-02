@@ -62,6 +62,8 @@ var save_store = SaveStore.new()
 var loading: bool = false
 var dead: bool = false
 var preparing: bool = true
+var focus_lost: bool = false
+var application_paused: bool = false
 const LoadingOverlay = preload("res://scripts/open_world/streaming/loading_overlay.gd")
 var loading_overlay: LoadingOverlay
 const DeathScreen = preload("res://scripts/open_world/survival/death_screen.gd")
@@ -272,7 +274,7 @@ func apply_quality() -> void:
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
 func _process(delta: float) -> void:
-	if dead or preparing or loading: return
+	if dead or preparing or loading or focus_lost or application_paused: return
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
 	if quality.sample(delta): apply_quality()
 	memory_clock += delta
@@ -304,7 +306,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"AI11-wildlife","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST00-ST01-recovery","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -347,7 +349,7 @@ func sample_diagnostic() -> void:
 		survival_hud.diagnostic_finished(capture.finish())
 
 func _physics_process(delta: float) -> void:
-	if dead or loading or preparing: return
+	if dead or loading or preparing or focus_lost or application_paused: return
 	if health<=0.0:
 		enter_death()
 		return
@@ -458,7 +460,9 @@ func _physics_process(delta: float) -> void:
 		var action: String = queued_action
 		queued_action = ""
 		if action=="menu":
-			get_tree().call_deferred("change_scene_to_file","res://scenes/main_menu.tscn")
+			loading = true
+			_clear_attack_input()
+			call_deferred("return_to_menu")
 			return
 		elif action=="run":
 			run_requested = not run_requested
@@ -668,6 +672,8 @@ func enter_interior(pos: Vector2) -> bool:
 	visual_fx.contacts.hide()
 	visual_fx.freeze()
 	camera.size = 10.0
+	camera.position = player.position+Vector3(6,9,6)
+	camera.look_at(player.position+Vector3(0,0.5,0))
 	ambience.audio.set_paused(true)
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual]: adapter.hide()
 	survival.announce("Interior: busca suministros o sal por la mochila")
@@ -682,6 +688,7 @@ func leave_interior() -> void:
 	player.position = exterior_position
 	player.velocity = Vector3.ZERO
 	player.motion.reset()
+	_clear_attack_input()
 	camera.size = 24.0
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.show()
 	sync_transport()
@@ -695,7 +702,9 @@ func step_interior(delta: float) -> void:
 	touch.set_active(mobile_controls and not survival_hud.bag.visible)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
 	var direction: Vector3 = ScreenInput.world_direction(camera,axis)*survival.movement_factor()
-	if survival_hud.bag.visible: direction = Vector3.ZERO
+	if survival_hud.bag.visible:
+		direction = Vector3.ZERO
+		player.motion.reset()
 	player.move_input(direction,false,delta)
 	if direction.length_squared()>0.01:
 		aim = Vector2(direction.x,direction.z).normalized()
@@ -787,12 +796,12 @@ func update_view() -> void:
 	status.text = "Día %d · %02d:00 · Vida %d · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:
-	return SessionSnapshot.validate(payload) and float(payload.survival.needs.hp)>0.0
+	return SessionSnapshot.validate_living(payload)
 
 func enter_death() -> void:
 	if dead: return
 	dead = true
-	melee.cancel()
+	_clear_attack_input()
 	queued_action = ""
 	player.motion.reset()
 	player.velocity = Vector3.ZERO
@@ -841,16 +850,39 @@ func _clear_attack_input() -> void:
 func _on_bag_visibility() -> void:
 	if survival_hud.bag.visible: _clear_attack_input()
 
+func return_to_menu() -> void:
+	if get_tree().change_scene_to_file("res://scenes/main_menu.tscn")!=OK:
+		loading = false
+		survival.announce("No se pudo abrir el menú. La partida actual se conserva.")
+
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT: focus_lost = true
+		NOTIFICATION_APPLICATION_FOCUS_IN: focus_lost = false
+		NOTIFICATION_APPLICATION_PAUSED: application_paused = true
+		NOTIFICATION_APPLICATION_RESUMED: application_paused = false
+		_: return
+	var suspended: bool = focus_lost or application_paused
+	if suspended:
 		_clear_attack_input()
+		queued_action = ""
+		if is_instance_valid(player):
+			player.motion.reset()
+			player.velocity = Vector3.ZERO
+		if is_instance_valid(touch): touch.set_active(false)
+		# A real-time capture interrupted by a focus change is not comparable.
+		if capture.active and is_instance_valid(survival_hud):
+			survival_hud.diagnostic_finished(capture.finish())
+	if is_instance_valid(ambience) and is_instance_valid(ambience.audio):
+		ambience.audio.set_paused(suspended or dead or is_instance_valid(interior))
+	if is_instance_valid(player_visual): player_visual.set_frozen(suspended or dead)
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		desktop_fire_held = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mobile_controls or dead or preparing or loading or driving or is_instance_valid(interior) or not is_instance_valid(survival_hud): return
+	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or is_instance_valid(interior) or not is_instance_valid(survival_hud): return
 	if survival_hud.bag.visible: return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 		desktop_fire_held = true
@@ -858,7 +890,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if dead or preparing or loading: return
+	if dead or preparing or loading or focus_lost or application_paused: return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.physical_keycode:
 		KEY_I: survival_hud.toggle_bag()

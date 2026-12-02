@@ -30,6 +30,11 @@ static func capture(world: WorldModel,humans: Humans,simulation: GlobalSim,survi
 static func validate(payload: Dictionary) -> bool:
 	return not stage(payload,1).is_empty()
 
+# All continue/recovery entry points must select a living player. A dead
+# primary must not mask a valid living backup.
+static func validate_living(payload: Dictionary) -> bool:
+	return validate(payload) and float(payload.survival.needs.hp)>0.0
+
 static func valid_actor(id,actor,cell: Vector2i) -> bool:
 	if not id is String or not actor is Dictionary or actor.get("id")!=id: return false
 	for key in ["position","home","goal","facing"]:

@@ -30,3 +30,6 @@ Captura PC entregada por el propietario: build AI11-wildlife, Windows, Quadro M1
 
 ## Método
 Un cambio pequeño y verificable por defecto; reproducir, identificar causa, corregir, añadir regresión en suite existente, ejecutar CI, revisar partida humana y comparar capturas si aplica. Clasificar cada problema abierto/reproducido/corregido en código/verificado CI/verificado dispositivo. Una prueba faltante mantiene el problema abierto. No sustituir validación visual por un test matemático. No publicar ni etiquetar beta sin aceptación. Se cancelan QA03–QA10 como fases de ampliación; los defectos de esos módulos se conservan en ST00–ST08.
+
+## Registro de estabilización
+- ST00/ST01/ST07: corregidos en código la suspensión del mundo abierto por pérdida de foco, acciones pendientes al cambiar de escena, salida al menú con manejo de error, cámara y movimiento residual en interiores, y selección uniforme de guardado vivo (incluido backup). Pruebas de regresión agregadas a alpha/persistencia. No se añaden funciones de juego. CI y prueba manual pendientes; el diagnóstico ahora identifica esta revisión en vez de AI11. Prioridad siguiente: ST02, navegación/IA existente.

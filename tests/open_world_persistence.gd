@@ -104,6 +104,16 @@ func run() -> void:
 	var loaded: Dictionary = store.load_valid(Session.validate)
 	check(not loaded.is_empty() and loaded.payload.survival.needs.hp==70.0 and not loaded.recovered,"load latest")
 	check(not store.write(invalid,Session.validate),"reject bad save")
+	var dead_payload: Dictionary = second.duplicate(true)
+	dead_payload.survival.needs.hp = 0.0
+	check(Session.validate(dead_payload) and not Session.validate_living(dead_payload),"structural validity does not imply living player")
+	var dead_path: String = path+".dead_test"
+	var dead_store = Store.new(dead_path)
+	check(dead_store.write(payload,Session.validate) and dead_store.write(dead_payload,Session.validate),"test dead primary and living backup")
+	var living: Dictionary = dead_store.load_valid(Session.validate_living)
+	check(not living.is_empty() and living.recovered and living.payload.survival.needs.hp==65.0,"continue uses living backup instead of dead primary")
+	for name in [dead_path,dead_path+".tmp",dead_path+".bak"]:
+		if FileAccess.file_exists(name): DirAccess.remove_absolute(ProjectSettings.globalize_path(name))
 	var file = FileAccess.open(path,FileAccess.WRITE)
 	file.store_string("corrupted")
 	file.close()
