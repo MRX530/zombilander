@@ -10,6 +10,9 @@ const Armory = preload("res://scripts/armory.gd")
 const Motion = preload("res://scripts/player_motion.gd")
 const View = preload("res://scripts/player_view.gd")
 const Geometry = preload("res://scripts/combat_geometry.gd")
+const AINavigation = preload("res://scripts/ai_navigation.gd")
+const EnemyBrain = preload("res://scripts/enemy_brain.gd")
+const Traits = preload("res://scripts/npc_traits.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -23,6 +26,9 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	check(AINavigation.build_mesh().get_polygon_count()>0,"district navigation polygons")
+	check(Traits.retreat_threshold(Traits.profile(3),20)>Traits.retreat_threshold(Traits.profile(0),80),"personality affects retreat")
+	check(AINavigation.move_safe(Vector3(0,0,2),Vector3(0,0,-8)).z> -0.1,"AI cannot tunnel through house")
 	var motor = Motion.new()
 	var velocity = motor.step(Vector3.FORWARD,false,0.016)
 	check(velocity.length()>0.0 and velocity.length()<Motion.WALK_SPEED,"accelerated start")
@@ -83,6 +89,11 @@ func run() -> void:
 	check(sim.snapshot()==faction_snapshot,"faction day runs once")
 	var sim_copy = Factions.new()
 	check(sim_copy.restore(faction_snapshot) and sim_copy.snapshot()==faction_snapshot,"faction persistence")
+	check(sim.bilateral(0,1)==sim.bilateral(1,0),"bilateral symmetry")
+	for day in range(2,30):
+		sim.advance_day(day,123)
+	check(Factions.valid_snapshot(sim.snapshot()),"long faction simulation remains bounded")
+	check(not sim.last_event.is_empty(),"autonomous diplomatic event")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -105,6 +116,14 @@ func run() -> void:
 	check(game.phase==1,"day starts")
 	check(game.pickups.size()==12,"resource budget")
 	check(game.companions.members.size()==1,"starting companion")
+	check(game.ai_navigation.region.navigation_mesh.get_polygon_count()>0,"navigation region installed")
+	game.companions.set_rally(Vector3(8,0,8))
+	game.companions.decide(game.companions.members[0],0)
+	check(game.companions.policy==1 and game.companions.members[0]["action"]=="Defender","rally order")
+	game.companions.policy = 4
+	game.companions.decide(game.companions.members[0],0)
+	check(game.companions.members[0]["action"]=="Patrullar","patrol order")
+	game.companions.policy = 0
 	check(game.faction_world.actors.size()==3,"physical faction camps")
 	check(game.hud.minimap.visible,"minimap visible in game")
 	game.hud.toggle_details()
@@ -172,9 +191,11 @@ func run() -> void:
 	game.armory.cycle(game)
 	check(game.armory.selected==Armory.BAT,"cycle to bat")
 	check(not game.armory.craft(game),"crossbow locked wave one")
+	game.companions.members[0]["experience"] = 12.0
 	check(game.save_checkpoint(),"day checkpoint write")
 	var saved = Checkpoint.read(game.checkpoint_path)
 	check(saved.get("wood")==game.wood and saved.get("members",[]).size()==2,"checkpoint captures economy and roster")
+	check(saved.members[0].personality.experience==12.0,"personality saved")
 	var invalid = saved.duplicate(true)
 	invalid["wave"] = -1
 	check(not Checkpoint.valid(invalid),"reject invalid checkpoint")
@@ -236,6 +257,7 @@ func run() -> void:
 	check(resumed.resume_game(),"checkpoint resume")
 	check(resumed.wave==game.wave and resumed.wood==game.wood and resumed.companions.members.size()==2,"checkpoint restores state")
 	check(resumed.armory.owned[Armory.AXE],"checkpoint restores weapon")
+	check(resumed.companions.members[0]["experience"]==12.0,"personality restored")
 	resumed.wood = 30
 	resumed.metal = 30
 	resumed.player.position = Vector3(-5,0,2)

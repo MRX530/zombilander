@@ -4,6 +4,7 @@ const DEFAULT_PATH = "user://checkpoint.cfg"
 const Arena = preload("res://scripts/arena.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Armory = preload("res://scripts/armory.gd")
+const Traits = preload("res://scripts/npc_traits.gd")
 
 static func point(value) -> bool:
 	if not value is Vector3:
@@ -22,7 +23,7 @@ static func valid(data: Dictionary) -> bool:
 	for key in ["wave","wood","metal","kills","house_level","bat_level","bosses","seed","difficulty","traded","policy"]:
 		if not data[key] is int:
 			return false
-	if not number(data.wave,1,100000) or not number(data.difficulty,0,2) or not number(data.policy,0,3) or not number(data.traded,0,data.wave) or not number(data.seed,0,4294967295.0):
+	if not number(data.wave,1,100000) or not number(data.difficulty,0,2) or not number(data.policy,0,5) or not number(data.traded,0,data.wave) or not number(data.seed,0,4294967295.0):
 		return false
 	for key in ["wood","metal","kills","house_level","bat_level","bosses"]:
 		if not number(data[key],0,10000000):
@@ -39,6 +40,10 @@ static func valid(data: Dictionary) -> bool:
 	for m in data.members:
 		if not m is Dictionary or not point(m.get("p")) or not number(m.get("hp"),0,100) or not number(m.get("morale"),0,100) or not m.get("faction") is int or not number(m.faction,-1,2):
 			return false
+		if m.has("personality") and not Traits.valid(m.personality):
+			return false
+	if data.has("rally") and not point(data.rally):
+		return false
 	for trap in data.traps:
 		if not trap is Dictionary or not point(trap.get("p")) or not trap.get("charges") is int or not number(trap.charges,1,3):
 			return false
@@ -54,7 +59,7 @@ static func valid(data: Dictionary) -> bool:
 static func capture(game) -> Dictionary:
 	var members: Array = []
 	for m in game.companions.members:
-		members.append({"p":m["node"].position,"hp":m["hp"],"morale":m["morale"],"faction":m["faction"]})
+		members.append({"p":m["node"].position,"hp":m["hp"],"morale":m["morale"],"faction":m["faction"],"personality":{"loyalty":m["loyalty"],"experience":m["experience"],"fatigue":m["fatigue"]}})
 	var traps: Array = []
 	for trap in game.traps:
 		traps.append({"p":trap["node"].position,"charges":trap["charges"]})
@@ -65,7 +70,7 @@ static func capture(game) -> Dictionary:
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":game.remaining,"stamina":game.stamina,
 		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"policy":game.companions.policy,"members":members,"traps":traps,"pickups":pickups}
+		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
 
 static func read_candidate(path: String) -> Dictionary:
 	var config = ConfigFile.new()

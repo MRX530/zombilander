@@ -15,9 +15,12 @@ const Armory = preload("res://scripts/armory.gd")
 const PlayerMotion = preload("res://scripts/player_motion.gd")
 const PlayerView = preload("res://scripts/player_view.gd")
 const CombatGeometry = preload("res://scripts/combat_geometry.gd")
+const AINavigation = preload("res://scripts/ai_navigation.gd")
+const EnemyBrain = preload("res://scripts/enemy_brain.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
+var ai_navigation
 var player: CharacterBody3D
 var visual
 var camera: Camera3D
@@ -77,6 +80,8 @@ func _ready() -> void:
 	arena = Arena.new()
 	add_child(arena)
 	arena.build()
+	ai_navigation = AINavigation.new()
+	add_child(ai_navigation)
 	audio_feedback = SFX.new()
 	add_child(audio_feedback)
 	aim_marker = MeshInstance3D.new()
@@ -226,6 +231,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C:
 				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					companions.cycle_policy()
+			KEY_V:
+				if not paused and (phase==Phase.DAY or phase==Phase.NIGHT):
+					companions.set_rally(aim_at_screen(get_viewport().get_mouse_position()))
 			KEY_G:
 				if not paused:
 					recruit_ally()
@@ -512,11 +520,12 @@ func spawn_enemy() -> void:
 		var faction = int(raids[slot]) if slot<raids.size() else -1
 		if faction>=0 and faction<Factions.NAMES.size():
 			kind_name = "SAQUEADOR · "+Factions.NAMES[faction]
-	var enemy = {"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
+	var enemy = {"memory_clock":0.0,"last_seen":node.position,"remembered_actor":-2,"route_clock":0.0,"node":node,"visual":model,"hp":hp,"max_hp":hp,"cooldown":0.55,"stagger":0.0,"windup":0.0,"attack_player":false,"attack_ally":-1,"kind":kind,"kind_name":kind_name,"label":label}
 	enemies.append(enemy)
 	refresh_enemy_label(enemy)
 
 func update_enemies(delta: float) -> void:
+	var cells = EnemyBrain.buckets(enemies)
 	for i in range(enemies.size()):
 		var e = enemies[i]
 		var node = e["node"] as Node3D
@@ -534,52 +543,34 @@ func update_enemies(delta: float) -> void:
 				resolve_enemy_attack(e)
 				refresh_enemy_label(e)
 			continue
-		var target_player = p.distance_to(player.position)<6 and not crosses_house(p,player.position) and not crosses_bench(p,player.position)
-		var target = player.position if target_player else house_contact(p)
-		var ally_index = companions.nearest_living(p,5.0)
-		if ally_index >= 0:
-			var ally_position: Vector3 = companions.members[ally_index]["node"].position
-			if not target_player or p.distance_to(ally_position)+0.3 < p.distance_to(player.position):
-				target_player = false
-				target = ally_position
-			else:
-				ally_index = -1
+		var decision = EnemyBrain.choose(self,e,p,delta)
+		var actor = int(decision.actor)
+		var target: Vector3 = decision.target
 		var d = target-p
-		d.y = 0
-		var reach = 1.20 if target_player or ally_index>=0 else 0.30
-		if d.length()>reach:
-			var sep = Vector3.ZERO
-			for j in range(enemies.size()):
-				if j==i:
-					continue
-				var other = enemies[j]["node"] as Node3D
-				var diff = p-other.position
-				var dist = diff.length()
-				if dist>0.01 and dist<0.84:
-					sep += diff.normalized()*(0.84-dist)
-				elif dist<=0.01:
-					sep += Vector3(0.4 if i<j else -0.4,0,0.0)
-			var destination = bench_waypoint(p,target)
+		d.y = 0.0
+		var reach = 1.20 if actor>=-1 else 0.30
+		if d.length()>reach or actor==-3:
+			var sep = EnemyBrain.separation(enemies,cells,i,p)
+			var destination: Vector3 = ai_navigation.steer(p,target,e,delta)
 			var steering = destination-p
 			steering.y = 0.0
-			var step = (steering.normalized()+sep*0.85).limit_length(1)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
-			var next = p+step
-			if not blocks_zombie(next):
-				node.position = next
-			elif not blocks_zombie(Vector3(next.x,0,p.z)):
-				node.position.x = next.x
-			elif not blocks_zombie(Vector3(p.x,0,next.z)):
-				node.position.z = next.z
-			if steering.length_squared()>0.001:
-				node.look_at(node.position+steering)
-			v.animate(true,delta)
+			var step = (steering.normalized()+sep*0.85).limit_length(1.0)*minf((1.6+minf(wave,10)*0.06)*Rules.kind_speed(e["kind"])*delta,steering.length())
+			node.position = AINavigation.move_safe(p,step)
+			var actual = node.position-p
+			if actual.length_squared()>0.000001:
+				node.look_at(node.position+actual)
+			else:
+				e["route_clock"] = 0.0
+			v.animate(actual.length_squared()>0.000001,delta)
 		else:
 			v.animate(false,delta)
-			if e["cooldown"]<=0:
+			if e["cooldown"]<=0.0 and decision.visible:
+				if d.length_squared()>0.001:
+					node.look_at(node.position+d)
 				e["cooldown"] = Rules.enemy_attack_interval(e["kind"])
 				e["windup"] = Rules.enemy_windup(e["kind"])
-				e["attack_player"] = target_player
-				e["attack_ally"] = ally_index
+				e["attack_player"] = actor==-1
+				e["attack_ally"] = actor if actor>=0 else -1
 				v.strike()
 				refresh_enemy_label(e)
 
@@ -692,9 +683,9 @@ func recruit_ally() -> bool:
 		return false
 	var faction = -1
 	for i in range(factions.reputation.size()):
-		if factions.reputation[i]>=30:
-			faction = i
-			break
+		if factions.reputation[i]>=30 and factions.groups[i].population>2:
+			if faction<0 or companions.role_count(i+1)<companions.role_count(faction+1):
+				faction = i
 	if faction<0 or wood<5 or metal<3:
 		notify("Reclutar: facción aliada, 5 madera y 3 metal.")
 		return false
@@ -703,6 +694,8 @@ func recruit_ally() -> bool:
 		return false
 	wood -= 5
 	metal -= 3
+	factions.groups[faction].population -= 1
+	faction_world.refresh()
 	notify("Un nuevo compañero se une al grupo.")
 	return true
 
@@ -854,6 +847,9 @@ func resume_game() -> bool:
 		var member = companions.members.back()
 		member["hp"] = float(item.hp)
 		member["morale"] = float(item.morale)
+		if item.has("personality"):
+			for key in ["loyalty","experience","fatigue"]:
+				member[key] = float(item.personality[key])
 		member["node"].position = Navigation.free_point(item.p)
 		companions.refresh_label(member)
 	wave = data.wave
@@ -880,6 +876,7 @@ func resume_game() -> bool:
 	else:
 		factions.advance_day(wave,wave_seed)
 	companions.policy = data.policy
+	companions.rally = data.get("rally",Vector3(0,0,2))
 	if data.has("armory"):
 		armory.restore(data.armory)
 		visual.set_weapon(armory.selected)

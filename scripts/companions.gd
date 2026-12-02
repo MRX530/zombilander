@@ -2,8 +2,11 @@ extends Node3D
 const Visual = preload("res://scripts/character_visual.gd")
 const Arena = preload("res://scripts/arena.gd")
 const Navigation = preload("res://scripts/navigation.gd")
+const AINavigation = preload("res://scripts/ai_navigation.gd")
+const Traits = preload("res://scripts/npc_traits.gd")
 const NAMES = ["Mara", "Elías", "Noa", "Vera"]
-const POLICIES = ["Autónomo", "Defender", "Recolectar", "Seguir"]
+const POLICIES = ["Autónomo", "Defender", "Recolectar", "Seguir", "Patrullar", "Retirarse"]
+var rally: Vector3 = Vector3(0,0,2)
 const ROLES = ["Vigilante","Constructor","Recolector","Médico"]
 var members: Array[Dictionary] = []
 var policy: int = 0
@@ -34,7 +37,8 @@ func recruit(faction: int = -1) -> bool:
 	label.modulate = Color("#8ed5f2")
 	body.add_child(label)
 	var role = clampi(faction+1,0,3)
-	var member = {"role":role,"node":body,"visual":visual,"label":label,"name":NAMES[members.size()],"hp":100.0,
+	var traits = Traits.profile(role)
+	var member = {"traits":traits,"loyalty":traits.loyalty,"experience":0.0,"fatigue":0.0,"route_clock":0.0,"role":role,"node":body,"visual":visual,"label":label,"name":NAMES[members.size()],"hp":100.0,
 		"morale":75.0,"action":"Seguir","target":body.position,"waypoint":body.position,"cooldown":0.0,"treatment":-2,"enemy_id":0,"pickup_id":0,"recovering":false,"stuck":0.0,"faction":faction}
 	members.append(member)
 	refresh_label(member)
@@ -48,6 +52,23 @@ func cycle_policy() -> void:
 	policy = (policy+1)%POLICIES.size()
 	game.notify("Compañeros: "+POLICIES[policy])
 	think_clock = 0.0
+
+func role_count(role: int) -> int:
+	var count = 0
+	for member in members:
+		if member["role"]==role and member["hp"]>0.0:
+			count += 1
+	return count
+
+func set_rally(position: Vector3) -> void:
+	rally = Navigation.free_point(position)
+	policy = 1
+	think_clock = 0.0
+	game.notify("Aliados: defender punto marcado.")
+
+func patrol_position(index: int) -> Vector3:
+	var points = [Vector3(-4,0,2),Vector3(4,0,2),Vector3(4,0,-7),Vector3(-4,0,-7)]
+	return points[index%4]
 
 func nearest_enemy(p: Vector3, radius: float, require_los: bool = true) -> int:
 	var index = -1
@@ -92,24 +113,28 @@ func pickup_by_id(id: int) -> int:
 	return -1
 
 func follow_position(index: int) -> Vector3:
-	var forward = -game.player.global_basis.z
+	var forward = game.motion.velocity.normalized()
+	if forward.length_squared()<0.01:
+		forward = Vector3(0,0,-1)
 	forward.y = 0.0
 	var side = Vector3(-forward.z,0,forward.x)
 	var lateral = -1.5 if index%2==0 else 1.5
-	return Navigation.free_point(game.player.position-forward*(2.0+float(index/2)*1.1)+side*lateral)
+	return Navigation.free_point(game.player.position-forward*(2.0+float(floori(index/2.0))*1.1)+side*lateral)
 
 func select_enemy(m: Dictionary,p: Vector3) -> int:
 	var previous = enemy_by_id(m["enemy_id"])
-	if previous>=0 and p.distance_to(game.enemies[previous]["node"].position)<15.0:
+	if previous>=0 and p.distance_to(game.enemies[previous]["node"].position)<15.0 and (policy!=1 or game.enemies[previous]["node"].position.distance_to(rally)<11.0):
 		return previous
 	var selected = -1
 	var best_score = INF
 	for i in range(game.enemies.size()):
 		var pos: Vector3 = game.enemies[i]["node"].position
 		var distance = pos.distance_to(p)
-		if distance>18.0:
+		if distance>18.0 or (policy==1 and pos.distance_to(rally)>11.0):
 			continue
 		var score = distance+minf(pos.distance_to(game.player.position),pos.distance_to(Arena.HOUSE))*0.40
+		if game.enemies[i]["windup"]>0.0 and game.enemies[i]["attack_player"]:
+			score -= 4.0
 		for other in members:
 			if other["node"]!=m["node"] and other["enemy_id"]==game.enemies[i]["node"].get_instance_id():
 				score += 2.0
@@ -126,7 +151,8 @@ func decide(m: Dictionary, index: int) -> void:
 	var enemy = select_enemy(m,p) if game.phase==2 else -1
 	var chosen = "Seguir"
 	var target = follow_position(index)
-	if hp<30.0 or (m["recovering"] and hp<65.0):
+	var threshold = Traits.retreat_threshold(m["traits"],float(m["morale"]))
+	if hp<maxf(30.0,threshold) or (m["recovering"] and hp<65.0) or policy==5 or (game.phase==2 and m["morale"]<18.0):
 		m["recovering"] = true
 		chosen = "Retirarse"
 		target = Arena.BENCH+Vector3(-1.8-float(index%2)*0.6,0,0.9+float(index/2)*0.9)
@@ -144,8 +170,13 @@ func decide(m: Dictionary, index: int) -> void:
 			target = game.enemies[enemy]["node"].position
 		else:
 			chosen = "Defender"
-			var guard_points = [Vector3(-4,0,2),Vector3(4,0,2),Vector3(-4,0,-7),Vector3(4,0,-7)]
-			target = guard_points[index]
+			if policy==1:
+				target = rally+Vector3(-1.5+index,0,1.0)
+			elif policy==4:
+				chosen = "Patrullar"
+				target = patrol_position(int(m.get("patrol",index)))
+			else:
+				target = patrol_position(index)
 	else:
 		m["recovering"] = false
 		m["enemy_id"] = 0
@@ -160,7 +191,10 @@ func decide(m: Dictionary, index: int) -> void:
 			target = Arena.BENCH+Vector3(-1.8,0,0.9)
 		elif policy==1:
 			chosen = "Defender"
-			target = Arena.HOUSE+Vector3(-4.0+float(index%2)*8.0,0,4.0-float(index/2)*8.0)
+			target = rally+Vector3(-1.5+index,0,1.0)
+		elif policy==4:
+			chosen = "Patrullar"
+			target = patrol_position(int(m.get("patrol",index)))
 		else:
 			var pickup = pickup_by_id(m["pickup_id"])
 			if pickup<0:
@@ -169,6 +203,9 @@ func decide(m: Dictionary, index: int) -> void:
 				chosen = "Recolectar"
 				m["pickup_id"] = game.pickups[pickup]["node"].get_instance_id()
 				target = game.pickups[pickup]["node"].position
+	if chosen=="Patrullar" and p.distance_to(target)<1.0:
+		m["patrol"] = (int(m.get("patrol",index))+1)%4
+		target = patrol_position(m["patrol"])
 	if chosen!="Defender":
 		m["enemy_id"] = 0
 	if chosen!="Recolectar":
@@ -176,7 +213,7 @@ func decide(m: Dictionary, index: int) -> void:
 	m["action"] = chosen
 	target = Navigation.free_point(target)
 	if previous_action!=chosen or target.distance_to(m["target"])>0.8 or p.distance_to(m["waypoint"])<0.22:
-		m["waypoint"] = Navigation.waypoint(p,target)
+		m["waypoint"] = game.ai_navigation.next_waypoint(p,target)
 	m["target"] = target
 	refresh_label(m)
 
@@ -207,6 +244,7 @@ func step(delta: float) -> void:
 		var body = m["node"] as Node3D
 		var visual = m["visual"]
 		m["cooldown"] = maxf(0.0,float(m["cooldown"])-delta)
+		m["fatigue"] = clampf(float(m["fatigue"])+(0.5 if game.phase==2 else -0.8)*delta,0.0,100.0)
 		if float(m["hp"])<=0:
 			m["action"] = "Caído"
 			visual.set_frozen(true)
@@ -218,7 +256,14 @@ func step(delta: float) -> void:
 		var target: Vector3 = m["target"]
 		var role = int(m["role"])
 		var enemy_index = nearest_enemy(p,2.0)
-		var holding_melee = m["action"]=="Defender" and game.phase==2 and enemy_index>=0
+		var holding_melee = m["action"]!="Retirarse" and game.phase==2 and enemy_index>=0
+		if holding_melee:
+			var threat = game.enemies[enemy_index]
+			if threat["windup"]>0.0 and threat["attack_ally"]==i and m["cooldown"]>0.0:
+				var away = (p-threat["node"].position).normalized()
+				body.position = AINavigation.move_safe(p,away*5.0*delta)
+				visual.animate(true,delta)
+				continue
 		if holding_melee and m["cooldown"]<=0.0:
 			var enemy = game.enemies[enemy_index]["node"] as Node3D
 			var aim = enemy.position-p
@@ -226,17 +271,20 @@ func step(delta: float) -> void:
 			if aim.length_squared()>0.001:
 				body.look_at(p+aim)
 			visual.strike()
-			game.damage_enemy(enemy_index,32.0 if role==0 else 25.0,aim.normalized()*0.55)
+			game.damage_enemy(enemy_index,(32.0 if role==0 else 25.0)*float(m["traits"].skill)*(1.0+float(m["experience"])*0.003),aim.normalized()*0.55)
+			m["experience"] = minf(100.0,float(m["experience"])+1.0)
 			m["cooldown"] = 0.85 if role==0 else 1.0
 		if m["action"] == "Recolectar":
 			var pickup = pickup_by_id(m["pickup_id"])
 			if pickup>=0 and p.distance_to(game.pickups[pickup]["node"].position)<1.15 and not Navigation.blocked(p,game.pickups[pickup]["node"].position):
 				game.collect_pickup(pickup)
+				m["experience"] = minf(100.0,float(m["experience"])+0.5)
 				m["pickup_id"] = 0
 		if m["action"] == "Reparar" and p.distance_to(Arena.BENCH)<2.8 and game.wood>=4 and game.house_hp<game.house_max-25 and m["cooldown"]<=0:
 			game.wood -= 2
 			game.house_hp = minf(game.house_max,game.house_hp+(35 if role==1 else 25))
 			m["cooldown"] = 5.0
+			m["experience"] = minf(100.0,float(m["experience"])+1.0)
 		if m["action"] == "Retirarse" and game.phase==1 and p.distance_to(Arena.BENCH)<3.0:
 			m["hp"] = minf(100.0,float(m["hp"])+delta*6.0)
 			m["morale"] = minf(100.0,float(m["morale"])+delta*10.0)
@@ -250,7 +298,7 @@ func step(delta: float) -> void:
 			game.notify("El médico atendió a un superviviente.")
 		var waypoint: Vector3 = m["waypoint"]
 		if p.distance_to(waypoint)<0.22 and p.distance_to(target)>0.85:
-			waypoint = Navigation.waypoint(p,target)
+			waypoint = game.ai_navigation.next_waypoint(p,target)
 			m["waypoint"] = waypoint
 		var direction = waypoint-p
 		direction.y = 0.0
@@ -269,13 +317,8 @@ func step(delta: float) -> void:
 				var dist = diff.length()
 				if dist>0.01 and dist<0.9:
 					steering += diff.normalized()*(0.9-dist)*1.4
-			var next = p+steering.limit_length(1.0)*minf(speed*delta,direction.length())
-			if not game.blocks_zombie(next):
-				body.position = next
-			elif not game.blocks_zombie(Vector3(next.x,0,p.z)):
-				body.position.x = next.x
-			elif not game.blocks_zombie(Vector3(p.x,0,next.z)):
-				body.position.z = next.z
+			speed *= 1.0-float(m["fatigue"])*0.0015
+			body.position = AINavigation.move_safe(p,steering.limit_length(1.0)*minf(speed*delta,direction.length()))
 			body.position.x = clampf(body.position.x,-Arena.LIMIT,Arena.LIMIT)
 			body.position.z = clampf(body.position.z,-Arena.LIMIT,Arena.LIMIT)
 			var actual = body.position-p
@@ -285,7 +328,7 @@ func step(delta: float) -> void:
 			else:
 				m["stuck"] += delta
 				if m["stuck"]>0.3:
-					m["waypoint"] = Navigation.waypoint(body.position,target)
+					m["waypoint"] = game.ai_navigation.next_waypoint(body.position,target)
 					m["stuck"] = 0.0
 			moving = actual.length_squared()>0.000001
 		visual.animate(moving,delta)
@@ -300,6 +343,7 @@ func hurt(index: int, amount: float) -> void:
 		for other in members:
 			if other["hp"]>0.0:
 				other["morale"] = maxf(0.0,float(other["morale"])-18.0)
+				other["loyalty"] = maxf(0.0,float(other["loyalty"])-4.0)
 		game.notify("%s ha caído." % m["name"])
 	m["morale"] = maxf(0.0,float(m["morale"])-amount*0.5)
 	refresh_label(m)
@@ -325,6 +369,8 @@ func dawn() -> void:
 			m["pickup_id"] = 0
 			m["hp"] = minf(100.0,float(m["hp"])+15.0)
 			m["morale"] = minf(100.0,float(m["morale"])+12.0)
+			m["loyalty"] = minf(100.0,float(m["loyalty"])+2.0)
+			m["fatigue"] = maxf(0.0,float(m["fatigue"])-25.0)
 		refresh_label(m)
 
 func freeze(value: bool) -> void:

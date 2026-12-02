@@ -86,10 +86,21 @@ func step(delta: float) -> void:
 	for actor in actors:
 		var body = actor["node"] as Node3D
 		var origin: Vector3 = actor["base"]
-		var angle = clock*0.30+float(actor["index"])*2.0
-		var next = origin+Vector3(cos(angle)*1.0,0,sin(angle)*0.8)
-		var direction = next-body.position
-		if direction.length_squared()>0.00001:
+		var action = String(game.factions.groups[actor["index"]].action)
+		var angle = clock*0.45+float(actor["index"])*2.0
+		var target = origin
+		match action:
+			"Recolectar", "Explorar":
+				target = origin+Vector3(cos(angle)*3.5,0,1.0+sin(angle)*1.4)
+			"Construir":
+				target = origin+Vector3(-2.6,0,1.2)
+			"Protegerse", "Incursión":
+				target = origin+Vector3(cos(angle)*2.8,0,2.2)
+			_:
+				target = origin+Vector3(0,0,0.6)
+		var direction = target-body.position
+		var moving = direction.length()>0.20
+		if moving:
+			body.position = body.position.move_toward(target,2.0*delta)
 			body.look_at(body.position+direction)
-		body.position = next
-		actor["visual"].animate(true,delta)
+		actor["visual"].animate(moving,delta)

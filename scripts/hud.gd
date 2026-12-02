@@ -229,7 +229,7 @@ func show_menu(best: int) -> void:
 	message.hide()
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("ALPHA 0.6 · Defiende tu hogar",17)
+	heading("ALPHA 0.7 · Defiende tu hogar",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift correr · Espacio esquivar",14)
@@ -312,13 +312,15 @@ func refresh(state) -> void:
 		context_text.text = "%s · %s\n%d: %s" % [Factions.NAMES[index],state.factions.relation(index),index+1,state.factions.offer_text(index)]
 	details_panel.visible = active and details_open
 	if details_open:
-		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
+		var lines = ["ESTADO · "+String(state.wave_plan.get("title","")),"Tab cerrar · M mapa · C política · V defender cursor","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
 			"E: %d madera + 1 metal" % Rules.house_cost(state.house_level),
 			"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
 		for i in range(3):
 			lines.append("%d %s (%d): %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)])
+		lines.append(state.factions.last_event)
 		lines.append("")
 		lines.append("ALIADOS")
 		for member in state.companions.members:
 			lines.append("%s · %d%% · %s" % [member["name"],ceili(member["hp"]),member["action"]])
+			lines.append("  %s · moral %d · lealtad %d" % [member["traits"].temperament,ceili(member["morale"]),ceili(member["loyalty"])])
 		details_text.text = "\n".join(lines)

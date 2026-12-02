@@ -4,11 +4,20 @@ const ACTIONS = ["Explorar","Recolectar","Construir","Protegerse","Apoyar","Incu
 var reputation: Array[int] = [0,0,0]
 var traded_wave: int = 0
 var simulated_day: int = 0
+# Three bilateral relationships: 0/1, 0/2, 1/2.
+var relations: Array[int] = [-20,10,5]
+var last_event: String = ""
 var groups: Array[Dictionary] = [
 	{"wood":24,"metal":10,"food":16,"population":8,"influence":12,"action":"Explorar"},
 	{"wood":12,"metal":24,"food":14,"population":7,"influence":12,"action":"Explorar"},
 	{"wood":14,"metal":12,"food":24,"population":6,"influence":10,"action":"Explorar"}
 ]
+
+func pair_index(a: int,b: int) -> int:
+	return a+b-1
+
+func bilateral(a: int,b: int) -> int:
+	return 100 if a==b else relations[pair_index(a,b)]
 
 func relation(index: int) -> String:
 	var score = reputation[index]
@@ -60,6 +69,10 @@ func advance_day(day: int, seed_value: int) -> void:
 			s.food += 2
 		for key in ["wood","metal","food","influence"]:
 			s[key] = clampi(s[key],0,120)
+		if s.food>=25 and s.influence>=20 and day%4==0 and s.population<18:
+			s.population += 1
+			s.food -= 5
+	resolve_diplomacy(day,rng)
 
 func offer_text(index: int) -> String:
 	if reputation[index]<=-25:
@@ -146,7 +159,7 @@ func hostile_count() -> int:
 	return hostile_indices().size()
 
 func snapshot() -> Dictionary:
-	return {"day":simulated_day,"groups":groups.duplicate(true)}
+	return {"day":simulated_day,"groups":groups.duplicate(true),"relations":relations.duplicate(),"last_event":last_event}
 
 static func valid_snapshot(data) -> bool:
 	if not data is Dictionary or not data.get("day") is int or data.day<0 or data.day>100000:
@@ -159,6 +172,14 @@ static func valid_snapshot(data) -> bool:
 		for key in ["wood","metal","food","population","influence"]:
 			if not s.get(key) is int or s[key]<0 or s[key]>120:
 				return false
+	if data.has("relations"):
+		if not data.relations is Array or data.relations.size()!=3:
+			return false
+		for score in data.relations:
+			if not score is int or score< -100 or score>100:
+				return false
+	if data.has("last_event") and (not data.last_event is String or data.last_event.length()>256):
+		return false
 	return true
 
 func restore(data: Dictionary) -> bool:
@@ -166,4 +187,40 @@ func restore(data: Dictionary) -> bool:
 		return false
 	simulated_day = data.day
 	groups.assign(data.groups.duplicate(true))
+	if data.has("relations"):
+		relations.assign(data.relations)
+	last_event = data.get("last_event","")
 	return true
+
+func resolve_diplomacy(day: int,rng: RandomNumberGenerator) -> void:
+	last_event = ""
+	var a = day%3
+	var b = (a+1)%3
+	var left = groups[a]
+	var right = groups[b]
+	var index = pair_index(a,b)
+	var score = relations[index]
+	if score<=-35 and left.metal>=4 and right.wood>=4:
+		left.metal -= 3
+		right.wood -= 3
+		left.wood = mini(120,left.wood+2)
+		right.influence = maxi(0,right.influence-2)
+		relations[index] = maxi(-100,score-4)
+		last_event = "%s atacó los suministros de %s." % [NAMES[a],NAMES[b]]
+	elif score>=-15 and left.wood>=7 and right.metal>=7:
+		left.wood -= 3
+		right.wood = mini(120,right.wood+3)
+		right.metal -= 2
+		left.metal = mini(120,left.metal+2)
+		relations[index] = mini(100,score+5)
+		last_event = "%s comerció con %s." % [NAMES[a],NAMES[b]]
+	else:
+		relations[index] = clampi(score+rng.randi_range(-5,5),-100,100)
+		last_event = "%s y %s mantienen una relación %s." % [NAMES[a],NAMES[b],"tensa" if relations[index]<0 else "estable"]
+
+func diplomacy_summary(index: int) -> String:
+	var parts: Array[String] = []
+	for other in range(3):
+		if other!=index:
+			parts.append("%s %d" % [NAMES[other],bilateral(index,other)])
+	return " / ".join(parts)
