@@ -46,3 +46,6 @@ Replaced incomplete procedural cars with three full CC0 vehicles (pickup, sports
 
 ### MVP 1.6 — ambiente vivo
 Viento animado en césped y copas, zonas de hierba irregular, fogata sólida con fuego/humo y luz pulsante, farolas activas al anochecer, aves diurnas y luciérnagas nocturnas, transición de luz en los últimos 22 segundos de preparación, audio ambiental original sintetizado y patrulla de compañeros sin tareas. Efectos reducidos desactiva aves, luciérnagas y humo y suaviza el viento; límites específicos móviles. Sin nuevas facciones, amenazas diurnas ni cambios en el balance de oleadas. Efectos ambientales decorativos; la fogata no quita vida ni consume recursos.
+
+### MVP 1.6.1 — detalle ambiental
+Vegetación y piedras pequeñas excluyen los obstáculos registrados y el camino norte; residuos livianos se mueven por los caminos según el viento, con límites móviles, distancia de visualización y respeto a efectos reducidos. Charcos decorativos aparecen con la lluvia y se reducen al secarse. No añaden colisiones, recursos, enemigos ni cambios de dificultad. Pruebas de integración amplían la cobertura del ambiente.

@@ -28,14 +28,21 @@ static func material(dark: Color, light: Color, scale_value: float = 1.0) -> Sha
 	mat.set_shader_parameter("detail_scale",scale_value)
 	return mat
 
-func scatter_allowed(p: Vector3, house: Vector3, bench: Vector3, camps: Array) -> bool:
+func scatter_allowed(p: Vector3, house: Vector3, bench: Vector3, camps: Array, solids: Array = []) -> bool:
+	# Keep foliage and small rocks clear of vehicle hulls, fences and props.
+	for rect in solids:
+		var center: Vector3 = rect[0]
+		var half: Vector2 = rect[1]
+		if absf(p.x-center.x)<half.x+0.20 and absf(p.z-center.z)<half.y+0.20:
+			return false
 	if absf(p.x-house.x)<4.4 and absf(p.z-house.z)<3.9:
 		return false
 	if p.distance_to(bench)<2.3 or absf(p.z-6.0)<1.5 or (absf(p.x)<1.7 and p.z>-2.0):
 		return false
 	for site in [Vector3(-33,0,-24),Vector3(33,0,-24),Vector3(0,0,-34)]:
 		if absf(p.x-site.x)<4.2 and absf(p.z-site.z)<4.2: return false
-	if absf(absf(p.x)-33.0)<1.6 and p.z>-24 and p.z<6: return false
+	if absf(absf(p.x)-33.0)<1.6 and p.z>-24.2 and p.z<6.2: return false
+	if absf(p.x)<1.6 and p.z>-34.2 and p.z<-7.8: return false
 	for camp in camps:
 		if p.distance_to(camp)<4.8:
 			return false
@@ -79,7 +86,7 @@ func grass_mesh() -> ArrayMesh:
 	surface.set_material(wind_material())
 	return surface.commit()
 
-func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
+func populate(house: Vector3,bench: Vector3,camps: Array,solids: Array = []) -> void:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 517341
 	var grass_transforms: Array[Transform3D] = []
@@ -88,7 +95,7 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	var rock_colors: Array[Color] = []
 	for i in range(850 if OS.has_feature("mobile") else 2200):
 		var p = Vector3(rng.randf_range(-40,40),0.025,rng.randf_range(-40,40))
-		if not scatter_allowed(p,house,bench,camps):
+		if not scatter_allowed(p,house,bench,camps,solids):
 			continue
 		var angle = rng.randf()*TAU
 		var scale_value = rng.randf_range(0.55,1.15)
@@ -102,7 +109,7 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	for center in [Vector3(-7,0,0),Vector3(7,0,-6),Vector3(-11,0,4),Vector3(11,0,4),Vector3(-4,0,11),Vector3(4,0,13)]:
 		for i in range(28 if OS.has_feature("mobile") else 64):
 			var pos = center+Vector3(rng.randf_range(-1.7,1.7),0.025,rng.randf_range(-1.8,1.8))
-			if not scatter_allowed(pos,house,bench,camps): continue
+			if not scatter_allowed(pos,house,bench,camps,solids): continue
 			var scale_value = rng.randf_range(0.7,1.45)
 			grass_transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
 			grass_colors.append(Color("#506042").lerp(Color("#9ca46a"),rng.randf()))

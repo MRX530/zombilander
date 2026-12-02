@@ -22,6 +22,27 @@ func run() -> void:
 	var terrain = game.arena.terrain
 	check(life.birds.size() in [4,6] and life.motes.size() in [6,12],"bounded ambient actors")
 	check(terrain.wind_materials.size()==2,"grass and canopy wind materials")
+	check(life.litter.size() in [10,20] and life.puddles.size() in [4,6],"bounded road detail counts")
+	for prop in game.arena.solid_props:
+		check(not terrain.scatter_allowed(prop.rect[0],game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects),"vegetation excludes "+prop.label)
+	check(not terrain.scatter_allowed(Vector3(0,0,-22),game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects),"north road stays clear")
+	var grass_batch = terrain.get_child(0) as MultiMeshInstance3D
+	var clear_grass = true
+	for i in range(grass_batch.multimesh.instance_count):
+		var p: Vector3 = grass_batch.multimesh.get_instance_transform(i).origin
+		if not terrain.scatter_allowed(p,game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects):
+			clear_grass = false
+			break
+	check(clear_grass,"actual grass instances avoid registered obstacles")
+	life.step(0.0,Vector3(0,0,6),false,0,0.0)
+	var paper_before: Vector3 = life.litter[2].position
+	life.step(1.0,Vector3(0,0,6),false,3,0.0)
+	check(life.litter[2].visible and life.litter[2].position.distance_to(paper_before)>0.2,"wind moves road debris")
+	check(life.puddles[0].visible and life.wetness>0.4,"rain forms puddles")
+	life.step(0.0,Vector3(0,0,6),false,0,0.0)
+	check(not life.puddles[0].visible,"dry weather clears puddles")
+	life.step(0.0,Vector3(39,0,39),false,0,0.0)
+	check(not life.litter[2].visible,"distant debris culled")
 	var before: Vector3 = life.birds[0].node.position
 	life.step(1.0,Vector3(4,0,5),false,0,0.0)
 	check(life.birds[0].node.visible and life.birds[0].node.position.distance_to(before)>0.2,"flock actually moves")
@@ -38,7 +59,10 @@ func run() -> void:
 	life.step(1.0,Vector3(-28,0,-18),true,0,0.0)
 	check(life.lamp_lights[0].light_energy>0.0 and life.lamp_lights[1].light_energy==0.0,"nearby lamps only")
 	life.set_reduced(true)
-	check(not life.smoke.emitting and not life.motes[0].visible and not life.birds[0].node.visible,"reduced effects")
+	check(not life.smoke.emitting and not life.motes[0].visible and not life.birds[0].node.visible and not life.litter[2].visible,"reduced effects")
+	var stopped_clock: float = life.litter_clock
+	life.step(1.0,Vector3(0,0,6),false,3,0.0)
+	check(is_equal_approx(life.litter_clock,stopped_clock),"reduced effects stop debris motion")
 	terrain.step_wind(2.0,3,true)
 	check(terrain.wind_strength<0.01,"reduced wind")
 	life.set_reduced(false)

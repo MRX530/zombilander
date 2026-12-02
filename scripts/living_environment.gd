@@ -18,6 +18,11 @@ var sound_clock: float = 3.0
 var crackle_clock: float = 1.0
 var sound_index: int = 0
 var mobile: bool = OS.has_feature("mobile")
+var litter: Array[MeshInstance3D] = []
+var puddles: Array[MeshInstance3D] = []
+var puddle_sizes: Array[Vector3] = []
+var wetness: float = 0.0
+var litter_clock: float = 0.0
 
 func mat(color: Color,glow: bool = false) -> StandardMaterial3D:
 	var value = StandardMaterial3D.new()
@@ -141,7 +146,67 @@ func setup(world) -> void:
 		lamp.shadow_enabled = false
 		lamp.light_energy = 0.0
 		lamp_lights.append(lamp)
+	setup_road_details()
 	step(0.0,Vector3(0,0,4),false,0,0.0)
+
+func setup_road_details() -> void:
+	# Two shared meshes and a small fixed budget. No physics or gameplay state.
+	var paper = QuadMesh.new()
+	paper.size = Vector2(0.29,0.19)
+	var paper_mat = mat(Color("#b5ad91"))
+	paper_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var leaf_mat = mat(Color("#756346"))
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in range(10 if mobile else 20):
+		var scrap = mesh(self,paper,Vector3.ZERO,paper_mat if i%3==0 else leaf_mat)
+		scrap.name = "WindDebris_%d" % i
+		scrap.hide()
+		litter.append(scrap)
+	var pool_shape = CylinderMesh.new()
+	pool_shape.top_radius = 0.5
+	pool_shape.bottom_radius = 0.5
+	pool_shape.height = 0.012
+	pool_shape.radial_segments = 10
+	var pool_mat = mat(Color("#414d4c"))
+	pool_mat.roughness = 0.18
+	pool_mat.metallic = 0.12
+	var positions: Array[Vector3] = [
+		Vector3(-8,0.044,5.3),Vector3(9,0.044,6.6),
+		Vector3(-0.7,0.044,10.4),Vector3(0.6,0.044,14.0),
+		Vector3(-13.3,0.044,6.4),Vector3(0.5,0.044,22.5)]
+	for i in range(4 if mobile else positions.size()):
+		var pool = mesh(self,pool_shape,positions[i],pool_mat)
+		pool.name = "RainPuddle_%d" % i
+		pool.rotation.y = float(i)*0.83
+		puddle_sizes.append(Vector3(1.2+float(i%3)*0.22,1.0,0.52+float(i%2)*0.25))
+		pool.hide()
+		puddles.append(pool)
+
+func step_road_details(delta: float,player: Vector3,weather: int) -> void:
+	var wind_speed = [0.65,0.40,1.0,1.8][clampi(weather,0,3)]
+	if not reduced:
+		litter_clock += delta*float(wind_speed)
+	for i in range(litter.size()):
+		var scrap = litter[i]
+		# Stay within the existing clear roads, including the fence openings.
+		var t = fposmod(litter_clock*0.045+float(i)*0.173,1.0)
+		var lane = sin(litter_clock*1.7+float(i)*2.4)*0.43
+		var lift = 0.10+0.12*pow(maxf(0.0,sin(litter_clock*3.0+float(i))),3.0)
+		var pos = Vector3(lerpf(-15.0,15.0,t),lift,6.0+lane)
+		if i%2==1:
+			pos = Vector3(lane,lift,lerpf(8.0,25.0,t))
+		scrap.position = pos
+		scrap.rotation = Vector3(-PI*0.5+sin(litter_clock*4.0+float(i))*0.35,litter_clock*0.8+float(i),0)
+		var fade = clampf(minf(t,1.0-t)*12.0,0.0,1.0)
+		scrap.scale = Vector3.ONE*fade
+		scrap.visible = not reduced and fade>0.05 and pos.distance_to(player)<18.0
+	var target = 1.0 if weather>=2 else 0.0
+	wetness = lerpf(wetness,target,1.0-exp(-delta*0.8)) if delta>0.0 else target
+	for i in range(puddles.size()):
+		var pool = puddles[i]
+		var size = puddle_sizes[i]
+		pool.scale = Vector3(size.x*maxf(0.02,wetness),1.0,size.z*maxf(0.02,wetness))
+		pool.visible = wetness>0.05 and pool.position.distance_to(player)<24.0
 
 func set_reduced(value: bool) -> void:
 	reduced = value
@@ -149,12 +214,14 @@ func set_reduced(value: bool) -> void:
 		smoke.emitting = false
 		for bird in birds: bird.node.hide()
 		for mote in motes: mote.hide()
+		for scrap in litter: scrap.hide()
 
 func set_paused(value: bool) -> void:
 	smoke.speed_scale = 0.0 if value else 1.0
 
 func step(delta: float,player: Vector3,night: bool,weather: int,dusk_value: float) -> void:
 	clock += delta
+	step_road_details(delta,player,weather)
 	dusk = clampf(dusk_value,0.0,1.0)
 	var target = 1.0 if night else dusk*0.65
 	night_mix = lerpf(night_mix,target,1.0-exp(-2.0*delta)) if delta>0.0 else target

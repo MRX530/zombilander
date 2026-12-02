@@ -159,13 +159,14 @@ func build() -> void:
 		box(Vector3(x,0.025,z),Vector3(1.8,0.05,2.3),Color("#394632"),false)
 	terrain = Terrain.new()
 	add_child(terrain)
-	terrain.populate(HOUSE,BENCH,[])
 	detail = Detail.new()
 	add_child(detail)
 	detail.setup(self)
 	living = Living.new()
 	add_child(living)
 	living.setup(self)
+	# Populate after static props register their collision footprints.
+	terrain.populate(HOUSE,BENCH,[],solid_rects)
 	set_night(false)
 
 func add_obstacle(label: String,center: Vector3,size: Vector3) -> StaticBody3D:
