@@ -24,18 +24,23 @@ func set_world_rects(rects: Array) -> void:
 
 static func build_mesh(extra: Array = []) -> NavigationMesh:
 	var mesh = NavigationMesh.new()
-	var rects = [[Arena.HOUSE,Vector2(3.5,3.0)],[Arena.BENCH,Vector2(1.5,1.0)]]
-	for rect in extra:
-		rects.append([rect[0],rect[1]+Vector2.ONE*0.08])
+	# Align cuts with the navigation server's 0.25m quantization. Very
+	# narrow cells formerly collapsed when the server merged polygon edges.
+	var rects: Array = []
+	var raw = [[Arena.HOUSE,Vector2(3.5,3.0)],[Arena.BENCH,Vector2(1.5,1.0)]]+extra
 	var xs: Array[float] = [-Arena.LIMIT,Arena.LIMIT]
 	var zs: Array[float] = [-Arena.LIMIT,Arena.LIMIT]
-	for rect in rects:
+	for rect in raw:
 		var center: Vector3 = rect[0]
-		var half: Vector2 = rect[1]
-		for sign_value in [-1.0,1.0]:
-			var xx = clampf(center.x+sign_value*half.x,-Arena.LIMIT,Arena.LIMIT)
-			var zz = clampf(center.z+sign_value*half.y,-Arena.LIMIT,Arena.LIMIT)
+		var half: Vector2 = rect[1]+Vector2.ONE*0.08
+		var left = clampf(floorf((center.x-half.x)*4.0)/4.0,-Arena.LIMIT,Arena.LIMIT)
+		var right = clampf(ceilf((center.x+half.x)*4.0)/4.0,-Arena.LIMIT,Arena.LIMIT)
+		var front = clampf(floorf((center.z-half.y)*4.0)/4.0,-Arena.LIMIT,Arena.LIMIT)
+		var back = clampf(ceilf((center.z+half.y)*4.0)/4.0,-Arena.LIMIT,Arena.LIMIT)
+		rects.append([Vector3((left+right)*0.5,0,(front+back)*0.5),Vector2((right-left)*0.5,(back-front)*0.5)])
+		for xx in [left,right]:
 			if not xs.has(xx): xs.append(xx)
+		for zz in [front,back]:
 			if not zs.has(zz): zs.append(zz)
 	xs.sort()
 	zs.sort()
