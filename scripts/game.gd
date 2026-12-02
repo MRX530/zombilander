@@ -162,6 +162,8 @@ func _ready() -> void:
 	district = District.new()
 	add_child(district)
 	district.setup(self)
+	# Scatter only after every district and arena obstacle is registered.
+	arena.terrain.populate(Arena.HOUSE,Arena.BENCH,[],district.walls+arena.solid_rects)
 	ai_navigation.set_world_rects(district.walls+arena.solid_rects)
 	faction_world = FactionWorld.new()
 	add_child(faction_world)

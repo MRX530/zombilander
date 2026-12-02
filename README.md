@@ -49,3 +49,6 @@ Viento animado en césped y copas, zonas de hierba irregular, fogata sólida con
 
 ### MVP 1.6.1 — detalle ambiental
 Vegetación y piedras pequeñas excluyen los obstáculos registrados y el camino norte; residuos livianos se mueven por los caminos según el viento, con límites móviles, distancia de visualización y respeto a efectos reducidos. Charcos decorativos aparecen con la lluvia y se reducen al secarse. No añaden colisiones, recursos, enemigos ni cambios de dificultad. Pruebas de integración amplían la cobertura del ambiente.
+
+### Base del futuro mundo abierto (experimental, no jugable)
+`open_world/chunk_world.gd` implementa chunks lógicos de 32 m deterministas por semilla, ventana de carga configurable y presupuesto de generación por actualización. Cada chunk genera una población finita; el ruido de personas, peleas y disparos atrae individuos existentes, sin oleadas ni regeneración por ruido. Los zombis migran entre chunks activos y las bajas se conservan al descargar y restaurar datos. Por defecto se simulan 25 chunks; radio 1 para un futuro perfil móvil (9). Los datos aún no instancian terrenos ni personajes 3D, no tienen navegación de obstáculos, guardado en disco ni simulación lejana. La precisión de coordenadas a grandes distancias requerirá origen flotante antes de un mundo realmente extenso. No afecta el modo hordas.

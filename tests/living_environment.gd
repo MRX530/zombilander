@@ -26,11 +26,9 @@ func run() -> void:
 	for prop in game.arena.solid_props:
 		check(not terrain.scatter_allowed(prop.rect[0],game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects),"vegetation excludes "+prop.label)
 	check(not terrain.scatter_allowed(Vector3(0,0,-22),game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects),"north road stays clear")
-	var grass_batch = terrain.get_child(0) as MultiMeshInstance3D
-	var clear_grass = true
-	for i in range(grass_batch.multimesh.instance_count):
-		var p: Vector3 = grass_batch.multimesh.get_instance_transform(i).origin
-		if not terrain.scatter_allowed(p,game.arena.HOUSE,game.arena.BENCH,[],game.arena.solid_rects):
+	var clear_grass = not terrain.grass_positions.is_empty()
+	for p in terrain.grass_positions:
+		if not terrain.scatter_allowed(p,game.arena.HOUSE,game.arena.BENCH,[],game.district.walls+game.arena.solid_rects):
 			clear_grass = false
 			break
 	check(clear_grass,"actual grass instances avoid registered obstacles")

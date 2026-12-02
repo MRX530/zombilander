@@ -4,6 +4,8 @@ const WIND_SHADER = preload("res://shaders/vegetation_wind.gdshader")
 var wind_materials: Array[ShaderMaterial] = []
 var wind_clock: float = 0.0
 var wind_strength: float = 0.45
+# Retain the generated positions for headless validation (dummy rendering cannot read MultiMesh transforms reliably).
+var grass_positions: PackedVector3Array = PackedVector3Array()
 
 func wind_material(canopy: bool = false) -> ShaderMaterial:
 	var mat = ShaderMaterial.new()
@@ -113,6 +115,9 @@ func populate(house: Vector3,bench: Vector3,camps: Array,solids: Array = []) -> 
 			var scale_value = rng.randf_range(0.7,1.45)
 			grass_transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
 			grass_colors.append(Color("#506042").lerp(Color("#9ca46a"),rng.randf()))
+	grass_positions.clear()
+	for transform in grass_transforms:
+		grass_positions.append(transform.origin)
 	batch(grass_mesh(),grass_transforms,grass_colors)
 	var stone = SphereMesh.new()
 	stone.radial_segments = 7
