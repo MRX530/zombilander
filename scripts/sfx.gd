@@ -21,6 +21,10 @@ func _ready() -> void:
 	streams["reload"] = make_sound(0.18,390.0,180.0,0.40)
 	streams["dodge"] = make_sound(0.16,115.0,65.0,0.35)
 	streams["step"] = make_sound(0.095,95.0,55.0,0.85)
+	streams["birds"] = make_nature(0)
+	streams["insects"] = make_nature(1)
+	streams["fire"] = make_nature(2)
+	streams["creak"] = make_nature(3)
 	for i in range(8):
 		var voice = AudioStreamPlayer.new()
 		voice.volume_db = -14.0
@@ -64,11 +68,12 @@ func play_effect(kind: String) -> void:
 	voice.pitch_scale = rng.randf_range(0.92,1.08)
 	voice.play()
 
-func play_at(kind: String,pos: Vector3) -> void:
+func play_at(kind: String,pos: Vector3,volume: float = -12.0) -> void:
 	if not streams.has(kind) or spatial.is_empty(): return
 	var voice = spatial[spatial_cursor]
 	spatial_cursor = (spatial_cursor+1)%spatial.size()
 	voice.global_position = pos
+	voice.volume_db = volume
 	voice.stream = streams[kind]
 	voice.pitch_scale = rng.randf_range(0.9,1.1)
 	voice.play()
@@ -115,3 +120,40 @@ func set_paused(value: bool) -> void:
 	for voice in voices: voice.stream_paused = value
 	for voice in spatial: voice.stream_paused = value
 	for voice in [wind,rain,drone]: voice.stream_paused = value
+
+func make_nature(kind: int) -> AudioStreamWAV:
+	var generator = RandomNumberGenerator.new()
+	generator.seed = 951+kind
+	var duration = [1.05,1.40,0.75,1.20][kind]
+	var count = int(float(duration)*RATE)
+	var data = PackedByteArray()
+	data.resize(count*2)
+	var phase_angle = 0.0
+	var filtered = 0.0
+	for i in range(count):
+		var time = float(i)/RATE
+		var fraction = float(i)/count
+		var noise = generator.randf_range(-1.0,1.0)
+		filtered = lerpf(filtered,noise,0.09)
+		var envelope = minf(1.0,time*22.0)*minf(1.0,(1.0-fraction)*12.0)
+		var sample = 0.0
+		match kind:
+			0:
+				var chirp = fmod(time,0.34)
+				var gate = sin(PI*clampf(chirp/0.19,0.0,1.0))
+				phase_angle += TAU*(1950.0+900.0*sin(chirp*19.0))/RATE
+				sample = (sin(phase_angle)*0.7+sin(phase_angle*2.0)*0.12)*gate
+			1:
+				var gate = pow(maxf(0.0,sin(TAU*8.0*time)),4.0)
+				sample = sin(TAU*3200.0*time)*gate*0.36
+			2:
+				sample = filtered*0.25+noise*pow(maxf(0.0,sin(time*42.0+sin(time*21.0))),18.0)*0.55
+			3:
+				phase_angle += TAU*(95.0+35.0*sin(time*8.0))/RATE
+				sample = (sin(phase_angle)*0.23+filtered*0.8)*sin(PI*fraction)
+		data.encode_s16(i*2,int(clampf(sample*envelope,-1.0,1.0)*19000.0))
+	var stream = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	return stream

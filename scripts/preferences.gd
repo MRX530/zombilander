@@ -45,6 +45,7 @@ func apply(game) -> void:
 	game.arena.environment.adjustment_contrast = 1.20 if values.contrast else 1.06
 	game.combat_fx.enabled = not values.reduced_fx and values.quality>0
 	game.district.weather_particles = values.quality>0 and not values.reduced_fx
+	game.arena.living.set_reduced(values.reduced_fx or values.quality==0)
 	game.touch_controls.auto_attack = values.auto_attack
 	game.touch_controls.floating_sticks = values.floating
 	game.touch_controls.sensitivity = [0.80,1.0,1.25][values.sensitivity]

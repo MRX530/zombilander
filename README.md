@@ -43,3 +43,6 @@ Four survivors and three zombie meshes selected from the CC0 Zombie Apocalypse K
 
 ### MVP 1.5.1 — solid environment
 Replaced incomplete procedural cars with three full CC0 vehicles (pickup, sports car, truck). Shared physical and navigation footprints for cars, barrels, crates, lamps, fixed fence rails, furniture and supply chests; explicit walkable fence openings. Projectiles and melee respect obstacles. Legacy player/companion positions and loot are relocated if obstructed. Small grass/pebbles, ground markings and pickups remain non-solid intentionally. Static navigation mesh includes obstacle cutouts and cached paths. Vehicle meshes are static scenery, not drivable.
+
+### MVP 1.6 — ambiente vivo
+Viento animado en césped y copas, zonas de hierba irregular, fogata sólida con fuego/humo y luz pulsante, farolas activas al anochecer, aves diurnas y luciérnagas nocturnas, transición de luz en los últimos 22 segundos de preparación, audio ambiental original sintetizado y patrulla de compañeros sin tareas. Efectos reducidos desactiva aves, luciérnagas y humo y suaviza el viento; límites específicos móviles. Sin nuevas facciones, amenazas diurnas ni cambios en el balance de oleadas. Efectos ambientales decorativos; la fogata no quita vida ni consume recursos.

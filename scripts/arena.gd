@@ -3,6 +3,9 @@ extends Node3D
 const Terrain = preload("res://scripts/terrain.gd")
 const Art = preload("res://scripts/art_materials.gd")
 const Detail = preload("res://scripts/scene_detail.gd")
+const Living = preload("res://scripts/living_environment.gd")
+var living: Node3D
+var terrain: Node3D
 var detail: Node3D
 var solid_rects: Array = []
 var solid_props: Array[Dictionary] = []
@@ -154,12 +157,15 @@ func build() -> void:
 		var x = -16.0 if i%2==0 else 16.0
 		var z = -15.0 + (i/2.0)*6.0
 		box(Vector3(x,0.025,z),Vector3(1.8,0.05,2.3),Color("#394632"),false)
-	var terrain = Terrain.new()
+	terrain = Terrain.new()
 	add_child(terrain)
 	terrain.populate(HOUSE,BENCH,[])
 	detail = Detail.new()
 	add_child(detail)
 	detail.setup(self)
+	living = Living.new()
+	add_child(living)
+	living.setup(self)
 	set_night(false)
 
 func add_obstacle(label: String,center: Vector3,size: Vector3) -> StaticBody3D:

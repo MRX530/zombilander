@@ -1,5 +1,24 @@
 extends Node3D
 const GROUND_SHADER = preload("res://shaders/terrain.gdshader")
+const WIND_SHADER = preload("res://shaders/vegetation_wind.gdshader")
+var wind_materials: Array[ShaderMaterial] = []
+var wind_clock: float = 0.0
+var wind_strength: float = 0.45
+
+func wind_material(canopy: bool = false) -> ShaderMaterial:
+	var mat = ShaderMaterial.new()
+	mat.shader = WIND_SHADER
+	mat.set_shader_parameter("canopy",canopy)
+	wind_materials.append(mat)
+	return mat
+
+func step_wind(delta: float,weather: int,reduced: bool) -> void:
+	wind_clock += delta
+	var strength = 0.0 if reduced else [0.45,0.25,0.8,1.35][clampi(weather,0,3)]
+	wind_strength = lerpf(wind_strength,strength,1.0-exp(-3.0*delta))
+	for mat in wind_materials:
+		mat.set_shader_parameter("wind_clock",wind_clock)
+		mat.set_shader_parameter("wind_strength",wind_strength)
 
 static func material(dark: Color, light: Color, scale_value: float = 1.0) -> ShaderMaterial:
 	var mat = ShaderMaterial.new()
@@ -55,11 +74,9 @@ func grass_mesh() -> ArrayMesh:
 		var base = lean*0.08
 		surface.add_vertex(base-side*0.045)
 		surface.add_vertex(base+side*0.045)
-		surface.add_vertex(base+Vector3(0,0.32+float(i%3)*0.055,0)+lean*0.14)
+		surface.add_vertex(base+Vector3(0,0.45+float(i%3)*0.065,0)+lean*0.14)
 	surface.generate_normals()
-	var mat = mesh_material()
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	surface.set_material(mat)
+	surface.set_material(wind_material())
 	return surface.commit()
 
 func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
@@ -81,6 +98,14 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 			var rock_scale = rng.randf_range(0.11,0.29)
 			rock_transforms.append(Transform3D(Basis(Vector3.UP,angle).scaled(Vector3(rock_scale,rock_scale*0.55,rock_scale*0.80)),p+Vector3(0,rock_scale*0.2,0)))
 			rock_colors.append(Color("#77786c").lerp(Color("#3a403d"),rng.randf()))
+	# Uneven patches near the refuge break up the uniform flat ground.
+	for center in [Vector3(-7,0,0),Vector3(7,0,-6),Vector3(-11,0,4),Vector3(11,0,4),Vector3(-4,0,11),Vector3(4,0,13)]:
+		for i in range(28 if OS.has_feature("mobile") else 64):
+			var pos = center+Vector3(rng.randf_range(-1.7,1.7),0.025,rng.randf_range(-1.8,1.8))
+			if not scatter_allowed(pos,house,bench,camps): continue
+			var scale_value = rng.randf_range(0.7,1.45)
+			grass_transforms.append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_value),pos))
+			grass_colors.append(Color("#506042").lerp(Color("#9ca46a"),rng.randf()))
 	batch(grass_mesh(),grass_transforms,grass_colors)
 	var stone = SphereMesh.new()
 	stone.radial_segments = 7
@@ -113,6 +138,6 @@ func populate(house: Vector3,bench: Vector3,camps: Array) -> void:
 	var foliage = SphereMesh.new()
 	foliage.radial_segments = 9
 	foliage.rings = 5
-	foliage.material = mesh_material()
+	foliage.material = wind_material(true)
 	batch(trunk,trunks,trunk_colors,true)
 	batch(foliage,leaves,leaf_colors,true)

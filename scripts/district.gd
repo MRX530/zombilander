@@ -272,8 +272,16 @@ func apply_weather(delta: float,snap: bool = false) -> void:
 	game.arena.environment.fog_light_color = Color("#65717a") if weather>=1 else Color("#505b5e")
 	sight_factor = [1.0,0.72,0.85,0.75][weather]
 	var night = game.phase==2
-	game.arena.light.light_energy = (0.48 if night else 1.18)*[1.0,0.80,0.72,0.56][weather]
-	game.arena.environment.ambient_light_energy = (0.35 if night else 0.65)*[1.0,0.9,0.8,0.7][weather]
+	var dusk = clampf(1.0-game.remaining/22.0,0.0,1.0) if game.phase==1 else 0.0
+	var sun = 0.48 if night else lerpf(1.18,0.68,dusk)
+	var ambient = 0.35 if night else lerpf(0.65,0.45,dusk)
+	game.arena.light.light_energy = sun*[1.0,0.80,0.72,0.56][weather]
+	game.arena.light.light_color = Color("#a4b9da") if night else Color("#e9d7bd").lerp(Color("#dfa37c"),dusk)
+	game.arena.environment.ambient_light_energy = ambient*[1.0,0.9,0.8,0.7][weather]
+	game.arena.porch_light.light_energy = 1.6 if night else dusk*0.8
+	game.arena.bench_light.light_energy = 1.15 if night else dusk*0.55
+	game.arena.living.step(delta,game.player.position,night,weather,dusk)
+	game.arena.terrain.step_wind(delta,weather,game.arena.living.reduced)
 	rain.position = game.player.position+Vector3(0,7,0)
 	rain.emitting = weather_particles and weather>=2 and not game.paused
 

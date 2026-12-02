@@ -394,6 +394,7 @@ func _physics_process(delta: float) -> void:
 	update_tutorial()
 	survival.step(self,delta)
 	district.step(delta)
+	arena.living.audio_step(audio_feedback,player.position,phase==Phase.NIGHT,district.weather,delta)
 	if player_hp<=0.0:
 		defeat()
 		return
@@ -1109,6 +1110,7 @@ func victory() -> void:
 	combat_fx.clear_corpses()
 	district.rain.emitting = false
 	audio_feedback.set_paused(true)
+	arena.living.set_paused(true)
 	touch_controls.update_visibility()
 	arena.set_night(false)
 	hud.show_victory()
@@ -1119,6 +1121,7 @@ func continue_endless() -> void:
 	wave += 1
 	tutorial_stage = 4
 	audio_feedback.set_paused(false)
+	arena.living.set_paused(false)
 	visual.set_frozen(false)
 	companions.freeze(false)
 	faction_world.freeze(false)
@@ -1148,6 +1151,8 @@ func defeat() -> void:
 		return
 	Checkpoint.erase(checkpoint_path)
 	phase = Phase.DEFEAT
+	arena.living.set_paused(true)
+	district.rain.emitting = false
 	cancel_melee()
 	for enemy in enemies: enemy.warning.hide()
 	audio_feedback.set_paused(true)
@@ -1173,6 +1178,7 @@ func set_paused(value: bool) -> void:
 		return
 	paused = value
 	audio_feedback.set_paused(value)
+	arena.living.set_paused(value)
 	district.rain.emitting = district.weather_particles and not value and district.weather>=2
 	desktop_attack_held = false
 	if value:

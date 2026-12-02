@@ -254,6 +254,11 @@ func decide(m: Dictionary, index: int) -> void:
 				chosen = "Recolectar"
 				m["pickup_id"] = game.pickups[pickup]["node"].get_instance_id()
 				target = game.pickups[pickup]["node"].position
+			elif policy==0 and job==0:
+				# With no work pending, survivors keep watch rather than stand
+				# indefinitely beside the player. Existing orders take priority.
+				chosen = "Patrullar"
+				target = patrol_position(int(m.get("patrol",index)))
 	if chosen=="Patrullar" and p.distance_to(target)<1.0:
 		m["patrol"] = (int(m.get("patrol",index))+1)%4
 		target = patrol_position(m["patrol"])
