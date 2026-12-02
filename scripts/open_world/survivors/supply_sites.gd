@@ -1,0 +1,38 @@
+extends RefCounted
+## Finite per-building stores; stable IDs, no automatic refill.
+var stores: Dictionary = {}
+var active: Dictionary = {}
+
+func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
+	active.clear()
+	for cell in available:
+		if not cells.has(cell): continue
+		for building in cells[cell].buildings:
+			var id: String = building.id
+			if not stores.has(id):
+				var rng = RandomNumberGenerator.new()
+				rng.seed = hash([seed_value,id,0x5b23])
+				var bonus: int = 4 if building.kind!="house" else 0
+				stores[id] = {"food":rng.randi_range(1,4)+bonus,"water":rng.randi_range(1,4)+bonus}
+			var front: Vector2 = building.facing
+			var footprint: Vector2 = building.footprint
+			var depth: float = footprint.x*0.5 if absf(front.x)>0.5 else footprint.y*0.5
+			var point: Vector2 = building.position+front*(depth+1.25)
+			active[id] = {"position":point,"cell":cell}
+
+func nearest(position: Vector2,resource: String) -> String:
+	var best: String = ""
+	var distance: float = INF
+	for id in active:
+		if int(stores[id].get(resource,0))<=0: continue
+		var p: Vector2 = active[id].position
+		var d: float = position.distance_squared_to(p)
+		if d<distance:
+			best = id
+			distance = d
+	return best
+
+func take(id: String,resource: String) -> bool:
+	if not active.has(id) or not stores.has(id) or int(stores[id].get(resource,0))<=0: return false
+	stores[id][resource] -= 1
+	return true

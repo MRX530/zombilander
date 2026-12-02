@@ -1,0 +1,139 @@
+extends RefCounted
+## Separate survivor state; visited origins and actor IDs prevent respawns.
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
+const Needs = preload("res://scripts/open_world/survivors/needs.gd")
+const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
+const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
+const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
+var world_seed: int
+var active: Dictionary = {}
+var dormant: Dictionary = {}
+var visited: Dictionary = {}
+var supplies = Supplies.new()
+var attacks: Array[String] = []
+var activity_clock: float = 0.0
+var last_cells: Array = []
+
+func _init(seed_value: int = 1) -> void:
+	world_seed = seed_value
+
+func sync(world: WorldModel,available: Dictionary) -> void:
+	var cells: Array = available.keys()
+	if cells==last_cells: return
+	last_cells = cells.duplicate()
+	supplies.sync(world.active,available,world_seed)
+	for id in active.keys():
+		var cell: Vector2i = Grid.cell_at(active[id].position)
+		if not available.has(cell):
+			if not dormant.has(cell): dormant[cell] = {}
+			dormant[cell][id] = active[id]
+			active.erase(id)
+	for cell in cells:
+		if dormant.has(cell):
+			for id in dormant[cell]: active[id] = dormant[cell][id]
+			dormant.erase(cell)
+		if visited.has(cell) or not world.active.has(cell): continue
+		visited[cell] = true
+		var buildings: Array = world.active[cell].buildings
+		if buildings.is_empty(): continue
+		var rng = RandomNumberGenerator.new()
+		rng.seed = hash([world_seed,cell.x,cell.y,0x7c31])
+		if rng.randf()>0.65: continue
+		var building: Dictionary = buildings[0]
+		var home: Vector2 = supplies.active[building.id].position
+		var group: String = "group:%d:%d" % [cell.x,cell.y]
+		for i in range(rng.randi_range(1,2)):
+			var id: String = "human:%d:%d:%d" % [cell.x,cell.y,i]
+			var position: Vector2 = home+Vector2(-building.facing.y,building.facing.x)*float(i)*0.85
+			if not available.has(Grid.cell_at(position)): position = home
+			active[id] = Traits.create(world_seed,id,position,home,group)
+
+func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var distance: float = 81.0
+	for cell in world.active:
+		for id in world.active[cell].zombies:
+			var actor: Dictionary = world.active[cell].zombies[id]
+			var d: float = p.distance_squared_to(actor.position)
+			if d<distance:
+				best = {"id":id,"cell":cell,"position":actor.position}
+				distance = d
+	return best
+
+func targets() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for id in active:
+		if active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
+	return result
+
+func hurt(id: String,damage: float) -> void:
+	if not active.has(id) or damage<=0.0: return
+	active[id].hp = maxf(0.0,float(active[id].hp)-damage)
+	if active[id].hp<=0.0: active.erase(id)
+
+func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
+	var dt: float = clampf(delta,0.0,0.25)
+	if dt<=0.0: return
+	attacks.clear()
+	activity_clock -= dt
+	var report: bool = activity_clock<=0.0
+	if report: activity_clock = 0.9
+	var line: Callable = context.get("line_clear",Callable())
+	var steer: Callable = context.get("steer",Callable())
+	var noisy: Dictionary = {}
+	for id in active.keys():
+		var actor: Dictionary = active[id]
+		actor.clock += dt
+		actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
+		Needs.advance(actor,dt)
+		if actor.hp<=0.0:
+			active.erase(id)
+			continue
+		Needs.consume(actor)
+		var p: Vector2 = actor.position
+		var threat: Dictionary = nearest_threat(world,p)
+		var threat_position: Vector2 = threat.get("position",Vector2.INF)
+		var allies: int = 0
+		for other_id in active:
+			if other_id==id: continue
+			var other: Dictionary = active[other_id]
+			if other.group==actor.group and p.distance_to(other.position)<5.0:
+				allies += 1
+				Decisions.share(actor,other)
+				Decisions.aid(actor,other)
+		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies)
+		actor.task = decision.task
+		actor.goal = decision.goal
+		if actor.task=="rest" and p.distance_to(actor.goal)<1.0:
+			Needs.rest(actor,dt)
+		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
+			var resource: String = decision.resource
+			if supplies.take(decision.site,resource): actor[resource] += 1
+		elif actor.task=="fight" and p.distance_to(threat_position)<1.8 and (not line.is_valid() or bool(line.call(p,threat_position))):
+			if actor.cooldown<=0.0:
+				ZombieCombat.hurt(world.state,threat.cell,threat.id,18.0+float(actor.skill)*12.0)
+				actor.cooldown = 1.15
+				attacks.append(id)
+				world.report_activity(p,allies+1,true)
+			if p.distance_squared_to(threat_position)>0.001: actor.facing = (threat_position-p).normalized()
+		else:
+			var speed: float = 3.3 if actor.task=="flee" else 1.8
+			var goal: Vector2 = actor.goal
+			var next: Vector2 = steer.call(p,goal,actor,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
+			if available.has(Grid.cell_at(next)):
+				if next.distance_squared_to(p)>0.000001: actor.facing = (next-p).normalized()
+				actor.position = next
+		if report and actor.task!="rest":
+			var cell: Vector2i = Grid.cell_at(actor.position)
+			if not noisy.has(cell): noisy[cell] = {"count":0,"sum":Vector2.ZERO,"fighting":false}
+			noisy[cell].count += 1
+			noisy[cell].sum += actor.position
+			noisy[cell].fighting = bool(noisy[cell].fighting) or actor.task=="fight"
+	for cell in noisy:
+		var event: Dictionary = noisy[cell]
+		world.report_activity(event.sum/float(event.count),event.count,event.fighting)
+
+func snapshot() -> Dictionary:
+	return {"version":1,"seed":world_seed,"active":active.duplicate(true),"dormant":dormant.duplicate(true),"visited":visited.duplicate(true),"stores":supplies.stores.duplicate(true)}
