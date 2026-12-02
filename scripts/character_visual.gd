@@ -37,6 +37,10 @@ var asset_path: String = ""
 var native_rig: bool = false
 var animation_debt: float = 0.0
 var imported_weapon: Node3D
+# Authored WoodenBat_Saw attachment relative to Middle1.L in matt.gltf.
+# Standalone melee meshes use the same +Z shaft and grip-local origin.
+const NATIVE_GRIP_OFFSET = Vector3(0.01157086,0.10461412,-0.04577640)
+const NATIVE_GRIP_ROTATION = Quaternion(0.43331832,0.55688697,0.43980914,0.55558991)
 
 func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 	zombie = is_zombie
@@ -112,7 +116,12 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 			if "hand" in bone_name and ("right" in bone_name or bone_name.ends_with(".r") or bone_name.ends_with("_r")) and not "finger" in bone_name:
 				hand_index = i
 				break
-		if native_rig and hand_index<0: hand_index = skeleton.find_bone("Middle1.L")
+		if native_rig and not zombie:
+			# The pack authors its held props and Slash/Stab clips for the left grip.
+			var authored_grip: int = skeleton.find_bone("Middle1.L")
+			if authored_grip>=0:
+				hand_index = authored_grip
+				skeleton.skeleton_updated.connect(_update_native_weapon_grip)
 	set_variant(variant_id if not zombie else 4+variant_id%4)
 	if not zombie:
 		bat = MeshInstance3D.new()
@@ -241,9 +250,16 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 		imported_weapon.position = hand
 		imported_weapon.rotation = Vector3(0.8+swing*0.75,0,swing*1.2*alternate)
 		if weapon_kind==1: imported_weapon.rotation = Vector3(0.55+swing*1.65,0,swing*0.28)
-		if native_rig and skeleton!=null and hand_index>=0:
-			var grip = global_transform.affine_inverse()*skeleton.global_transform*skeleton.get_bone_global_pose(hand_index)
-			imported_weapon.transform = Transform3D(grip.basis.orthonormalized(),grip.origin)
+		_update_native_weapon_grip()
+
+## Follow the final skeleton pose, including animation LOD/manual sampling.
+## Keep the prop scale independent from the character normalization.
+func _update_native_weapon_grip() -> void:
+	if not native_rig or zombie or skeleton==null or hand_index<0 or not is_instance_valid(imported_weapon): return
+	if skeleton.get_bone_name(hand_index)!=&"Middle1.L": return
+	var grip: Transform3D = global_transform.affine_inverse()*skeleton.global_transform*skeleton.get_bone_global_pose(hand_index)
+	var basis: Basis = grip.basis.orthonormalized()*Basis(NATIVE_GRIP_ROTATION.normalized())
+	imported_weapon.transform = Transform3D(basis,grip*NATIVE_GRIP_OFFSET)
 
 func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
 	attack_style = style
@@ -294,6 +310,7 @@ func prop_box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> Mesh
 
 func set_weapon(kind: int) -> void:
 	if is_instance_valid(imported_weapon):
+		imported_weapon.hide()
 		imported_weapon.queue_free()
 		imported_weapon = null
 	weapon_kind = kind
@@ -323,8 +340,11 @@ func set_weapon(kind: int) -> void:
 					var extent = maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
 					if extent>0.001:
 						prop.scale *= (1.75 if kind==3 else 0.82)/extent
-						prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
+						# Do not recenter authored grip-origin assets on the native rig.
+						if not native_rig or skeleton==null or hand_index<0 or skeleton.get_bone_name(hand_index)!=&"Middle1.L":
+							prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
 				imported_weapon.position = Vector3(-0.48,0.85,0.28)
+				_update_native_weapon_grip()
 				bat.hide()
 	if kind==0 or (kind==3 and is_instance_valid(imported_weapon)):
 		return

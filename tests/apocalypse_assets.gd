@@ -19,9 +19,21 @@ func run() -> void:
 		root.add_child(actor)
 		check(actor.configure(false,kind) and actor.native_rig,"survivor imported %d"%kind)
 		check(actor.skeleton!=null and actor.walk_clip!=&"" and actor.weapon_clips[0]!=&"","survivor animated")
-		check(is_instance_valid(actor.imported_weapon),"imported bat")
-		actor.set_weapon(1)
-		check(is_instance_valid(actor.imported_weapon),"imported axe")
+		check(actor.hand_index>=0 and actor.skeleton.get_bone_name(actor.hand_index)==&"Middle1.L","authored left grip")
+		for weapon in [0,1,3]:
+			actor.set_weapon(weapon)
+			check(is_instance_valid(actor.imported_weapon),"imported melee weapon %d"%weapon)
+			if not is_instance_valid(actor.imported_weapon): continue
+			check(actor.imported_weapon.get_child(0).position.is_zero_approx(),"asset retains grip origin")
+			actor.strike(weapon,0.3,0.38)
+			for phase in [0.0,0.15,0.30,0.50]:
+				actor.sync_melee_phase(phase,0.3,0.68)
+				actor.animate(false,0.0)
+				var bone: Transform3D = actor.global_transform.affine_inverse()*actor.skeleton.global_transform*actor.skeleton.get_bone_global_pose(actor.hand_index)
+				var expected: Vector3 = bone*Visual.NATIVE_GRIP_OFFSET
+				var expected_axis: Vector3 = (bone.basis.orthonormalized()*Basis(Visual.NATIVE_GRIP_ROTATION.normalized())).z
+				check(actor.imported_weapon.position.distance_to(expected)<0.001,"grip follows pose")
+				check(actor.imported_weapon.basis.z.dot(expected_axis)>0.999,"shaft follows authored rotation")
 		actor.queue_free()
 	await process_frame
 	print("Apocalypse assets: ",failures," failures")
