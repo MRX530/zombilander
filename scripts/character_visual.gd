@@ -35,6 +35,8 @@ var weapon_clips: Array[StringName] = [&"", &"", &""]
 var active_attack_clip: StringName
 var asset_path: String = ""
 var native_rig: bool = false
+var illustrated_player: bool = false
+static var ink_pass: ShaderMaterial
 var animation_debt: float = 0.0
 var imported_weapon: Node3D
 # Authored WoodenBat_Saw attachment relative to Middle1.L in matt.gltf.
@@ -145,6 +147,31 @@ func set_variant(index: int) -> void:
 	var tint: Color = tints[posmod(index,tints.size())]
 	for i in range(mesh_materials.size()):
 		mesh_materials[i].albedo_color = original_tints[i]*tint
+
+## Open-world player only. Existing skinning, animation and grip transforms
+## are unchanged. Do not duplicate NPC render passes or shared source materials.
+func set_illustrated_player(enabled: bool) -> void:
+	illustrated_player = enabled
+	if ink_pass==null and enabled:
+		ink_pass = ShaderMaterial.new()
+		ink_pass.shader = preload("res://shaders/open_world_actor_outline.gdshader")
+	for mat in mesh_materials:
+		mat.next_pass = ink_pass if enabled and mat.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED else null
+		mat.rim_enabled = enabled
+		mat.rim = 0.22
+		mat.rim_tint = 0.30
+	if is_instance_valid(imported_weapon): style_held_prop(imported_weapon,enabled)
+
+func style_held_prop(prop: Node3D,enabled: bool) -> void:
+	for child in prop.find_children("*","MeshInstance3D",true,false):
+		var part = child as MeshInstance3D
+		if part.mesh==null: continue
+		for i in range(part.mesh.get_surface_count()):
+			var original = part.get_active_material(i)
+			if original is StandardMaterial3D and original.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
+				var styled = original.duplicate() as StandardMaterial3D
+				styled.next_pass = ink_pass if enabled else null
+				part.set_surface_override_material(i,styled)
 
 func react_hit() -> void:
 	hit_timer = 0.18
@@ -349,6 +376,7 @@ func set_weapon(kind: int) -> void:
 							prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
 				imported_weapon.position = Vector3(-0.48,0.85,0.28)
 				_update_native_weapon_grip()
+				if illustrated_player: style_held_prop(imported_weapon,true)
 				bat.hide()
 	if kind==0 or (kind==3 and is_instance_valid(imported_weapon)):
 		return

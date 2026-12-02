@@ -20,6 +20,13 @@ func run() -> void:
 		check(actor.configure(false,kind) and actor.native_rig,"survivor imported %d"%kind)
 		check(actor.skeleton!=null and actor.walk_clip!=&"" and actor.weapon_clips[0]!=&"","survivor animated")
 		check(actor.hand_index>=0 and actor.skeleton.get_bone_name(actor.hand_index)==&"Middle1.L","authored left grip")
+		if kind==0:
+			actor.set_illustrated_player(true)
+			var outlined: bool = false
+			for mat in actor.mesh_materials: outlined = outlined or mat.next_pass is ShaderMaterial
+			check(outlined,"selective player ink pass")
+			actor.set_illustrated_player(false)
+			for mat in actor.mesh_materials: check(mat.next_pass==null,"low quality removes ink pass")
 		actor.strike(0)
 		actor.react_hit()
 		actor.react_dodge()

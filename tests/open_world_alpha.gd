@@ -47,6 +47,7 @@ func run() -> void:
 	t.consume_fire()
 	check(not t.wants_fire(),"tap consumed exactly once")
 	var origin: Vector3 = scene.player.position
+	check(is_equal_approx(scene.camera.size,scene.EXTERIOR_CAMERA_SIZE),"exterior camera framing")
 	var center: Vector2 = scene.camera.unproject_position(origin)
 	for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN,Vector2(1,-1).normalized(),Vector2(-1,1).normalized()]:
 		var world: Vector3 = ScreenInput.world_direction(scene.camera,axis)

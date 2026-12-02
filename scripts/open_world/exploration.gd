@@ -91,6 +91,7 @@ var world: WorldModel
 var presenter: Presenter
 var player: Explorer
 var camera: Camera3D
+const EXTERIOR_CAMERA_SIZE: float = 21.5
 var status: Label
 
 func _ready() -> void:
@@ -164,6 +165,7 @@ func _ready() -> void:
 	player_visual = Visual.new()
 	player.add_child(player_visual)
 	player_visual.configure(false,0)
+	player_visual.set_illustrated_player(true)
 	if int(survival.weapon_profile().kind)!=0: player_visual.set_weapon(int(survival.weapon_profile().kind))
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
@@ -206,7 +208,7 @@ func _ready() -> void:
 	add_child(sun)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 24
+	camera.size = EXTERIOR_CAMERA_SIZE
 	add_child(camera)
 	camera.current = true
 	var overlay = CanvasLayer.new()
@@ -275,6 +277,7 @@ func apply_quality() -> void:
 	var mobile: bool = OS.has_feature("mobile")
 	get_viewport().scaling_3d_scale = quality.render_scale(mobile)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if quality.level==Quality.Level.HIGH else Viewport.MSAA_DISABLED
+	player_visual.set_illustrated_player(quality.level>Quality.Level.LOW)
 	sun.shadow_enabled = quality.level>Quality.Level.LOW
 	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
@@ -312,7 +315,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX-art-pass-02","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX-art-pass-03","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -725,7 +728,7 @@ func leave_interior() -> void:
 	player.velocity = Vector3.ZERO
 	player.motion.reset()
 	_clear_attack_input()
-	camera.size = 24.0
+	camera.size = EXTERIOR_CAMERA_SIZE
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.show()
 	sync_transport()
 	visual_fx.contacts.show()
