@@ -128,9 +128,11 @@ func show_menu(best: int) -> void:
 	heading("Récord: %d oleadas" % best,16)
 	heading("Recoge materiales de día. Defiende de noche.",15)
 	heading("WASD · Shift · Clic · Rueda: zoom",14)
-	action("Fácil",func(): game.start_game(0))
-	action("Normal",func(): game.start_game(1))
-	action("Difícil",func(): game.start_game(2))
+	if game.has_checkpoint():
+		action("Continuar partida guardada",func(): game.resume_game())
+	action("Nueva partida · Fácil",func(): game.start_game(0))
+	action("Nueva partida · Normal",func(): game.start_game(1))
+	action("Nueva partida · Difícil",func(): game.start_game(2))
 	action("Salir",func(): get_tree().quit())
 
 func show_game() -> void:
@@ -145,7 +147,9 @@ func show_pause(value: bool) -> void:
 	clear_menu()
 	heading("PAUSA")
 	action("Continuar",func(): game.set_paused(false))
-	action("Abandonar partida",func(): game.restart())
+	if game.phase == 1:
+		action("Guardar y salir",func(): game.save_and_exit())
+	action("Volver al menú (último guardado)",func(): game.restart())
 
 func show_defeat(wave: int,kills: int) -> void:
 	clear_menu()

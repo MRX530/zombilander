@@ -8,6 +8,7 @@ const SFX = preload("res://scripts/sfx.gd")
 const Director = preload("res://scripts/wave_director.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Companions = preload("res://scripts/companions.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
 enum Phase { MENU, DAY, NIGHT, DEFEAT, ERROR }
 
 var arena
@@ -35,6 +36,7 @@ var spawn_slot: int = 0
 var factions = Factions.new()
 var companions
 var bosses_defeated: int = 0
+var checkpoint_path: String = Checkpoint.DEFAULT_PATH
 var spawn_clock: float = 0
 var attack_clock: float = 0
 var enemies: Array[Dictionary] = []
@@ -111,6 +113,7 @@ func start_game(level: int) -> void:
 	difficulty = clampi(level,0,2)
 	companions.recruit()
 	begin_day()
+	save_checkpoint()
 	hud.show_game()
 
 func begin_day() -> void:
@@ -134,7 +137,7 @@ func begin_day() -> void:
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		add_pickup(p, i%3==0)
-	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. +2 madera, +1 metal, +20 vida.")
+	notify("Recoge recursos. Prepara la casa." if wave == 1 else "Oleada superada. Nuevo día y recompensas recibidas.")
 
 func begin_night() -> void:
 	if phase != Phase.DAY or paused:
@@ -636,8 +639,10 @@ func finish_wave() -> void:
 	companions.dawn()
 	wave += 1
 	begin_day()
+	save_checkpoint()
 
 func defeat() -> void:
+	Checkpoint.erase(checkpoint_path)
 	phase = Phase.DEFEAT
 	aim_marker.hide()
 	visual.set_frozen(true)
@@ -658,6 +663,74 @@ func set_paused(value: bool) -> void:
 	for e in enemies:
 		e["visual"].set_frozen(value)
 	hud.show_pause(value)
+
+func refresh_forecast() -> void:
+	if phase == Phase.DAY:
+		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count())
+
+func has_checkpoint() -> bool:
+	return not Checkpoint.read(checkpoint_path).is_empty()
+
+func save_checkpoint() -> bool:
+	if phase != Phase.DAY:
+		return false
+	return Checkpoint.write(Checkpoint.capture(self),checkpoint_path)
+
+func save_and_exit() -> void:
+	if save_checkpoint():
+		restart()
+	else:
+		notify("No se pudo guardar la partida.")
+		set_paused(false)
+
+func resume_game() -> bool:
+	if phase!=Phase.MENU or not models_ready:
+		return false
+	var data = Checkpoint.read(checkpoint_path)
+	if data.is_empty():
+		return false
+	for item in data.members:
+		if not companions.recruit(item.faction):
+			phase = Phase.ERROR
+			hud.show_error("No se pudo restaurar un compañero.")
+			return false
+		var member = companions.members.back()
+		member["hp"] = float(item.hp)
+		member["morale"] = float(item.morale)
+		member["node"].position = Vector3(item.p.x,0,item.p.z)
+		companions.refresh_label(member)
+	wave = data.wave
+	difficulty = data.difficulty
+	wood = data.wood
+	metal = data.metal
+	kills = data.kills
+	house_level = data.house_level
+	bat_level = data.bat_level
+	bosses_defeated = data.bosses
+	player_hp = data.hp
+	house_max = 150.0+45.0*house_level
+	house_hp = data.house_hp
+	remaining = data.remaining
+	stamina = data.stamina
+	exhausted = stamina<=0.0
+	player.position = Vector3(data.position.x,0,data.position.z)
+	wave_seed = data.seed
+	factions.reputation.assign(data.reputation)
+	factions.traded_wave = data.traded
+	companions.policy = data.policy
+	for level in range(1,mini(house_level,4)+1):
+		arena.reinforce(level)
+	for trap in data.traps:
+		var node = arena.make_trap(trap.p)
+		traps.append({"node":node,"charges":trap.charges,"cooldown":0.0})
+	for item in data.pickups:
+		add_pickup(item.p,item.metal,item.loot)
+	phase = Phase.DAY
+	refresh_forecast()
+	arena.set_night(false)
+	notify("Partida recuperada.")
+	hud.show_game()
+	return true
 
 func restart() -> void:
 	get_tree().reload_current_scene()

@@ -17,3 +17,5 @@ Alpha scope: one house exterior, one player, three zombie variants using the sam
 Enemy attacks have a short visible wind-up and can miss when the survivor moves away. Zombie steering avoids the workbench, and focus loss pauses gameplay.
 
 Alpha 0.3: autonomous companions gather, repair, fight, retreat and recover. C cycles policy; G recruits at the workbench after an alliance; 1/2/3 trade with factions. Special waves and a Colossus every five waves. Factions are currently represented by relations and trade, not physical rival settlements.
+
+Local checkpoint: autosave at dawn, optional save-and-exit during daytime, resume from menu. Nighttime quits restore the last daytime checkpoint; defeat clears it. Saves validate the schema and retain a backup.

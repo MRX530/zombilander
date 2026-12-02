@@ -2,6 +2,7 @@ extends SceneTree
 
 const Rules = preload("res://scripts/rules.gd")
 const Director = preload("res://scripts/wave_director.gd")
+const Checkpoint = preload("res://scripts/checkpoint.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -52,7 +53,10 @@ func run() -> void:
 	if not game.models_ready:
 		quit(1)
 		return
+	game.checkpoint_path = "user://smoke-checkpoint.cfg"
+	Checkpoint.erase(game.checkpoint_path)
 	game.start_game(1)
+	check(game.has_checkpoint(),"new game checkpoint")
 	check(game.phase==1,"day starts")
 	check(game.pickups.size()==12,"resource budget")
 	check(game.companions.members.size()==1,"starting companion")
@@ -84,7 +88,14 @@ func run() -> void:
 	check(game.companions.members.size()==2,"recruit added")
 	for ally in game.companions.members:
 		ally["node"].position = Vector3(-10,0,-10)
+	check(game.save_checkpoint(),"day checkpoint write")
+	var saved = Checkpoint.read(game.checkpoint_path)
+	check(saved.get("wood")==game.wood and saved.get("members",[]).size()==2,"checkpoint captures economy and roster")
+	var invalid = saved.duplicate(true)
+	invalid["wave"] = -1
+	check(not Checkpoint.valid(invalid),"reject invalid checkpoint")
 	game.begin_night()
+	check(not game.save_checkpoint(),"night checkpoint blocked")
 	check(game.pending==7,"night pending")
 	game.spawn_enemy()
 	check(game.enemies.size()==1,"zombie spawned")
@@ -133,11 +144,19 @@ func run() -> void:
 	game.pending = 0
 	game.finish_wave()
 	check(game.wave==2 and game.phase==1,"next day")
+	var resumed = scene.instantiate()
+	root.add_child(resumed)
+	resumed.set_physics_process(false)
+	resumed.checkpoint_path = game.checkpoint_path
+	check(resumed.resume_game(),"checkpoint resume")
+	check(resumed.wave==game.wave and resumed.wood==game.wood and resumed.companions.members.size()==2,"checkpoint restores state")
+	resumed.queue_free()
 	game.set_paused(true)
 	check(game.paused,"pause")
 	game.set_paused(false)
 	game.defeat()
 	check(game.phase==3,"defeat")
+	check(not game.has_checkpoint(),"defeat clears checkpoint")
 	print("Alpha smoke: %d checks, %d failures" % [checks,failures])
 	game.queue_free()
 	await process_frame

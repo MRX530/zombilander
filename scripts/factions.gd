@@ -44,6 +44,7 @@ func trade(game, index: int) -> bool:
 		var rival = 1-index
 		reputation[rival] = maxi(-100,reputation[rival]-10)
 	traded_wave = game.wave
+	game.refresh_forecast()
 	game.notify("Acuerdo con %s. Reputación +15." % NAMES[index])
 	return true
 
