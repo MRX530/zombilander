@@ -20,7 +20,7 @@ var game
 func setup(controller) -> void:
 	game = controller
 
-func recruit(faction: int = -1) -> bool:
+func recruit(faction: int = -1,selected_role: int = -1) -> bool:
 	if members.size() >= 4:
 		return false
 	var body = Node3D.new()
@@ -38,7 +38,7 @@ func recruit(faction: int = -1) -> bool:
 	label.pixel_size = 0.0048
 	label.modulate = Color("#8ed5f2")
 	body.add_child(label)
-	var role = clampi(faction+1,0,3)
+	var role = clampi(faction+1 if selected_role<0 else selected_role,0,3)
 	visual.set_variant(role)
 	var traits = Traits.profile(role)
 	var member = {"traits":traits,"loyalty":traits.loyalty,"experience":0.0,"fatigue":0.0,"route_clock":0.0,"role":role,"node":body,"visual":visual,"label":label,"name":NAMES[members.size()],"hp":100.0,

@@ -120,7 +120,7 @@ func layout_menu() -> void:
 	menu_buttons.clear()
 	var pages = [
 		["inventory","upgrade","repair","weapon_upgrade","craft","ammo","trap","recruit","night","explore","mission","next_page"],
-		["policy","rally","trade1","trade2","trade3","zoom_in","zoom_out","rotate","cancel_build","autofire","floating","next_page"]
+		["policy","rally","zoom_in","zoom_out","rotate","cancel_build","autofire","floating","next_page"]
 	]
 	var actions: Array = pages[menu_page]
 	for i in range(actions.size()):
@@ -317,8 +317,6 @@ func invoke(key: String) -> void:
 			drawer = false
 			rally_mode = true
 			game.notify("Toca el terreno para ordenar defensa.")
-		"trade1","trade2","trade3":
-			game.factions.trade(game,int(key.right(1))-1)
 		"night":
 			drawer = false
 			game.hud.confirm_night()
@@ -370,7 +368,7 @@ func _draw() -> void:
 		for rect in menu_buttons.values():
 			area = rect if area.size==Vector2.ZERO else area.merge(rect)
 		draw_rect(area.grow(10.0),Color(0.035,0.05,0.045,0.94))
-		var names = {"explore":"Interactuar","mission":"Encargo","inventory":"Inventario","upgrade":"Reforzar","repair":"Reparar","weapon_upgrade":"Mejorar arma","craft":"Fabricar","ammo":"Munición","trap":"Trampa","recruit":"Reclutar","night":"Iniciar noche","policy":"Aliados","rally":"Defender aquí","trade1":"Colonos","trade2":"Chatarreros","trade3":"Errantes","zoom_in":"Zoom +","zoom_out":"Zoom -","rotate":"Rotar pieza","cancel_build":"Cancelar obra","autofire":"Autoataque: "+("Sí" if auto_attack else "No"),"floating":"Stick: "+("Libre" if floating_sticks else "Fijo"),"next_page":"Más acciones" if menu_page==0 else "Volver"}
+		var names = {"explore":"Interactuar","mission":"Encargo","inventory":"Inventario","upgrade":"Reforzar","repair":"Reparar","weapon_upgrade":"Mejorar arma","craft":"Fabricar","ammo":"Munición","trap":"Trampa","recruit":"Reclutar","night":"Iniciar noche","policy":"Aliados","rally":"Defender aquí","zoom_in":"Zoom +","zoom_out":"Zoom -","rotate":"Rotar pieza","cancel_build":"Cancelar obra","autofire":"Autoataque: "+("Sí" if auto_attack else "No"),"floating":"Stick: "+("Libre" if floating_sticks else "Fijo"),"next_page":"Más acciones" if menu_page==0 else "Volver"}
 		for key in menu_buttons:
 			caption(menu_buttons[key],names[key])
 		return

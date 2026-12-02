@@ -99,14 +99,6 @@ func run() -> void:
 	game.companions.decide(ally,0)
 	game.companions.step(0.05)
 	check(game.enemies.is_empty(),"companion engages and kills target")
-	var factions = Factions.new()
-	factions.relations[0] = -50
-	var random = RandomNumberGenerator.new()
-	random.seed = 12
-	var supplies = int(factions.groups[1].wood)
-	factions.resolve_diplomacy(3,random)
-	check(factions.groups[1].wood==supplies-3 and factions.bilateral(0,1)<-50,"hostile factions autonomously raid supplies")
-	check(factions.territory_radius(0)>=3.0,"territorial influence radius")
 	Checkpoint.erase(game.checkpoint_path)
 	game.queue_free()
 	await process_frame

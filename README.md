@@ -9,12 +9,12 @@ Descarga el ZIP de la rama feat/godot-alpha, extráelo y abre project.godot con 
 Sobrevive diez noches con el jugador y la casa vivos. Después de ganar puedes continuar en modo infinito. También puedes elegir modo infinito desde el menú de nueva partida. Los guardados anteriores sin objetivo se conservan como modo infinito. Tres dificultades, tres ranuras, guardado diurno automático y guardado manual diurno/nocturno. La derrota elimina únicamente la ranura activa.
 
 ### Controles
-WASD (o flechas) movimiento, Shift correr, Espacio esquivar, ratón apuntar, clic atacar, rueda zoom. I inventario y base, E reforzar casa, F reparar, Q mejorar armas, B fabricar, J cambiar arma, R recargar, X munición, T trampa, H construir, Y rotar, U cancelar, L interactuar, G reclutar, C política de compañeros, V defender punto, 1/2/3 comercio, Tab detalles, M mapa, Enter confirmar comienzo de noche, Esc pausa. F10 permite previsualizar los controles táctiles.
+WASD (o flechas) movimiento, Shift correr, Espacio esquivar, ratón apuntar, clic atacar, rueda zoom. I inventario y base, E reforzar casa, F reparar, Q mejorar armas, B fabricar, J cambiar arma, R recargar, X munición, T trampa, H construir, Y rotar, U cancelar, L interactuar, G reclutar, C política de compañeros, V defender punto, Tab detalles, M mapa, Enter confirmar comienzo de noche, Esc pausa. F10 permite previsualizar los controles táctiles.
 
 En móvil, dos joysticks independientes, acciones de combate, menú Acción de dos páginas y configuración de sensibilidad, autoataque y sticks. Interactuar con alijos/encargos desde Acción. No se ha validado una instalación física iOS.
 
 ### Alcance de MVP
-Un distrito, tres interiores, tres facciones simuladas, compañeros, siete tipos de enemigos, tres armas, construcción y daño localizado, supervivencia, clima, encargos, guardados y menú de configuración. Modelos estilizados y mobiliario decorativo, no arte semirrealista definitivo. No incluye multijugador, mundo abierto de gran escala ni distribución firmada en iPhone.
+Un distrito, tres interiores, compañeros reclutables, seis tipos de enemigos, tres armas, construcción y daño localizado, supervivencia, clima, encargos, guardados y menú de configuración. Modelos estilizados y mobiliario decorativo, no arte semirrealista definitivo. No incluye multijugador, mundo abierto de gran escala ni distribución firmada en iPhone.
 
 ### Pruebas y distribución
 La CI importa recursos, ejecuta pruebas generales, física, IA, entrada táctil, supervivencia, exploración, audiovisual, guardados y un recorrido de campaña instrumentado; captura imágenes y exporta Windows. El recorrido automatizado verifica el ciclo y las reglas, no sustituye una partida humana ni una prueba física de iPhone. Las capturas están en el artefacto visual-evidence. El ZIP de fuente y el ejecutable portable se publican como artefactos de CI. Consulta ATTRIBUTION.md para licencias.
@@ -32,3 +32,5 @@ Golpes de bate/hacha con preparación de 0.10/0.18 s y dirección fija hasta el 
 
 ### MVP 1.3: inteligencia artificial
 Selección de objetivos por visibilidad, salud, tipo, memoria y distribución de amenazas; corredores/saqueadores se acercan por carriles laterales y gritones siguen el asalto. Brutos y Colosos presionan el refugio. Compañeros reevalúan amenazas, evitan sectores de ataques anunciados, protegen al jugador, reservan botín, respetan órdenes y el médico puede atender durante la noche si la zona es segura. Facciones eligen acciones económicas por necesidades, reputación y amenazas, y sus representantes usan navegación. Se conserva la simulación económica existente; no se incorporan ejércitos físicos ni aprendizaje automático.
+
+Modo horda: facciones reservadas para el futuro mundo abierto; sin campamentos, comercio, reputación ni saqueadores. Reclutamiento en la mesa. Roles guardados independientemente; viejos saqueadores se convierten en zombis comunes. Las pruebas de facciones quedan fuera de CI de horda.

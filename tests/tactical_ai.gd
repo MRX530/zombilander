@@ -64,17 +64,6 @@ func run() -> void:
 	check(game.save_checkpoint(true),"tactical checkpoint")
 	var data = Checkpoint.read(game.checkpoint_path)
 	check(data.night.enemies[0].lane==1 and data.night.enemies[0].remembered_actor==-1,"persist tactical assignment")
-	var faction = Factions.new()
-	faction.groups[0].food = 3
-	faction.reputation[0] = -100
-	check(faction.choose_action(0,2)=="Recolectar","starvation overrides hostile intent")
-	faction.groups[0].food = 30
-	faction.groups[0].metal = 20
-	check(faction.choose_action(0,2)=="Incursión","supplied hostile faction plans raid")
-	faction.reputation[0] = 80
-	check(faction.choose_action(0,2)=="Apoyar","supplied allied faction prioritizes support")
-	for day in range(1,101): faction.advance_day(day,43)
-	check(Factions.valid_snapshot(faction.snapshot()),"bounded economy after 100 days")
 	Checkpoint.erase(game.checkpoint_path)
 	game.queue_free()
 	await process_frame

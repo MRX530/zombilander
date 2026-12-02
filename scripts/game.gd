@@ -69,6 +69,7 @@ var pending: int = 0
 var wave_plan: Dictionary = {}
 var wave_seed: int = 0
 var spawn_slot: int = 0
+const FACTIONS_ENABLED = false
 var factions = Factions.new()
 var faction_world
 var armory = Armory.new()
@@ -164,7 +165,7 @@ func _ready() -> void:
 	ai_navigation.world_rects = district.walls
 	faction_world = FactionWorld.new()
 	add_child(faction_world)
-	if models_ready:
+	if models_ready and FACTIONS_ENABLED:
 		faction_world.setup(self)
 	preferences.apply(self)
 	if not models_ready:
@@ -219,7 +220,7 @@ func begin_day() -> void:
 	remaining = Rules.day_duration(wave)
 	wave_seed = rng.randi()
 	district.start_day(wave,wave_seed)
-	factions.advance_day(wave,wave_seed)
+	if FACTIONS_ENABLED: factions.advance_day(wave,wave_seed)
 	refresh_forecast()
 	faction_world.set_day(true)
 	spawn_slot = 0
@@ -240,9 +241,7 @@ func begin_day() -> void:
 		if wave==1 and i<4:
 			p = [Vector3(1.5,0,6),Vector3(3,0,7),Vector3(-2,0,8),Vector3(-4,0,6)][i]
 		if i>=8:
-			var camp: Vector3 = Arena.OUTPOSTS[i%3]
-			p = camp+Vector3(rng.randf_range(-4,4),0,5.0 if i%2==0 else -5.0)
-			p = Navigation.free_point(p)
+			p = [Vector3(-9,0,8),Vector3(9,0,8),Vector3(-8,0,-9),Vector3(8,0,-9)][i-8]+Vector3(rng.randf_range(-2,2),0,rng.randf_range(-2,2))
 		while inside_house(p,1.15) or p.distance_to(Arena.BENCH)<2:
 			p = Vector3(rng.randf_range(-15,15),0,rng.randf_range(-15,15))
 		var supply = ["food","water","cloth","fuel"][i-8] if i>=8 else ""
@@ -258,7 +257,7 @@ func begin_night() -> void:
 	kills_at_dusk = kills
 	remaining = maxf(0.0,remaining)
 	build_kind = -1
-	wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
+	wave_plan = Director.make_plan(wave,difficulty,wave_seed,0,[],pressure())
 	faction_world.set_day(false)
 	pending = wave_plan["kinds"].size()
 	spawn_slot = 0
@@ -348,12 +347,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				if not paused:
 					recruit_ally()
-			KEY_1:
-				factions.trade(self,0)
-			KEY_2:
-				factions.trade(self,1)
-			KEY_3:
-				factions.trade(self,2)
 			KEY_J:
 				if not paused and (phase == Phase.DAY or phase == Phase.NIGHT):
 					armory.cycle(self)
@@ -406,7 +399,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if phase == Phase.DAY:
 		companions.step(delta)
-		faction_world.step(delta)
+		if FACTIONS_ENABLED: faction_world.step(delta)
 		remaining -= delta
 		if remaining <= 0:
 			begin_night()
@@ -990,34 +983,26 @@ func place_selected_build(point: Vector3) -> bool:
 	return ok
 
 func recruit_ally() -> bool:
-	if not can_build():
+	if not can_build(): return false
+	if wood<5 or metal<3:
+		notify("Reclutar: 5 madera y 3 metal.")
 		return false
-	var faction = -1
-	for i in range(factions.reputation.size()):
-		if factions.reputation[i]>=30 and factions.groups[i].population>2:
-			if faction<0 or companions.role_count(i+1)<companions.role_count(faction+1):
-				faction = i
-	if faction<0 or wood<5 or metal<3:
-		notify("Reclutar: facción aliada, 5 madera y 3 metal.")
-		return false
-	if not companions.recruit(faction):
+	var role = 1
+	for candidate in range(1,4):
+		if companions.role_count(candidate)<companions.role_count(role): role = candidate
+	if not companions.recruit(-1,role):
 		notify("No hay plazas para más compañeros.")
 		return false
 	wood -= 5
 	metal -= 3
-	factions.groups[faction].population -= 1
-	faction_world.refresh()
-	notify("Un nuevo compañero se une al grupo.")
+	notify("Se unió un "+companions.ROLES[role].to_lower()+".")
 	return true
 
 func near_faction() -> int:
-	for index in range(Arena.OUTPOSTS.size()):
-		if player.position.distance_to(Arena.OUTPOSTS[index])<4.0:
-			return index
 	return -1
 
-func can_trade(index: int) -> bool:
-	return near_bench() or near_faction()==index
+func can_trade(_index: int) -> bool:
+	return false
 
 func near_bench() -> bool:
 	return player.position.distance_to(Arena.BENCH)<2.8
@@ -1090,7 +1075,7 @@ func finish_wave() -> void:
 	survival.fatigue = maxf(0.0,survival.fatigue-12.0)
 	survival.add("food",1,true)
 	survival.add("water",1,true)
-	factions.reward(self)
+	if FACTIONS_ENABLED: factions.reward(self)
 	companions.dawn()
 	if campaign_goal>0 and wave>=campaign_goal:
 		victory()
@@ -1207,7 +1192,7 @@ func pressure() -> float:
 
 func refresh_forecast() -> void:
 	if phase == Phase.DAY:
-		wave_plan = Director.make_plan(wave,difficulty,wave_seed,factions.hostile_count(),factions.hostile_indices(),pressure())
+		wave_plan = Director.make_plan(wave,difficulty,wave_seed,0,[],pressure())
 		faction_world.refresh()
 
 func has_checkpoint() -> bool:
@@ -1232,7 +1217,7 @@ func resume_game() -> bool:
 	if data.is_empty():
 		return false
 	for item in data.members:
-		if not companions.recruit(item.faction):
+		if not companions.recruit(-1,item.get("role",clampi(item.get("faction",-1)+1,0,3))):
 			phase = Phase.ERROR
 			hud.show_error("No se pudo restaurar un compañero.")
 			return false
@@ -1264,12 +1249,7 @@ func resume_game() -> bool:
 	player.position = Navigation.free_point(data.position)
 	update_camera(0.0,true)
 	wave_seed = data.seed
-	factions.reputation.assign(data.reputation)
-	factions.traded_wave = data.traded
-	if data.has("faction_world"):
-		factions.restore(data.faction_world)
-	else:
-		factions.advance_day(wave,wave_seed)
+	# Legacy faction fields are deliberately ignored in horde mode.
 	companions.policy = data.policy
 	companions.rally = data.get("rally",Vector3(0,0,2))
 	if data.has("survival"):
@@ -1303,6 +1283,10 @@ func resume_game() -> bool:
 		phase = Phase.NIGHT
 		kills_at_dusk = night.get("kills_at_dusk",kills)
 		wave_plan = night.plan.duplicate(true)
+		for i in range(wave_plan.kinds.size()):
+			if wave_plan.kinds[i]==4: wave_plan.kinds[i] = 0
+			wave_plan.raiders[i] = -1
+		wave_plan.title = String(wave_plan.title).replace(" + incursión","")
 		pending = night.pending
 		spawn_slot = night.spawn_slot
 		spawn_clock = night.spawn_clock
@@ -1314,7 +1298,11 @@ func resume_game() -> bool:
 		armory.reload_clock = night.reload_clock
 		player_invulnerability = night.invulnerability
 		for item in night.enemies:
-			spawn_enemy(item)
+			var migrated = item.duplicate(true)
+			if migrated.kind==4:
+				migrated.kind = 0
+				migrated.kind_name = Rules.kind_name(0)
+			spawn_enemy(migrated)
 			if phase==Phase.ERROR: return false
 		rng.state = night.rng_state
 		arena.set_night(true)

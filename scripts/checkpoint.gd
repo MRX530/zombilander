@@ -41,6 +41,7 @@ static func valid(data: Dictionary) -> bool:
 	if not data.members is Array or data.members.size()>4 or not data.traps is Array or data.traps.size()>8 or not data.pickups is Array or data.pickups.size()>76:
 		return false
 	for m in data.members:
+		if m is Dictionary and m.has("role") and (not m.role is int or not number(m.role,0,3)): return false
 		if not m is Dictionary or not point(m.get("p")) or not number(m.get("hp"),0,100) or not number(m.get("morale"),0,100) or not m.get("faction") is int or not number(m.faction,-1,2):
 			return false
 		if m.has("personality") and not Traits.valid(m.personality):
@@ -53,8 +54,7 @@ static func valid(data: Dictionary) -> bool:
 	for item in data.pickups:
 		if not item is Dictionary or not point(item.get("p")) or not item.get("metal") is bool or not item.get("loot") is bool:
 			return false
-	if data.has("faction_world") and (not Factions.valid_snapshot(data.faction_world) or data.faction_world.day>data.wave):
-		return false
+	if data.has("mode") and data.mode!="horde": return false
 	if data.has("survival") and not Survival.valid_snapshot(data.survival): return false
 	if data.has("defenses") and not Defenses.valid_snapshot(data.defenses): return false
 	if data.has("district") and (not District.valid_snapshot(data.district) or data.district.day!=data.wave): return false
@@ -123,18 +123,18 @@ static func capture_night(game) -> Dictionary:
 static func capture(game) -> Dictionary:
 	var members: Array = []
 	for m in game.companions.members:
-		members.append({"p":m["node"].position,"hp":m["hp"],"morale":m["morale"],"faction":m["faction"],"personality":{"loyalty":m["loyalty"],"experience":m["experience"],"fatigue":m["fatigue"]}})
+		members.append({"p":m["node"].position,"hp":m["hp"],"morale":m["morale"],"faction":-1,"role":m.role,"personality":{"loyalty":m["loyalty"],"experience":m["experience"],"fatigue":m["fatigue"]}})
 	var traps: Array = []
 	for trap in game.traps:
 		traps.append({"p":trap["node"].position,"charges":trap["charges"]})
 	var pickups: Array = []
 	for item in game.pickups:
 		pickups.append({"p":item["node"].position,"metal":item["metal"],"loot":item["loot"],"supply":item.get("supply","")})
-	var result = {"version":VERSION,"campaign_goal":game.campaign_goal,"tutorial_stage":game.tutorial_stage,"initial_pickups":game.initial_pickups,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
+	var result = {"version":VERSION,"mode":"horde","campaign_goal":game.campaign_goal,"tutorial_stage":game.tutorial_stage,"initial_pickups":game.initial_pickups,"wave":game.wave,"difficulty":game.difficulty,"wood":game.wood,"metal":game.metal,
 		"kills":game.kills,"house_level":game.house_level,"bat_level":game.bat_level,"bosses":game.bosses_defeated,
 		"hp":game.player_hp,"house_hp":game.house_hp,"remaining":maxf(0.0,game.remaining),"stamina":game.stamina,
-		"position":game.player.position,"seed":game.wave_seed,"reputation":game.factions.reputation.duplicate(),
-		"traded":game.factions.traded_wave,"faction_world":game.factions.snapshot(),"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"district":game.district.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
+		"position":game.player.position,"seed":game.wave_seed,""reputation":[0,0,0],
+		""traded":0,"armory":game.armory.snapshot(),"survival":game.survival.snapshot(),"defenses":game.defenses.snapshot(),"district":game.district.snapshot(),"policy":game.companions.policy,"rally":game.companions.rally,"members":members,"traps":traps,"pickups":pickups}
 	if game.phase==2: result["night"] = capture_night(game)
 	return result
 

@@ -166,8 +166,7 @@ func interact() -> bool:
 		reward(4,3,{"food":2,"water":2})
 		mission_state = 2
 		completed += 1
-		game.factions.reputation[mission_site] = mini(100,game.factions.reputation[mission_site]+5)
-		game.notify("Encargo entregado. Recompensa y reputación +5.")
+		game.notify("Encargo entregado. Recompensa recibida.")
 		return true
 	if is_instance_valid(event_node) and not event_done and game.player.position.distance_to(event_node.position)<2.8:
 		if event==2:

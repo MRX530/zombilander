@@ -79,7 +79,7 @@ func run() -> void:
 	check(touch.drawer and touch.movement()==Vector2.ZERO and not touch.wants_fire(),"drawer clears held controls")
 	check(touch.menu_buttons.size()==12 and touch.menu_buttons.has("explore"),"compact first action page includes exploration")
 	touch.invoke("next_page")
-	check(touch.menu_buttons.has("autofire") and touch.menu_buttons.size()==12,"secondary actions accessible")
+	check(touch.menu_buttons.has("autofire") and touch.menu_buttons.size()==9 and not touch.menu_buttons.has("trade1"),"secondary actions accessible")
 	for rect in touch.menu_buttons.values():
 		check(touch.safe.encloses(rect),"action inside safe area")
 	var previous = game.companions.policy

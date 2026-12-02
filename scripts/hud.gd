@@ -612,11 +612,9 @@ func refresh(state) -> void:
 	dodge_text.hide()
 	var active = not state.paused and (state.phase==1 or state.phase==2)
 	var near_event = is_instance_valid(state.district.event_node) and state.player.position.distance_to(state.district.event_node.position)<3.0
-	context_panel.visible = active and state.phase==1 and (state.near_bench() or state.near_faction()>=0 or state.district.near_site(state.player.position)>=0 or near_event)
+	context_panel.visible = active and state.phase==1 and (state.near_bench() or state.district.near_site(state.player.position)>=0 or near_event)
 	if state.near_bench():
 		context_text.text = "Mesa · Acción" if state.mobile_mode else "Mesa · E reforzar · F reparar · I inventario"
-	elif state.near_faction()>=0:
-		context_text.text = Factions.NAMES[state.near_faction()]+(" · Acción" if state.mobile_mode else " · %d comerciar" % (state.near_faction()+1))
 	else:
 		context_text.text = "Acción · Interactuar" if state.mobile_mode else "L · Interactuar"
 	message.text = state.message if state.message_clock>0 else ""
@@ -634,11 +632,7 @@ func refresh(state) -> void:
 func detail_lines(state) -> Array:
 	var lines = ["Vida %d/100 · Casa %d/%d · Energía %d" % [ceili(state.player_hp),ceili(state.house_hp),ceili(state.house_max),ceili(state.stamina)],"Hambre %d · Sed %d · Bajas %d" % [ceili(state.survival.hunger),ceili(state.survival.thirst),state.kills],state.armory.status(),"ESTADO · "+String(state.wave_plan.get("title","")), "Clima: "+state.district.WEATHER[state.district.weather],state.district.mission_text(),"Evento: "+state.district.EVENTS[state.district.event],"Tab cerrar · M mapa · C política · V defender cursor","J arma · R recargar · T trampa · Enter noche\nEspacio esquivar (24 energía)","","MEJORAS EN LA MESA",
 		"E: %d madera + 1 metal" % Rules.house_cost(state.house_level),
-		"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal","","FACCIONES"]
-	for i in range(3):
-		lines.append("%d %s (%d): %s" % [i+1,Factions.NAMES[i],state.factions.reputation[i],state.factions.offer_text(i)])
-		lines.append("  "+state.factions.diplomacy_summary(i))
-	lines.append(state.factions.last_event)
+		"Q: %d metal · F: 2 madera" % Rules.bat_cost(state.bat_level),"B: fabricar · X: munición","G: reclutar · 5 madera + 3 metal"]
 	lines.append("")
 	lines.append("ALIADOS")
 	for member in state.companions.members:

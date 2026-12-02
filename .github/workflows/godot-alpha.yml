@@ -91,7 +91,7 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/combat_integration.gd 2>&1 | tee /tmp/combat.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/combat.log; then exit 1; fi
-      - name: Test tactical AI and faction decisions
+      - name: Test tactical horde AI
         run: |
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/tactical_ai.gd 2>&1 | tee /tmp/tactical.log

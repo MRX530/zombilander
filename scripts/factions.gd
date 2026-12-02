@@ -86,7 +86,7 @@ func offer_text(index: int) -> String:
 	return ["2 metal → 6 madera","4 madera → 3 metal","2 madera + 1 metal → +35 vida"][index]
 
 func trade(game, index: int) -> bool:
-	if index < 0 or index >= NAMES.size() or game.phase != 1 or game.paused or not game.can_trade(index):
+	if not game.FACTIONS_ENABLED or index < 0 or index >= NAMES.size() or game.phase != 1 or game.paused or not game.can_trade(index):
 		return false
 	if traded_wave == game.wave:
 		game.notify("Ya negociaste con una facción hoy.")

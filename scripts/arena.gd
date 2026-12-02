@@ -148,7 +148,7 @@ func build() -> void:
 		box(Vector3(x,0.025,z),Vector3(1.8,0.05,2.3),Color("#394632"),false)
 	var terrain = Terrain.new()
 	add_child(terrain)
-	terrain.populate(HOUSE,BENCH,OUTPOSTS)
+	terrain.populate(HOUSE,BENCH,[])
 	detail = Detail.new()
 	add_child(detail)
 	detail.setup(self)

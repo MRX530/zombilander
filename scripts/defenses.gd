@@ -74,8 +74,9 @@ func can_place(kind: int,p: Vector3,axis: int) -> bool:
 		if Navigation.inside(p,e.p,half(e.kind,e.axis)+h+Vector2(0.04,0.04)): return false
 	for ally in game.companions.members:
 		if ally.hp>0 and Navigation.inside(ally.node.position,p,h+Vector2(0.35,0.35)): return false
-	for camp in Arena.OUTPOSTS:
-		if p.distance_to(camp)<5.0: return false
+	if game.FACTIONS_ENABLED:
+		for camp in Arena.OUTPOSTS:
+			if p.distance_to(camp)<5.0: return false
 	for trap in game.traps:
 		if trap.node.position.distance_to(p)<1.3: return false
 	return true

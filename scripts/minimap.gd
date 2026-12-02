@@ -34,15 +34,6 @@ func _draw() -> void:
 	var house_size = Vector2(6.0,5.0)*area.size/(Arena.LIMIT*2.0)
 	draw_rect(Rect2(house_center-house_size*0.5,house_size),Color("#c4ad7b"))
 	draw_circle(map_position(Arena.BENCH,area),3.0,Color("#efd69b"))
-	for i in range(Arena.OUTPOSTS.size()):
-		var point = map_position(Arena.OUTPOSTS[i],area)
-		var reputation = game.factions.reputation[i]
-		var color = Color("#82c8e0") if reputation>=30 else (Color("#df7666") if reputation<=-25 else Color("#d1b27c"))
-		var influence = game.factions.territory_radius(i)*area.size.x/(Arena.LIMIT*2.0)
-		draw_circle(point,influence,Color(color.r,color.g,color.b,0.14))
-		draw_arc(point,influence,0,TAU,24,Color(color.r,color.g,color.b,0.55),1.0)
-		draw_circle(point,4.0,color)
-		draw_string(font,point+Vector2(7,4),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,11,color)
 	for i in range(game.district.sites.size()):
 		var site = game.district.sites[i]
 		var spot = map_position(site.p,area)

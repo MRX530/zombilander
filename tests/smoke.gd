@@ -80,20 +80,6 @@ func run() -> void:
 	check(Director.make_plan(3,1,123)["event"]=="rush","rush event")
 	check(Director.make_plan(4,1,123)["event"]=="siege","siege event")
 	check(Director.make_plan(5,1,123)==boss_plan,"deterministic wave plan")
-	var raid_plan = Director.make_plan(5,1,123,1,[1])
-	check(raid_plan.kinds.count(4)==2 and raid_plan.kinds.count(3)==1,"faction raid does not replace boss")
-	var sim = Factions.new()
-	sim.advance_day(1,123)
-	var faction_snapshot = sim.snapshot()
-	sim.advance_day(1,456)
-	check(sim.snapshot()==faction_snapshot,"faction day runs once")
-	var sim_copy = Factions.new()
-	check(sim_copy.restore(faction_snapshot) and sim_copy.snapshot()==faction_snapshot,"faction persistence")
-	check(sim.bilateral(0,1)==sim.bilateral(1,0),"bilateral symmetry")
-	for day in range(2,30):
-		sim.advance_day(day,123)
-	check(Factions.valid_snapshot(sim.snapshot()),"long faction simulation remains bounded")
-	check(not sim.last_event.is_empty(),"autonomous diplomatic event")
 	check(ResourceLoader.exists("res://assets/models/survivor.glb"),"real survivor GLB")
 	check(ResourceLoader.exists("res://assets/models/zombie.glb"),"real zombie GLB")
 	var scene = load("res://scenes/arena.tscn") as PackedScene
@@ -124,7 +110,7 @@ func run() -> void:
 	game.companions.decide(game.companions.members[0],0)
 	check(game.companions.members[0]["action"]=="Patrullar","patrol order")
 	game.companions.policy = 0
-	check(game.faction_world.actors.size()==3,"physical faction camps")
+	check(game.faction_world.actors.is_empty(),"no faction camps in horde")
 	check(game.hud.minimap.visible,"minimap visible in game")
 	game.hud.toggle_details()
 	check(game.hud.details_panel.visible,"details opt in")
@@ -174,13 +160,8 @@ func run() -> void:
 	check(game.house_hp==85,"repair amount")
 	game.wood = 20
 	game.metal = 20
-	game.player.position = Arena.OUTPOSTS[0]
-	check(game.near_faction()==0 and game.can_trade(0),"trade at physical camp")
-	check(game.factions.trade(game,0),"faction trade")
 	game.player.position = Vector3(-5,0,2)
-	check(game.factions.reputation[0]==15 and game.factions.reputation[1]==-10,"trade affects rivals")
-	check(not game.factions.trade(game,1),"one deal per day")
-	game.factions.reputation[0] = 30
+	check(not game.can_trade(0),"horde trading disabled")
 	check(game.recruit_ally(),"ally recruitment")
 	check(game.companions.members.size()==2,"recruit added")
 	for ally in game.companions.members:
