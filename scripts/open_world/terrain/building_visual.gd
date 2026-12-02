@@ -8,6 +8,7 @@ static var unit_box: BoxMesh
 static var roof_mesh: PrismMesh
 static var tank_mesh: CylinderMesh
 static var roof_materials: Dictionary = {}
+static var wood_materials: Dictionary = {}
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
 var facade_batches: Array[MultiMeshInstance3D] = []
@@ -38,6 +39,10 @@ static func roof_material(tint: Color) -> StandardMaterial3D:
 		roof_materials[tint] = mat
 	return roof_materials[tint]
 
+static func wood_material(tint: Color) -> StandardMaterial3D:
+	if not wood_materials.has(tint): wood_materials[tint] = Surfaces.material("wood",tint)
+	return wood_materials[tint]
+
 func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
 	if unit_box==null: unit_box = BoxMesh.new()
 	var node = MeshInstance3D.new()
@@ -60,9 +65,11 @@ func window(front: Vector2,depth: float,offset: float,y: float,width: float,heig
 	facade(front,depth+0.095,offset,y,width,height,0.035,Color("#33443f"))
 	facade(front,depth+0.12,offset,y,0.055,height,0.035,Color("#777e72"),true)
 	facade(front,depth+0.12,offset,y,width,0.055,0.035,Color("#777e72"),true)
+	facade(front,depth+0.15,offset,y-height*0.5-0.08,width+0.25,0.11,0.16,Color("#89877b"),true)
 	if boarded:
 		for dy in [-0.20,0.20]:
-			facade(front,depth+0.16,offset,y+dy,width+0.12,0.14,0.08,Color("#78684f"),true)
+			var plank = facade(front,depth+0.16,offset,y+dy,width+0.12,0.14,0.08,Color("#78684f"),true)
+			plank.material_override = wood_material(Color("#8b755a"))
 
 func setup(data: Dictionary) -> void:
 	assert(get_child_count()==0)
@@ -80,7 +87,7 @@ func setup(data: Dictionary) -> void:
 	var width: float = size.y if absf(front.x)>0.5 else size.x
 	block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
 	var shell = block(Vector3(0,h*0.5,0),Vector3(size.x,h,size.y),tint)
-	shell.material_override = wall_material(tint)
+	shell.material_override = wood_material(tint.darkened(0.06)) if data.kind=="house" and style%2==1 else wall_material(tint)
 	# Gables and flat concrete roofs remain within the original solid footprint.
 	if data.kind=="house" and style%3!=0:
 		if roof_mesh==null: roof_mesh = PrismMesh.new()
@@ -90,6 +97,13 @@ func setup(data: Dictionary) -> void:
 		roof.position = Vector3(0,h+0.475,0)
 		roof.material_override = roof_material(Color("#86594a") if style%2==0 else Color("#606a64"))
 		add_child(roof)
+		# Fascia and chimney add a readable roof silhouette without changing
+		# the original footprint or entrance. No additional physics bodies.
+		for sign_value in [-1.0,1.0]:
+			block(Vector3(sign_value*(size.x*0.5+0.07),h+0.04,0),Vector3(0.15,0.18,size.y+0.30),Color("#4c483e"),true)
+		var chimney = block(Vector3(size.x*0.18,h+0.95,-size.y*0.22),Vector3(0.43,1.15,0.45),Color("#786d60"),true)
+		chimney.material_override = wall_material(Color("#8a7d6e"))
+		block(Vector3(size.x*0.18,h+1.55,-size.y*0.22),Vector3(0.57,0.12,0.57),Color("#4a4741"),true)
 	else:
 		var flat_roof = block(Vector3(0,h+0.10,0),Vector3(size.x+0.22,0.20,size.y+0.22),Color("#777b72"))
 		flat_roof.material_override = wall_material(Color("#777b72"))
@@ -101,7 +115,8 @@ func setup(data: Dictionary) -> void:
 	var door_width: float = 2.15 if data.kind=="warehouse" else 1.05
 	var door_height: float = 2.35 if data.kind=="warehouse" else 2.0
 	facade(front,depth+0.035,0,door_height*0.5,door_width+0.20,door_height+0.10,0.08,Color("#bab49e"))
-	facade(front,depth+0.095,0,door_height*0.5,door_width,door_height,0.055,Color("#464c45"))
+	var door = facade(front,depth+0.095,0,door_height*0.5,door_width,door_height,0.055,Color("#464c45"))
+	if data.kind=="house": door.material_override = wood_material(Color("#756451"))
 	facade(front,depth+0.145,door_width*0.33,1.0,0.07,0.08,0.06,Color("#b4ac85"),true)
 	if data.kind=="warehouse":
 		for y in range(1,8):
@@ -133,7 +148,11 @@ func setup(data: Dictionary) -> void:
 	for other in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
 		var d: float = size.x*0.5 if absf(other.x)>0.5 else size.y*0.5
 		var w: float = size.y if absf(other.x)>0.5 else size.x
-		facade(other,d+0.02,0,0.13,w,0.26,0.045,Color("#77796b"))
+		facade(other,d+0.02,0,0.13,w,0.26,0.045,Color("#62675a"))
+		# Narrow corner posts and lower damp strip break the flat wall silhouette.
+		if data.kind=="house":
+			for sign_value in [-1.0,1.0]:
+				facade(other,d+0.032,sign_value*(w*0.5-0.09),h*0.5,0.13,h,0.07,tint.darkened(0.35),true)
 
 	# Caribbean architecture: painted bands, iron grilles, awnings, water tanks.
 	for other in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:

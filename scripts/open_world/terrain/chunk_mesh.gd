@@ -35,7 +35,9 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 			# Signed transverse distances allow pixel-sharp road widths and markings.
 			# Non-road axes use a constant outside the shoulder to avoid false roads.
 			road_uv.append(Vector2(wx-roads.centerline(0,vx,wz) if vertical else 64.0,wz-roads.centerline(1,hz,wx) if horizontal else 64.0))
-			uv.append(Vector2(local_x,local_z)/Grid.CHUNK_SIZE)
+			# Wrap at 128m, an exact multiple of every surface tile period.
+			# Both sides of a chunk boundary sample the same repeated texel.
+			uv.append(Vector2(posmod(cell.x,4),posmod(cell.y,4))+Vector2(local_x,local_z)/Grid.CHUNK_SIZE)
 	for z in range(SEGMENTS):
 		for x in range(SEGMENTS):
 			var a: int = z*width+x

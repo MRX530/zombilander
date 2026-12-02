@@ -16,6 +16,9 @@ func run() -> void:
 	var soil: Texture2D = Surfaces.tile("soil")
 	check(soil.get_width()==256 and soil.get_height()==256 and soil==Surfaces.tile("soil"),"shared 256px material texture")
 	check(soil.get_image().has_mipmaps(),"terrain textures have mipmaps")
+	var asphalt: Texture2D = Surfaces.tile("asphalt")
+	check(asphalt.get_image().has_mipmaps() and asphalt==Surfaces.tile("asphalt"),"shared baked road damage")
+	check(Surfaces.tile("wood").get_image().has_mipmaps(),"shared weathered wood tile")
 	var field = HeightField.new(194)
 	var a: Dictionary = Builder.build(field,Vector2i(-1,-1))
 	var east: Dictionary = Builder.build(field,Vector2i(0,-1))
@@ -40,6 +43,10 @@ func run() -> void:
 		if not norms[e].is_equal_approx(east_n) or not norms[s].is_equal_approx(south_n):
 			borders_ok = false
 	check(borders_ok,"shared edge heights and normals across negative coordinates")
+	var auv: PackedVector2Array = a.arrays[Mesh.ARRAY_TEX_UV]
+	var euv: PackedVector2Array = east.arrays[Mesh.ARRAY_TEX_UV]
+	for i in range(w):
+		check(is_equal_approx(absf(auv[i*w+w-1].x-euv[i*w].x),4.0),"macro texture wraps at four chunks")
 	var valid: bool = true
 	for i in range(indices.size()):
 		if indices[i]<0 or indices[i]>=verts.size(): valid = false

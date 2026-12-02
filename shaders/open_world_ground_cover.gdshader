@@ -8,6 +8,7 @@ void vertex() {
 	VERTEX.z += weight*weight*sway_strength*0.6*sin(TIME*1.2+phase+1.7);
 }
 void fragment() {
-	ALBEDO = COLOR.rgb;
+	ALBEDO = COLOR.rgb * 0.88;
 	ROUGHNESS = 0.98;
+	SPECULAR = 0.08;
 }

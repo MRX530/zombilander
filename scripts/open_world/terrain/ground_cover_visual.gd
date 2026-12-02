@@ -19,15 +19,15 @@ static func triangle(builder: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,base:
 static func make_tuft(flowers: bool) -> ArrayMesh:
 	var builder = SurfaceTool.new()
 	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count: int = 5 if not flowers else 3
+	var count: int = 8 if not flowers else 3
 	for i in range(count):
 		var angle: float = float(i)*TAU/float(count)
 		var across = Vector3(cos(angle),0,sin(angle))
 		var outward = Vector3(-sin(angle),0,cos(angle))
 		var center: Vector3 = outward*(0.045+0.018*i)
-		var h: float = 0.28+0.045*i if not flowers else 0.40+0.04*i
-		var wide: float = 0.048 if not flowers else 0.018
-		var base = Color(0.42,0.53,0.35)
+		var h: float = 0.26+0.045*float(posmod(i*3,7)) if not flowers else 0.40+0.04*i
+		var wide: float = 0.035+0.007*float(i%3) if not flowers else 0.018
+		var base = Color(0.29,0.40,0.23)
 		var tip = Color.WHITE
 		var middle: Vector3 = center+Vector3.UP*h*0.55+outward*0.045
 		var top: Vector3 = center+Vector3.UP*h+outward*0.14
@@ -96,7 +96,7 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
-			visible_count = 0 if kind=="flowers" else (count if kind=="shrubs" else ceili(count*0.38))
+			visible_count = 0 if kind=="flowers" else (count if kind=="shrubs" else ceili(count*0.60))
 		elif tier>=2:
 			visible_count = floori(float(count)/6.0)*3 if kind=="shrubs" else 0
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))

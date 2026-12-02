@@ -4,7 +4,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Biome = preload("res://scripts/open_world/generation/biome_field.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Height = preload("res://scripts/open_world/terrain/height_field.gd")
-const GRASS_SLOTS: int = 256
+const GRASS_SLOTS: int = 576
 const SHRUB_SLOTS: int = 36
 const FLOWER_SLOTS: int = 48
 const GRASS_COLORS: Array[Color] = [Color("#77864a"),Color("#637b43"),Color("#8c9052"),Color("#536c3d"),Color("#a39a63")]
@@ -24,7 +24,7 @@ func _init(world_seed: int = 1) -> void:
 	patches = Biome.make_field(world_seed ^ 0x20b6a,0.12,2)
 
 func clear_at(p: Vector2,buildings: Array,trees: Array,clearance: float) -> bool:
-	if roads.reserved(p.x,p.y,clearance): return false
+	if roads.reserved(p.x,p.y,clearance) and (clearance!=0.15 or roads.distance_at(p.x,p.y)<3.55): return false
 	for building in buildings:
 		var half: Vector2 = building.footprint*0.5+Vector2.ONE*(1.8+clearance)
 		var distance: Vector2 = (p-building.position).abs()
@@ -39,7 +39,7 @@ func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) ->
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	for kind in range(3):
 		var count: int = [GRASS_SLOTS,SHRUB_SLOTS,FLOWER_SLOTS][kind]
-		var width: int = [16,6,8][kind]
+		var width: int = [24,6,8][kind]
 		var rows: int = ceili(float(count)/float(width))
 		var size: Vector2 = Vector2(Grid.CHUNK_SIZE/width,Grid.CHUNK_SIZE/rows)
 		var clearance: float = [0.15,0.9,0.3][kind]
@@ -52,7 +52,9 @@ func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) ->
 			var p: Vector2 = origin+Vector2((float(slot%width)+rng.randf_range(0.16,0.84))*size.x,(float(floori(float(slot)/width))+rng.randf_range(0.16,0.84))*size.y)
 			var weights: Vector3 = regions.weights_at(p.x,p.y)
 			var patch: float = smoothstep(-0.45,0.45,patches.get_noise_2d(p.x,p.y))
-			var chance: float = weights.dot(Vector3(0.72,0.83,0.20))*(0.45+patch*0.75)
+			# Cluster in drifts, with bare gaps rather than uniformly scattered tufts.
+			var chance: float = weights.dot(Vector3(0.80,0.90,0.24))*(0.10+1.45*patch*patch)
+			if kind==0 and roads.distance_at(p.x,p.y)<5.4: chance = maxf(chance,0.60*patch+0.18)
 			if kind==1: chance = weights.dot(Vector3(0.28,0.66,0.07))*(0.65+patch*0.5)
 			elif kind==2: chance = weights.dot(Vector3(0.42,0.22,0.09))*patch
 			if rng.randf()>chance or not clear_at(p,buildings,trees,clearance): continue
@@ -64,6 +66,6 @@ func describe(cell: Vector2i,buildings: Array,trees: Array,props: Array = []) ->
 					break
 			if occupied: continue
 			var palette: Array[Color] = GRASS_COLORS if kind==0 else (SHRUB_COLORS if kind==1 else FLOWER_COLORS)
-			var factor: float = rng.randf_range(0.65,1.40)
+			var factor: float = rng.randf_range(0.65,1.65) if kind==0 else rng.randf_range(0.70,1.50)
 			result[key].append({"position":p,"ground":heights.height_at(p.x,p.y),"scale":factor,"angle":rng.randf_range(0.0,TAU),"color":palette[rng.randi_range(0,palette.size()-1)]})
 	return result

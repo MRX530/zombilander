@@ -151,6 +151,9 @@ func predict(p: Vector2,direction: Vector2) -> void:
 	if not prediction.enabled: return
 	prediction.poll()
 	if not queue.pending.is_empty() or not staged.is_empty(): return
+	# Speculation must never churn a full cache. Demand builds still request
+	# the missing chunk and may evict unused preparations.
+	if prediction.ready.size()>=Prediction.LIMIT: return
 	if direction.length_squared()<0.05: return
 	var center: Vector2i = Grid.cell_at(p)
 	var ahead: Vector2i = Grid.cell_at(p+direction.normalized()*20.0)

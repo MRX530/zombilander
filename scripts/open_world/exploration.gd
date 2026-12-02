@@ -186,7 +186,12 @@ func _ready() -> void:
 	env.background_color = Color("#68757b")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c3c9cb")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = 0.48
+	# Compatibility-safe color adjustment, not a costly screen-space effect.
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 0.88
 	env.fog_enabled = true
 	env.fog_density = 0.003
 	env.fog_light_color = Color("#91a7b5")
@@ -194,7 +199,7 @@ func _ready() -> void:
 	add_child(env_node)
 	environment = env
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55,-30,0)
+	sun.rotation_degrees = Vector3(-48,-38,0)
 	sun.light_energy = 1.05
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 25.0 if OS.has_feature("mobile") else 48.0
@@ -306,7 +311,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST08-performance-stabilization","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX01-04-art-pass","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -803,10 +808,10 @@ func update_view() -> void:
 	var daylight: float = Conditions.daylight(hour)
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
 	var attenuation: float = [1.0,0.82,0.60,0.42][weather]
-	sun.light_energy = lerpf(0.10,1.18,daylight)*attenuation
+	sun.light_energy = lerpf(0.13,1.32,daylight)*attenuation
 	sun.light_color = Conditions.sun_color(hour,weather)
 	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
-	environment.ambient_light_energy = lerpf(0.28,0.58,daylight)*lerpf(0.8,1.0,attenuation)
+	environment.ambient_light_energy = lerpf(0.29,0.43,daylight)*lerpf(0.84,1.0,attenuation)
 	environment.background_color = Conditions.sky(hour,weather)
 	environment.fog_light_color = environment.background_color
 	environment.fog_density = Conditions.fog_density(hour,weather)

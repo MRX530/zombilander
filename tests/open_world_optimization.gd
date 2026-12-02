@@ -160,6 +160,14 @@ func run() -> void:
 			break
 	check(bounded,"streaming stress bounds")
 	print("Streaming metrics (microseconds, CI only): last=",presenter.queue.last_usec," peak=",presenter.queue.peak_usec," built=",presenter.queue.total_built," cache hits=",presenter.cache.hits)
+	# A full speculative cache must not create and evict the same data forever.
+	presenter.enable_prediction(true)
+	for i in range(Prediction.LIMIT): presenter.prediction.ready[Vector2i(-999,i)] = {"test":true}
+	presenter.queue.pending.clear()
+	presenter.predict(Vector2(16,16),Vector2.RIGHT)
+	check(presenter.prediction.worker==null and presenter.prediction.ready.size()==Prediction.LIMIT,"full prediction cache does not churn")
+	presenter.prediction.ready.clear()
+	presenter.enable_prediction(false)
 	# Stage a new cell from a prepared data bundle; publish only on completion.
 	var stage_cell = Vector2i(900,900)
 	world.load_cell(stage_cell)
