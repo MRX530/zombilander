@@ -1,5 +1,6 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
+const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
@@ -190,6 +191,9 @@ func hurt(id: String,damage: float) -> void:
 func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: float) -> void:
 	var step_dt: float = clampf(delta,0.0,0.25)
 	if step_dt<=0.0: return
+	var profiler: Capture = context.get("ai_capture")
+	var timing: int = -1
+	if profiler!=null: timing = profiler.stamp()
 	lod_tick += 1
 	attacks.clear()
 	activity_clock -= step_dt
@@ -202,14 +206,19 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	var steer: Callable = context.get("steer",Callable())
 	var noisy: Dictionary = {}
 	var human_hits: Dictionary = {}
+	if profiler!=null: timing = profiler.mark("ai.human.pending_roster",timing)
 	for id in active:
 		factions.register(active[id])
+	if profiler!=null: profiler.mark("ai.human.registration",timing)
 	for id in active.keys():
 		var actor: Dictionary = active[id]
 		var dt: float = step_dt
 		var p: Vector2 = actor.position
+		if profiler!=null: timing = profiler.stamp()
 		var threat: Dictionary = nearest_threat(world,p)
+		if profiler!=null: timing = profiler.mark("ai.human.zombie_search",timing)
 		var enemy: Dictionary = factions.nearest_enemy(actor,active)
+		if profiler!=null: profiler.mark("ai.human.enemy_search",timing)
 		var focus: Vector2 = context.get("focus",Vector2.INF)
 		var distant: bool = bool(context.get("distance_lod",false)) and p.distance_squared_to(focus)>35.0*35.0 and threat.is_empty() and enemy.is_empty() and not pending_strikes.has(id) and actor.task not in ["fight","flee"]
 		if distant:
@@ -218,6 +227,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			dt = lod_debts[id]
 		else: dt = minf(0.25,step_dt+float(lod_debts.get(id,0.0)))
 		lod_debts.erase(id)
+		if profiler!=null: timing = profiler.stamp()
 		actor.clock += dt
 		actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
 		Needs.advance(actor,dt)
@@ -229,6 +239,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			factions.remove(id)
 			continue
 		Needs.consume(actor)
+		if profiler!=null: timing = profiler.mark("ai.human.needs",timing)
 		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
 			threat = enemy
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
@@ -240,11 +251,14 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				allies += 1
 				Decisions.share(actor,other)
 				Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
+		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
 		var assignment: Dictionary = resident_assignments.get(id,{})
 		var decision: Dictionary = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+		if profiler!=null: timing = profiler.mark("ai.human.decision_supply",timing)
 		if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
 			var trade: Dictionary = factions.trade_goal(actor,active)
 			if not trade.is_empty(): decision = trade
+		if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
 		actor.task = decision.task
 		actor.goal = decision.goal
 		if actor.task!="fight": pending_strikes.erase(id)
@@ -277,9 +291,11 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			var speed: float = 3.3 if actor.task=="flee" else 1.8
 			var goal: Vector2 = actor.goal
 			var next: Vector2 = steer.call(p,goal,actor,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
+			if profiler!=null: timing = profiler.mark("ai.human.navigation_inclusive",timing)
 			if available.has(Grid.cell_at(next)):
 				if next.distance_squared_to(p)>0.000001: actor.facing = (next-p).normalized()
 				actor.position = next
+		if profiler!=null: profiler.mark("ai.human.action_remainder",timing)
 		if report and actor.task!="rest":
 			var cell: Vector2i = Grid.cell_at(actor.position)
 			if not noisy.has(cell): noisy[cell] = {"count":0,"sum":Vector2.ZERO,"fighting":false}
@@ -288,7 +304,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			noisy[cell].fighting = bool(noisy[cell].fighting) or actor.task=="fight"
 	for id in human_hits:
 		hurt(id,float(human_hits[id]))
+	if profiler!=null: timing = profiler.stamp()
 	factions.step(active,step_dt,available)
+	if profiler!=null: profiler.mark("ai.human.factions_step",timing)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]
 		world.report_activity(event.sum/float(event.count),event.count,event.fighting)

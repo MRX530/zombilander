@@ -1,4 +1,5 @@
 extends RefCounted
+const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
@@ -17,6 +18,8 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 	human_damage.clear()
 	var step_dt: float = clampf(delta,0.0,0.25)
 	if step_dt<=0.0: return
+	var profiler: Capture = context.get("ai_capture")
+	var timing: int = -1
 	tick_index += 1
 	var transfers: Array[Dictionary] = []
 	for key in state.active.keys():
@@ -30,7 +33,10 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			var dt: float = step_dt
 			# Idle distant actors update in four staggered groups. Visible/alerted
 			# or nearby-threat actors keep full rate; never delay an attack.
-			if bool(context.get("distance_lod",false)) and distant_idle(z,p,context,noise):
+			if profiler!=null: timing = profiler.stamp()
+			var idle: bool = bool(context.get("distance_lod",false)) and distant_idle(z,p,context,noise)
+			if profiler!=null: timing = profiler.mark("ai.zombie.lod_check",timing)
+			if idle:
 				z["lod_debt"] = minf(0.20,float(z.get("lod_debt",0.0))+step_dt)
 				if posmod(hash(id),4)!=posmod(tick_index,4): continue
 				dt = float(z.lod_debt)
@@ -38,7 +44,9 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			else:
 				dt = minf(0.25,step_dt+float(z.get("lod_debt",0.0)))
 				z.erase("lod_debt")
+			if profiler!=null: timing = profiler.stamp()
 			var selected: Dictionary = Senses.select_target(z,context)
+			if profiler!=null: timing = profiler.mark("ai.zombie.target_search",timing)
 			var target: Vector2 = selected.get("position",Vector2.INF)
 			var event: Dictionary = {}
 			# select_target has already verified visibility except during a locked windup.
@@ -46,6 +54,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 				event = {"position":target,"memory":6.0,"mode":"chase"}
 			else:
 				event = Senses.stimulus(z,noise.strongest_at(p),{"target":target,"line_clear":context.get("line_clear",Callable())})
+			if profiler!=null: timing = profiler.mark("ai.zombie.stimulus",timing)
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
 				z.target = event.position
@@ -68,6 +77,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 					if victim=="player": damage_dealt += float(combat.damage)
 					else: human_damage[victim] = float(human_damage.get(victim,0.0))+float(combat.damage)
 				if old_windup!=float(z.windup) or old_cooldown!=float(z.cooldown): state.dirty[cell] = true
+				if profiler!=null: timing = profiler.mark("ai.zombie.combat",timing)
 				if combat.hold:
 					z["mode"] = "attack"
 					if target.is_finite() and p.distance_squared_to(target)>0.001: z["facing"] = (target-p).normalized()
@@ -86,7 +96,9 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			var goal: Vector2 = z.target
 			var speed: float = 0.6 if z.memory<=0.0 else 1.4
 			var steer: Callable = context.get("steer",Callable())
+			if profiler!=null: timing = profiler.stamp()
 			var next: Vector2 = steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
+			if profiler!=null: profiler.mark("ai.zombie.navigation",timing)
 			var destination: Vector2i = Grid.cell_at(next)
 			if not state.active.has(destination) or (available.is_valid() and not bool(available.call(destination))):
 				state.dirty[cell] = true
