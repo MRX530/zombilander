@@ -22,8 +22,8 @@ func register(actor: Dictionary) -> void:
 func remove(id: String) -> void:
 	membership.remove(id)
 
-func nearest_enemy(actor: Dictionary,actors: Dictionary,candidates: Variant = null) -> Dictionary:
-	return Conflict.nearest_enemy(actor,actors,diplomacy,candidates)
+func nearest_enemy(actor: Dictionary,actors: Dictionary,candidates: Variant = null,visible: Callable = Callable()) -> Dictionary:
+	return Conflict.nearest_enemy(actor,actors,diplomacy,candidates,visible)
 
 func trade_goal(actor: Dictionary,actors: Dictionary,candidates: Variant = null) -> Dictionary:
 	var best: float = 100.0

@@ -14,7 +14,7 @@ static func pressure(a: Dictionary,b: Dictionary,territory: Territory) -> float:
 	if trespass and shortage: return -8.0
 	return 0.0
 
-static func nearest_enemy(actor: Dictionary,actors: Dictionary,diplomacy: Diplomacy,candidates: Variant = null) -> Dictionary:
+static func nearest_enemy(actor: Dictionary,actors: Dictionary,diplomacy: Diplomacy,candidates: Variant = null,visible: Callable = Callable()) -> Dictionary:
 	var result: Dictionary = {}
 	var best: float = 81.0
 	for id in (actors.keys() if candidates==null else candidates):
@@ -22,7 +22,7 @@ static func nearest_enemy(actor: Dictionary,actors: Dictionary,diplomacy: Diplom
 		var other: Dictionary = actors[id]
 		if not diplomacy.hostile(actor.get("faction",""),other.get("faction","")): continue
 		var distance: float = actor.position.distance_squared_to(other.position)
-		if distance<best:
+		if distance<best and (not visible.is_valid() or bool(visible.call(other.position))):
 			best = distance
 			result = {"id":id,"position":other.position,"human":true}
 	return result

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -13,6 +14,7 @@ const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.
 const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 var entity_index = EntityIndex.new()
 var scheduler = Scheduler.new()
+var perception = HumanSenses.new()
 var pending_strikes: Dictionary = {}
 var lod_debts: Dictionary = {}
 var lod_tick: int = 0
@@ -159,7 +161,7 @@ func job_of(actor_id: String) -> String:
 	return str(roster.assignment(actor_id).get("job",""))
 
 
-func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
+func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable()) -> Dictionary:
 	var best: Dictionary = {}
 	var distance: float = 81.0
 	var first: Vector2i = Grid.cell_at(p-Vector2.ONE*9.0)
@@ -171,7 +173,7 @@ func nearest_threat(world: WorldModel,p: Vector2) -> Dictionary:
 			for id in world.active[cell].zombies:
 				var actor: Dictionary = world.active[cell].zombies[id]
 				var d: float = p.distance_squared_to(actor.position)
-				if d<distance:
+				if d<distance and (not visible.is_valid() or bool(visible.call(actor.position))):
 					best = {"id":id,"cell":cell,"position":actor.position}
 					distance = d
 	return best
@@ -188,6 +190,7 @@ func hurt(id: String,damage: float) -> void:
 	if active[id].hp<=0.0:
 		active.erase(id)
 		scheduler.remove(id)
+		perception.remove(id)
 		entity_index.remove(id)
 		pending_strikes.erase(id)
 		lod_debts.erase(id)
@@ -220,16 +223,25 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	entity_index.rebuild(active)
 	var stagger: bool = bool(context.get("stagger_decisions",false))
 	if stagger: scheduler.begin(active.keys(),step_dt)
+	var realistic: bool = bool(context.get("human_perception",false))
+	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
 		var actor: Dictionary = active[id]
 		var dt: float = step_dt
 		var p: Vector2 = actor.position
 		if profiler!=null: timing = profiler.stamp()
-		var threat: Dictionary = nearest_threat(world,p)
+		var visible: Callable = Callable()
+		if realistic:
+			var facing: Vector2 = actor.get("facing",Vector2.ZERO)
+			visible = func(target: Vector2) -> bool: return HumanSenses.sees(p,target,facing,line)
+		var threat: Dictionary = nearest_threat(world,p,visible)
 		if profiler!=null: timing = profiler.mark("ai.human.zombie_search",timing)
-		var enemy: Dictionary = factions.nearest_enemy(actor,active,entity_index.query(p,9.0))
+		var enemy: Dictionary = factions.nearest_enemy(actor,active,entity_index.query(p,9.0),visible)
 		if profiler!=null: profiler.mark("ai.human.enemy_search",timing)
+		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
+			threat = enemy
+		if realistic: threat = perception.observe(id,threat,step_dt)
 		var focus: Vector2 = context.get("focus",Vector2.INF)
 		var distant: bool = bool(context.get("distance_lod",false)) and p.distance_squared_to(focus)>35.0*35.0 and threat.is_empty() and enemy.is_empty() and not pending_strikes.has(id) and actor.task not in ["fight","flee"]
 		if distant:
@@ -245,6 +257,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if actor.hp<=0.0:
 			active.erase(id)
 			scheduler.remove(id)
+			perception.remove(id)
 			entity_index.remove(id)
 			pending_strikes.erase(id)
 			lod_debts.erase(id)
@@ -253,8 +266,6 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			continue
 		Needs.consume(actor)
 		if profiler!=null: timing = profiler.mark("ai.human.needs",timing)
-		if not enemy.is_empty() and (threat.is_empty() or p.distance_squared_to(enemy.position)<p.distance_squared_to(threat.position)):
-			threat = enemy
 		var threat_position: Vector2 = threat.get("position",Vector2.INF)
 		var allies: int = 0
 		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
@@ -280,6 +291,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		var decision: Dictionary = old_plan
 		if replan:
 			decision = Decisions.choose(actor,threat_position,allies,supplies,assignment,float(context.get("hour",12.0)))
+			# A remembered position is not a live target. Investigate or flee, never hit it.
+			if bool(threat.get("remembered",false)) and decision.task=="fight":
+				decision = {"task":"investigate","goal":threat_position}
 			if profiler!=null: timing = profiler.mark("ai.human.decision_supply",timing)
 			if assignment.is_empty() and (decision.task=="patrol" or decision.task=="scavenge"):
 				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
@@ -297,7 +311,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			var resource: String = decision.resource
 			if supplies.take(decision.site,resource): actor[resource] += 1
 			if stagger: scheduler.invalidate(id)
-		elif actor.task=="fight" and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
+		elif actor.task=="fight" and not bool(threat.get("remembered",false)) and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
 			if pending_strikes.has(id):
 				var strike: Dictionary = pending_strikes[id]
 				strike.remaining -= dt

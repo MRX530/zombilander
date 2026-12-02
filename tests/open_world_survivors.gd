@@ -1,4 +1,5 @@
 extends SceneTree
+const HumanSenses = preload("res://scripts/open_world/perception/human_senses.gd")
 const Scheduler = preload("res://scripts/open_world/survivors/decision_scheduler.gd")
 const EntityIndex = preload("res://scripts/open_world/perception/entity_index.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
@@ -18,6 +19,18 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var senses = HumanSenses.new()
+	var open: Callable = func(_a: Vector2,_b: Vector2) -> bool: return true
+	var wall: Callable = func(_a: Vector2,_b: Vector2) -> bool: return false
+	check(HumanSenses.sees(Vector2.ZERO,Vector2(5,0),Vector2.RIGHT,open),"human sees forward")
+	check(not HumanSenses.sees(Vector2.ZERO,Vector2(5,0),Vector2.RIGHT,wall),"wall blocks human sight")
+	check(not HumanSenses.sees(Vector2.ZERO,Vector2(-5,0),Vector2.RIGHT,open),"rear distant target not detected")
+	check(HumanSenses.sees(Vector2.ZERO,Vector2(-2,0),Vector2.RIGHT,open),"close awareness behind")
+	var seen: Dictionary = senses.observe("a",{"id":"z","position":Vector2(5,0)},0.05)
+	check(seen.id=="z","live threat retained")
+	var remembered: Dictionary = senses.observe("a",{},0.5)
+	check(remembered.remembered and not remembered.has("id") and remembered.position==Vector2(5,0),"last known position cannot be attacked")
+	check(senses.observe("a",{},3.0).is_empty(),"memory expires")
 	var scheduler = Scheduler.new()
 	var ids: Array = ["a","b","c","d","e","f","g","h","i","j"]
 	scheduler.begin(ids,0.05)
