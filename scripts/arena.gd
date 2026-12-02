@@ -4,6 +4,8 @@ const Terrain = preload("res://scripts/terrain.gd")
 const Art = preload("res://scripts/art_materials.gd")
 const Detail = preload("res://scripts/scene_detail.gd")
 var detail: Node3D
+var solid_rects: Array = []
+var solid_props: Array[Dictionary] = []
 const HOUSE = Vector3(0, 0, -3)
 const BENCH = Vector3(-5, 0, 2)
 const LIMIT = 40.0
@@ -124,20 +126,26 @@ func build() -> void:
 	sign_label.font_size = 36
 	sign_label.pixel_size = 0.007
 	add_child(sign_label)
-	for i in range(-16,17,2):
-		if abs(i)<=2 or (i>=4 and i<=8):
-			continue
-		for z in [-18.0,18.0]:
-			box(Vector3(i,0.62,z),Vector3(0.18,1.24,0.18),Color("#544638"),false)
-		for x in [-18.0,18.0]:
-			box(Vector3(x,0.62,i),Vector3(0.18,1.24,0.18),Color("#544638"),false)
-	for h in [0.4,0.95]:
-		for z in [-18.0,18.0]:
-			for center in [-10.5,13.5]:
-				box(Vector3(center,h,z),Vector3(15 if center<0 else 9,0.14,0.12),Color("#685740"),false)
-		for x in [-18.0,18.0]:
-			for center in [-6.5,13.5]:
-				box(Vector3(x,h,center),Vector3(0.12,0.14,23 if center<0 else 9),Color("#685740"),false)
+	# The fence has clear, intentional openings and continuous colliders only
+	# where rails exist. Remove the old isolated posts in passageways.
+	for z in [-18.0,18.0]:
+		for center in [-10.5,13.5]:
+			var length = 15.0 if center<0 else 9.0
+			for h in [0.4,0.95]:
+				box(Vector3(center,h,z),Vector3(length,0.14,0.12),Color("#685740"),false)
+			for index in range(ceili(length/2.0)+1):
+				var offset = -length*0.5+length*float(index)/ceili(length/2.0)
+				box(Vector3(center+offset,0.62,z),Vector3(0.18,1.24,0.18),Color("#544638"),false)
+			add_obstacle("Fence",Vector3(center,0.62,z),Vector3(length+0.18,1.24,0.18))
+	for xx in [-18.0,18.0]:
+		for center in [-6.5,13.5]:
+			var length = 23.0 if center<0 else 9.0
+			for h in [0.4,0.95]:
+				box(Vector3(xx,h,center),Vector3(0.12,0.14,length),Color("#685740"),false)
+			for index in range(ceili(length/2.0)+1):
+				var offset = -length*0.5+length*float(index)/ceili(length/2.0)
+				box(Vector3(xx,0.62,center+offset),Vector3(0.18,1.24,0.18),Color("#544638"),false)
+			add_obstacle("Fence",Vector3(xx,0.62,center),Vector3(0.18,1.24,length+0.18))
 	box(BENCH+Vector3(0,0.98,0),Vector3(1.8,0.18,0.85),Color("#755739"))
 	for x in [-0.72,0.72]:
 		for z in [-0.28,0.28]:
@@ -153,6 +161,23 @@ func build() -> void:
 	add_child(detail)
 	detail.setup(self)
 	set_night(false)
+
+func add_obstacle(label: String,center: Vector3,size: Vector3) -> StaticBody3D:
+	# A single ground-level collider and its navigation clearance share the
+	# same bounds. No duplicate mesh-shaped physics bodies are needed.
+	var body = StaticBody3D.new()
+	body.name = "Solid_"+label
+	var collision = CollisionShape3D.new()
+	var hull = BoxShape3D.new()
+	hull.size = size
+	collision.shape = hull
+	body.add_child(collision)
+	add_child(body)
+	body.position = center
+	var rect = [Vector3(center.x,0,center.z),Vector2(size.x*0.5+0.36,size.z*0.5+0.36)]
+	solid_rects.append(rect)
+	solid_props.append({"label":label,"body":body,"rect":rect,"size":size})
+	return body
 
 func box(pos: Vector3, size: Vector3, color: Color, solid: bool = true) -> MeshInstance3D:
 	var mesh_instance = MeshInstance3D.new()

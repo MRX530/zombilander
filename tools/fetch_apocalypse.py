@@ -20,6 +20,9 @@ FILES = {
     "bat": ("Weapons/glTF/WoodenBat_Barbed.gltf", "4a74bfdcac67beb8e7c9beea1961a8ebfbd783cd"),
     "knife": ("Weapons/glTF/Knife.gltf", "619d3c444774adc0832bf73e601200aa8de1762f"),
     "spear": ("Weapons/glTF/Spear.gltf", "04275eaac0e4e7e99e484fa1c09d2deeadcd7c76"),
+    "pickup": ("Vehicles/glTF/Vehicle_Pickup.gltf", "d2c5155084b4c00aab386e91cb7095c945d5623e"),
+    "sports": ("Vehicles/glTF/Vehicle_Sports.gltf", "db77daad7975accc8d8941afcd16c487fe79a165"),
+    "truck": ("Vehicles/glTF/Vehicle_Truck.gltf", "b4fe24a42affa50e59cd7ef506404caeb66ba96f"),
 }
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

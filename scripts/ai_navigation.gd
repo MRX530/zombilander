@@ -18,50 +18,72 @@ func _ready() -> void:
 	add_child(region)
 	NavigationServer3D.map_set_use_async_iterations(region.get_navigation_map(),false)
 
-static func build_mesh() -> NavigationMesh:
+func set_world_rects(rects: Array) -> void:
+	world_rects = rects.duplicate(true)
+	region.navigation_mesh = build_mesh(world_rects)
+
+static func build_mesh(extra: Array = []) -> NavigationMesh:
 	var mesh = NavigationMesh.new()
-	var xs = [-Arena.LIMIT,-6.5,-3.5,3.5,Arena.LIMIT]
-	var zs = [-Arena.LIMIT,-6.0,0.0,1.0,3.0,Arena.LIMIT]
+	var rects = [[Arena.HOUSE,Vector2(3.5,3.0)],[Arena.BENCH,Vector2(1.5,1.0)]]
+	for rect in extra:
+		rects.append([rect[0],rect[1]+Vector2.ONE*0.08])
+	var xs: Array[float] = [-Arena.LIMIT,Arena.LIMIT]
+	var zs: Array[float] = [-Arena.LIMIT,Arena.LIMIT]
+	for rect in rects:
+		var center: Vector3 = rect[0]
+		var half: Vector2 = rect[1]
+		for sign_value in [-1.0,1.0]:
+			var xx = clampf(center.x+sign_value*half.x,-Arena.LIMIT,Arena.LIMIT)
+			var zz = clampf(center.z+sign_value*half.y,-Arena.LIMIT,Arena.LIMIT)
+			if not xs.has(xx): xs.append(xx)
+			if not zs.has(zz): zs.append(zz)
+	xs.sort()
+	zs.sort()
 	var vertices = PackedVector3Array()
 	for z in zs:
-		for x in xs:
-			vertices.append(Vector3(x,0,z))
+		for xx in xs: vertices.append(Vector3(xx,0,z))
 	mesh.set_vertices(vertices)
 	for row in range(zs.size()-1):
 		for col in range(xs.size()-1):
 			var midpoint = Vector3((xs[col]+xs[col+1])*0.5,0,(zs[row]+zs[row+1])*0.5)
-			if Navigation.inside(midpoint,Arena.HOUSE,Vector2(3.5,3.0)) or Navigation.inside(midpoint,Arena.BENCH,Vector2(1.5,1.0)):
-				continue
+			var blocked_cell = false
+			for rect in rects:
+				if Navigation.inside(midpoint,rect[0],rect[1]):
+					blocked_cell = true
+					break
+			if blocked_cell: continue
 			var a = row*xs.size()+col
-			# Triangles share exact edges and all boundaries lie on the navigation raster grid.
-			mesh.add_polygon(PackedInt32Array([a,a+xs.size(),a+xs.size()+1]))
-			mesh.add_polygon(PackedInt32Array([a,a+xs.size()+1,a+1]))
+			mesh.add_polygon(PackedInt32Array([a,a+xs.size(),a+xs.size()+1,a+1]))
 	return mesh
 
 func next_waypoint(origin: Vector3,goal: Vector3) -> Vector3:
 	path_queries += 1
 	var extra = all_rects()
-	for rect in extra:
-		if Navigation.segment_hits(origin,goal,rect[0],rect[1]):
-			return Navigation.waypoint(origin,goal,extra)
-	var start = Navigation.free_point(origin)
-	var end = Navigation.free_point(goal)
-	if not Navigation.blocked(start,end):
-		return end
+	var start = Navigation.free_point(origin,extra)
+	var end = Navigation.free_point(goal,extra)
+	if start.distance_squared_to(origin)>0.001: return start
+	if not Navigation.blocked(start,end,extra): return end
 	var map = region.get_navigation_map()
 	if map.is_valid() and NavigationServer3D.map_get_iteration_id(map)>0:
 		for optimize in [true,false]:
 			var route = NavigationServer3D.map_get_path(map,start,end,optimize)
 			if route.size()>=2 and route[0].distance_to(start)<0.8 and route[-1].distance_to(end)<0.8:
-				for p in route:
-					if p.distance_to(start)>0.22:
-						if not Navigation.blocked(start,p,extra):
-							navmesh_queries += 1
-							return p
-						break
-	# During synchronization or if the route crosses an edge, use the exact
-	# visibility graph rather than send an actor through a wall.
-	return Navigation.waypoint(origin,goal,extra)
+				var chosen = start
+				for point in route:
+					if point.distance_to(start)<0.15: continue
+					if Navigation.blocked(start,point,extra): break
+					chosen = point
+				if chosen.distance_to(start)>0.1:
+					navmesh_queries += 1
+					return chosen
+	# Fallback considers only nearby obstacles first; every returned segment
+	# is checked against the entire world before use.
+	var local: Array = []
+	for rect in extra:
+		if Navigation.segment_hits(start,end,rect[0],rect[1]+Vector2.ONE*3.0) or start.distance_to(rect[0])<6.0: local.append(rect)
+	var next = Navigation.waypoint(start,end,local)
+	if next.distance_to(start)>0.1 and not Navigation.blocked(start,next,extra): return next
+	return Navigation.waypoint(start,end,extra)
 
 func steer(origin: Vector3,goal: Vector3,state: Dictionary,delta: float) -> Vector3:
 	state["route_clock"] = float(state.get("route_clock",0.0))-delta

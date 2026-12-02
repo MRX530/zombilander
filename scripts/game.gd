@@ -162,7 +162,7 @@ func _ready() -> void:
 	district = District.new()
 	add_child(district)
 	district.setup(self)
-	ai_navigation.world_rects = district.walls
+	ai_navigation.set_world_rects(district.walls+arena.solid_rects)
 	faction_world = FactionWorld.new()
 	add_child(faction_world)
 	if models_ready and FACTIONS_ENABLED:
@@ -908,7 +908,7 @@ func place_trap() -> bool:
 		notify("Máximo de 8 trampas activas.")
 		return false
 	var p = player.position
-	if inside_house(p,0.75) or p.distance_to(Arena.BENCH)<1.6:
+	if inside_house(p,0.75) or p.distance_to(Arena.BENCH)<1.6 or Navigation.free_point(p,ai_navigation.all_rects()).distance_to(p)>0.05:
 		notify("Busca un espacio libre para la trampa.")
 		return false
 	for trap in traps:
@@ -948,6 +948,7 @@ func add_pickup(pos: Vector3,is_metal: bool,loot: bool = false,supply: String = 
 				count += 1
 		if count>=64:
 			return
+	pos = Navigation.free_point(pos,ai_navigation.all_rects())
 	var node = arena.make_pickup(pos,is_metal)
 	if supply in Survival.ITEMS:
 		var label = node.get_child(node.get_child_count()-1) as Label3D
@@ -1271,7 +1272,7 @@ func resume_game() -> bool:
 	for level in range(1,mini(house_level,4)+1):
 		arena.reinforce(level)
 	for trap in data.traps:
-		var node = arena.make_trap(trap.p)
+		var node = arena.make_trap(Navigation.free_point(trap.p,ai_navigation.all_rects()))
 		traps.append({"node":node,"charges":trap.charges,"cooldown":0.0})
 	for item in data.pickups:
 		add_pickup(item.p,item.metal,item.loot,item.get("supply",""))

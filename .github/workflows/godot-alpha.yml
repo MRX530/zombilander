@@ -108,6 +108,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/apocalypse_assets.gd 2>&1 | tee /tmp/apocalypse.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/apocalypse.log; then exit 1; fi
+      - name: Test solid scenery, vehicles and obstacle navigation
+        run: |
+          set -o pipefail
+          timeout 180s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/solid_environment.gd 2>&1 | tee /tmp/solids.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/solids.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:

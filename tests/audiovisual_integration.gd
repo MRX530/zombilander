@@ -22,7 +22,7 @@ func run() -> void:
 	var second = Art.surface("wood",Color.GRAY)
 	check(mat.albedo_texture!=null and mat.normal_texture!=null,"surface textures")
 	check(mat.albedo_texture==second.albedo_texture,"shared texture cache")
-	check(game.arena.detail.pieces>40,"roadside model geometry")
+	check(game.arena.detail.vehicles.size()==3 and game.arena.detail.pieces>30,"roadside model geometry")
 	check(game.arena.environment.adjustment_enabled,"color grade configured")
 	check(game.audio_feedback.spatial.size()==8,"bounded spatial voices")
 	check(game.audio_feedback.wind.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"ambient loop")

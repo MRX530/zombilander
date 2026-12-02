@@ -2,11 +2,13 @@ extends Node3D
 const Art = preload("res://scripts/art_materials.gd")
 var arena
 var pieces: int = 0
+var vehicles: Array[Dictionary] = []
 
 func setup(world) -> void:
 	arena = world
-	for p in [Vector3(-11,0,9),Vector3(14,0,-10),Vector3(-30,0,-18)]:
-		make_car(p)
+	make_car(Vector3(-11,0,9),"pickup",PI*0.5,4.8)
+	make_car(Vector3(14,0,-10),"sports",0.0,4.5)
+	make_car(Vector3(-29,0,-16),"truck",0.0,5.6)
 	for p in [Vector3(-28,0,-18),Vector3(28,0,-18),Vector3(5,0,-28)]:
 		make_lamp(p)
 	for p in [Vector3(-29,0,-20),Vector3(29,0,-20),Vector3(4,0,-28)]:
@@ -37,47 +39,54 @@ func cylinder(parent: Node3D,pos: Vector3,radius: float,height: float,tint: Colo
 	shape.rings = 1
 	return mesh(parent,shape,pos,tint,kind)
 
-func make_car(pos: Vector3) -> void:
-	# Original faceted vehicle silhouette with sloping windshield, roof and hood.
-	# Decorative and deliberately outside the principal road/path network.
+func make_car(pos: Vector3,kind: String,yaw: float,length: float) -> void:
+	var path = "res://assets/models/apocalypse/"+kind+".gltf"
+	var scene = load(path) as PackedScene
+	if scene==null:
+		push_error("Missing vehicle: "+path)
+		return
 	var root = Node3D.new()
+	root.name = "Vehicle_"+kind
 	add_child(root)
 	root.position = pos
-	root.rotation.y = 0.38
-	var profile = [Vector2(-2.0,0.46),Vector2(-2.0,0.78),Vector2(-1.1,0.90),Vector2(-0.48,1.46),Vector2(0.64,1.46),Vector2(1.29,0.90),Vector2(2.02,0.77),Vector2(2.02,0.45)]
-	var surface = SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(profile.size()):
-		var j = (i+1)%profile.size()
-		var aa = Vector3(-0.84,profile[i].y,profile[i].x)
-		var bb = Vector3(-0.84,profile[j].y,profile[j].x)
-		var cc = Vector3(0.84,profile[j].y,profile[j].x)
-		var dd = Vector3(0.84,profile[i].y,profile[i].x)
-		for point in [aa,bb,cc,aa,cc,dd]:
-			surface.add_vertex(point)
-	for side in [-1.0,1.0]:
-		for i in range(1,profile.size()-1):
-			var verts = [profile[0],profile[i],profile[i+1]]
-			if side>0: verts.reverse()
-			for q in verts:
-				surface.add_vertex(Vector3(side*0.84,q.y,q.x))
-	surface.generate_normals()
-	var body = mesh(root,surface.commit(),Vector3.ZERO,Color("#666b5d"),"metal")
-	(body.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
-	for side in [-1.0,1.0]:
-		block(root,Vector3(side*0.846,1.19,0.07),Vector3(0.025,0.35,1.10),Color("#303e41"),"metal")
-		for z in [-1.27,1.30]:
-			var wheel = cylinder(root,Vector3(side*0.84,0.40,z),0.39,0.30,Color("#242725"),"fabric")
-			wheel.rotation.z = PI*0.5
-			var hub = cylinder(root,Vector3(side*1.0,0.40,z),0.19,0.035,Color("#7c8179"),"metal")
-			hub.rotation.z = PI*0.5
-		block(root,Vector3(side*0.57,0.67,2.03),Vector3(0.32,0.18,0.06),Color("#bbb297"),"metal")
-		block(root,Vector3(side*0.60,0.65,-2.02),Vector3(0.28,0.16,0.06),Color("#703c33"),"metal")
-	for z in [-1.99,2.03]:
-		block(root,Vector3(0,0.49,z),Vector3(1.76,0.16,0.16),Color("#424642"),"metal")
-	# Non-solid props keep existing navigation and save compatibility.
+	var model = scene.instantiate() as Node3D
+	root.add_child(model)
+	# Measure every visible mesh, including the four wheels. Ground and center
+	# the imported model before rotating it along the road.
+	var bounds = AABB()
+	var found = false
+	var count = 0
+	for item in model.find_children("*","MeshInstance3D",true,false):
+		var part = item as MeshInstance3D
+		if part.mesh==null: continue
+		var b = model.global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+		bounds = bounds.merge(b) if found else b
+		found = true
+		count += 1
+		for i in range(part.mesh.get_surface_count()):
+			var original = part.get_active_material(i)
+			if original is StandardMaterial3D:
+				var mat = original.duplicate() as StandardMaterial3D
+				mat.albedo_color *= Color("#b4b6a9")
+				mat.roughness = maxf(mat.roughness,0.76)
+				part.set_surface_override_material(i,mat)
+	if not found or bounds.size.z<0.01:
+		root.queue_free()
+		push_error("Empty vehicle mesh: "+kind)
+		return
+	var scale_value = length/bounds.size.z
+	model.scale *= scale_value
+	model.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*scale_value
+	root.rotation.y = yaw
+	var measured = bounds.size*scale_value
+	# Axis-aligned parking orientation makes nav and physics footprints exact.
+	var size = Vector3(measured.z,measured.y,measured.x) if absf(sin(yaw))>0.5 else measured
+	var body = arena.add_obstacle(kind,pos+Vector3(0,size.y*0.5,0),size)
+	vehicles.append({"kind":kind,"node":root,"model":model,"body":body,"size":size,"meshes":count})
+	pieces += count
 
 func make_crate(pos: Vector3) -> void:
+	arena.add_obstacle("Crate",pos+Vector3(0,0.38,0),Vector3(1.12,0.76,0.96))
 	var root = Node3D.new()
 	add_child(root)
 	root.position = pos
@@ -87,6 +96,7 @@ func make_crate(pos: Vector3) -> void:
 		block(root,Vector3(0,y,-0.44),Vector3(1.12,0.12,0.08),Color("#4c4437"),"wood")
 
 func make_barrel(pos: Vector3) -> void:
+	arena.add_obstacle("Barrel",pos+Vector3(0,0.48,0),Vector3(0.75,0.96,0.75))
 	var root = Node3D.new()
 	add_child(root)
 	root.position = pos
@@ -95,6 +105,7 @@ func make_barrel(pos: Vector3) -> void:
 		cylinder(root,Vector3(0,y,0),0.375,0.045,Color("#41443b"),"metal")
 
 func make_lamp(pos: Vector3) -> void:
+	arena.add_obstacle("Lamp",pos+Vector3(0,1.8,0),Vector3(0.15,3.6,0.15))
 	var root = Node3D.new()
 	add_child(root)
 	root.position = pos

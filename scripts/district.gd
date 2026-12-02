@@ -2,6 +2,7 @@ extends Node3D
 const Arena = preload("res://scripts/arena.gd")
 const Nav = preload("res://scripts/navigation.gd")
 const Geometry = preload("res://scripts/combat_geometry.gd")
+const AINavigation = preload("res://scripts/ai_navigation.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const NAMES = ["Clínica abandonada","Almacén industrial","Mercado vecinal"]
 const CENTERS = [Vector3(-33,0,-24),Vector3(33,0,-24),Vector3(0,0,-34)]
@@ -40,6 +41,10 @@ func wall(pos: Vector3,size: Vector3,color: Color) -> void:
 func prop(pos: Vector3,size: Vector3,color: Color) -> void:
 	game.arena.box(pos,size,color,false)
 
+func furniture(pos: Vector3,size: Vector3,color: Color) -> void:
+	prop(pos,size,color)
+	game.arena.add_obstacle("Furniture",Vector3(pos.x,(pos.y+size.y*0.5)*0.5,pos.z),Vector3(size.x,pos.y+size.y*0.5,size.z))
+
 func build_site(index: int) -> void:
 	var pos: Vector3 = CENTERS[index]
 	var tint = [Color("#8b9991"),Color("#777d81"),Color("#947e60")][index]
@@ -52,18 +57,19 @@ func build_site(index: int) -> void:
 	prop(pos+Vector3(0,2.42,3.3),Vector3(2.7,0.22,0.34),Color("#494b43"))
 	# Roofless cutaways keep the actual walkable rooms visible.
 	for side in [-1.0,1.0]:
-		prop(pos+Vector3(side*2.55,0.53,-1.5),Vector3(1.0,1.05,2.25),Color("#59564d"))
+		furniture(pos+Vector3(side*2.55,0.60,-1.5),Vector3(1.12,1.20,2.35),Color("#59564d"))
 		prop(pos+Vector3(side*2.55,1.11,-1.5),Vector3(1.12,0.14,2.35),Color("#938674"))
 		for shelf in range(2):
 			prop(pos+Vector3(side*2.55,1.30,-2.0+shelf),Vector3(0.58,0.26,0.50),tint.darkened(0.22))
 	if index==0:
-		prop(pos+Vector3(2.2,0.45,1.6),Vector3(1.0,0.9,1.8),Color("#adb5ae"))
+		furniture(pos+Vector3(2.2,0.45,1.6),Vector3(1.0,0.9,1.8),Color("#adb5ae"))
 		prop(pos+Vector3(2.2,0.97,1.6),Vector3(0.93,0.14,1.7),Color("#d0cfc0"))
 	elif index==1:
 		for j in range(3):
 			prop(pos+Vector3(-2.4,0.35+j*0.6,1.8),Vector3(1.0,0.6,0.9),Color("#896d4a"))
+		game.arena.add_obstacle("Stack",pos+Vector3(-2.4,0.95,1.8),Vector3(1.0,1.9,0.9))
 	else:
-		prop(pos+Vector3(2.1,0.65,1.5),Vector3(1.0,1.3,2.0),Color("#72604b"))
+		furniture(pos+Vector3(2.1,0.65,1.5),Vector3(1.0,1.3,2.0),Color("#72604b"))
 	var cache = Node3D.new()
 	add_child(cache)
 	cache.position = pos+Vector3(0,0,-1.65)
@@ -84,7 +90,9 @@ func build_site(index: int) -> void:
 	sign.font_size = 30
 	sign.pixel_size = 0.007
 	add_child(sign)
-	sites.append({"cache":cache,"label":label,"p":cache.position})
+	game.arena.add_obstacle("Cache",cache.position+Vector3(0,0.275,0),Vector3(0.85,0.55,0.65))
+	# The interaction point is in front of the solid chest, never inside it.
+	sites.append({"cache":cache,"label":label,"p":cache.position+Vector3(0,0,1.05)})
 
 func blocked(a: Vector3,b: Vector3) -> bool:
 	for rect in walls:
@@ -93,13 +101,13 @@ func blocked(a: Vector3,b: Vector3) -> bool:
 
 func ray_distance(origin: Vector3,direction: Vector3,maximum: float) -> float:
 	var distance = maximum
-	for rect in walls:
+	for rect in game.ai_navigation.world_rects:
 		distance = minf(distance,Geometry.rect_entry(origin,direction,rect[0],rect[1],distance))
 	return distance
 
 func near_site(p: Vector3) -> int:
 	for i in range(sites.size()):
-		if p.distance_to(sites[i].p)<2.1 and not blocked(p,sites[i].p): return i
+		if p.distance_to(sites[i].p)<2.1 and not Nav.blocked(p,sites[i].p,game.ai_navigation.all_rects()): return i
 	return -1
 
 func available(index: int) -> bool:
@@ -126,7 +134,7 @@ func start_day(day: int,seed_value: int) -> void:
 	apply_weather(0.0,true)
 
 func event_position() -> Vector3:
-	return CENTERS[event_site]+Vector3(0,0,6.0)
+	return Nav.free_point(CENTERS[event_site]+Vector3(0,0,6.0),game.ai_navigation.all_rects())
 
 func spawn_event() -> void:
 	if is_instance_valid(event_node):
@@ -215,7 +223,9 @@ func step(delta: float) -> void:
 		if event_node.position.distance_to(target)>2.0:
 			var waypoint: Vector3 = game.ai_navigation.next_waypoint(event_node.position,target)
 			var movement = (waypoint-event_node.position).limit_length(3.8*delta)
-			event_node.position = event_node.position+movement
+			var before = event_node.position
+			event_node.position = AINavigation.move_safe(before,movement,game.ai_navigation.all_rects())
+			movement = event_node.position-before
 			if movement.length_squared()>0.00001:
 				event_node.look_at(event_node.position+movement)
 			var actor = event_node.get_child(0)

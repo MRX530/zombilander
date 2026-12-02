@@ -33,17 +33,49 @@ static func blocked(a: Vector3,b: Vector3,extra: Array = []) -> bool:
 
 static func free_point(p: Vector3,extra: Array = []) -> Vector3:
 	var result = Vector3(clampf(p.x,-Arena.LIMIT,Arena.LIMIT),0,clampf(p.z,-Arena.LIMIT,Arena.LIMIT))
-	for rect in [[Arena.HOUSE,HOUSE_HALF],[Arena.BENCH,BENCH_HALF]]+extra:
+	var rects = [[Arena.HOUSE,HOUSE_HALF],[Arena.BENCH,BENCH_HALF]]+extra
+	var contained = false
+	for rect in rects:
+		if inside(result,rect[0],rect[1]):
+			contained = true
+			break
+	if not contained: return result
+	var candidates: Array[Vector3] = []
+	for rect in rects:
 		var center: Vector3 = rect[0]
-		var half: Vector2 = rect[1]
-		if not inside(result,center,half):
-			continue
-		var dx = result.x-center.x
-		var dz = result.z-center.z
-		if half.x-absf(dx)<half.y-absf(dz):
-			result.x = center.x+(1.0 if dx>=0 else -1.0)*(half.x+0.16)
-		else:
-			result.z = center.z+(1.0 if dz>=0 else -1.0)*(half.y+0.16)
+		var half: Vector2 = rect[1]+Vector2.ONE*0.16
+		if not inside(result,center,half): continue
+		for sx in [-1.0,1.0]:
+			candidates.append(Vector3(center.x+sx*half.x,0,clampf(result.z,center.z-half.y,center.z+half.y)))
+			for sz in [-1.0,1.0]:
+				candidates.append(center+Vector3(sx*half.x,0,sz*half.y))
+		for sz in [-1.0,1.0]:
+			candidates.append(Vector3(clampf(result.x,center.x-half.x,center.x+half.x),0,center.z+sz*half.y))
+	var best = result
+	var distance = INF
+	for q in candidates:
+		if absf(q.x)>Arena.LIMIT or absf(q.z)>Arena.LIMIT: continue
+		var valid = true
+		for rect in rects:
+			if inside(q,rect[0],rect[1]):
+				valid = false
+				break
+		if valid and q.distance_squared_to(result)<distance:
+			distance = q.distance_squared_to(result)
+			best = q
+	if distance<INF: return best
+	# Rare overlapping legacy geometry: deterministic expanding search.
+	for ring in range(1,33):
+		for i in range(24):
+			var angle = TAU*float(i)/24.0
+			var q = result+Vector3(cos(angle),0,sin(angle))*float(ring)*0.5
+			if absf(q.x)>Arena.LIMIT or absf(q.z)>Arena.LIMIT: continue
+			var valid = true
+			for rect in rects:
+				if inside(q,rect[0],rect[1]):
+					valid = false
+					break
+			if valid: return q
 	return result
 
 static func corners(extra: Array = []) -> Array[Vector3]:
@@ -53,7 +85,8 @@ static func corners(extra: Array = []) -> Array[Vector3]:
 		var half: Vector2 = rect[1]
 		for sx in [-1.0,1.0]:
 			for sz in [-1.0,1.0]:
-				points.append(center+Vector3(sx*(half.x+0.32),0,sz*(half.y+0.32)))
+				var point = center+Vector3(sx*(half.x+0.32),0,sz*(half.y+0.32))
+				if free_point(point,extra).is_equal_approx(point): points.append(point)
 	return points
 
 static func waypoint(origin: Vector3, destination: Vector3,extra: Array = []) -> Vector3:

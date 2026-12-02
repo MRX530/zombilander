@@ -40,3 +40,6 @@ Selección de clips disponibles, preparación/contacto/recuperación, poses proc
 
 ### MVP 1.5 asset pass
 Four survivors and three zombie meshes selected from the CC0 Zombie Apocalypse Kit. Bat and axe visual models replace primitives when present; knife and spear are reserved assets, not playable weapons yet. Crossbow stays procedural. Original assets are fallbacks. CI bundles verified assets; game never downloads models at runtime. Grip orientation and foot placement require visual testing.
+
+### MVP 1.5.1 — solid environment
+Replaced incomplete procedural cars with three full CC0 vehicles (pickup, sports car, truck). Shared physical and navigation footprints for cars, barrels, crates, lamps, fixed fence rails, furniture and supply chests; explicit walkable fence openings. Projectiles and melee respect obstacles. Legacy player/companion positions and loot are relocated if obstructed. Small grass/pebbles, ground markings and pickups remain non-solid intentionally. Static navigation mesh includes obstacle cutouts and cached paths. Vehicle meshes are static scenery, not drivable.
