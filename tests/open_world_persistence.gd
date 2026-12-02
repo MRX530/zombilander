@@ -104,6 +104,20 @@ func run() -> void:
 	var loaded: Dictionary = store.load_valid(Session.validate)
 	check(not loaded.is_empty() and loaded.payload.survival.needs.hp==70.0 and not loaded.recovered,"load latest")
 	check(not store.write(invalid,Session.validate),"reject bad save")
+	var rotation_path: String = path+".rotation"
+	var rotating = Store.new(rotation_path)
+	check(rotating.write(payload,Session.validate_living) and rotating.write(second,Session.validate_living),"rotate first backup")
+	var third: Dictionary = second.duplicate(true)
+	third.survival.needs.hp = 80.0
+	check(rotating.write(third,Session.validate_living),"third save replaces existing backup")
+	check(rotating.read_file(rotation_path+".bak").survival.needs.hp==70.0,"latest valid backup")
+	var damaged = FileAccess.open(rotation_path,FileAccess.WRITE)
+	damaged.store_string("invalid")
+	damaged.close()
+	check(rotating.write(third,Session.validate_living),"save after corrupt primary")
+	check(rotating.read_file(rotation_path+".bak").survival.needs.hp==70.0,"corrupt primary cannot replace good backup")
+	for name in [rotation_path,rotation_path+".tmp",rotation_path+".bak"]:
+		if FileAccess.file_exists(name): DirAccess.remove_absolute(ProjectSettings.globalize_path(name))
 	var dead_payload: Dictionary = second.duplicate(true)
 	dead_payload.survival.needs.hp = 0.0
 	check(Session.validate(dead_payload) and not Session.validate_living(dead_payload),"structural validity does not imply living player")

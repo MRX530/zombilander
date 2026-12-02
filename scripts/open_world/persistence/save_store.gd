@@ -24,12 +24,22 @@ func write(payload: Dictionary,validator: Callable) -> bool:
 	file.flush()
 	var error: Error = file.get_error()
 	file.close()
-	if error!=OK or not bool(validator.call(read_file(tmp))): return false
-	# Preserve the last validated primary. Never replace a good backup with corruption.
-	if FileAccess.file_exists(path) and bool(validator.call(read_file(path))):
-		if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(backup))!=OK: return false
-	# Same-directory rename; backup remains recoverable on interrupted promotion.
-	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))!=OK: return false
+	var staged: Dictionary = read_file(tmp)
+	if error!=OK or staged.is_empty() or not bool(validator.call(staged)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+		return false
+	# Keep a valid primary or backup throughout same-directory rotation.
+	var dest: String = ProjectSettings.globalize_path(path)
+	var bak: String = ProjectSettings.globalize_path(backup)
+	if FileAccess.file_exists(path):
+		var previous: Dictionary = read_file(path)
+		if not previous.is_empty() and bool(validator.call(previous)):
+			if FileAccess.file_exists(backup) and DirAccess.remove_absolute(bak)!=OK: return false
+			if DirAccess.rename_absolute(dest,bak)!=OK: return false
+		else:
+			if DirAccess.remove_absolute(dest)!=OK: return false
+	# On promotion failure leave the verified backup at its recovery path.
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),dest)!=OK: return false
 	return true
 
 func load_valid(validator: Callable) -> Dictionary:

@@ -31,6 +31,8 @@ static func valid(data: Dictionary) -> bool:
 	for key in ["wood","metal","kills","house_level","bat_level","bosses"]:
 		if not number(data[key],0,10000000):
 			return false
+	if not number(data.house_level,0,8) or not number(data.bat_level,0,8): return false
+	if data.bosses>data.kills: return false
 	if not number(data.hp,0.001,100) or not number(data.house_hp,0.001,150+45.0*data.house_level) or not number(data.stamina,0,100) or not number(data.remaining,0.0 if data.has("night") else 0.001,90) or not point(data.position):
 		return false
 	if not data.reputation is Array or data.reputation.size()!=3:
@@ -65,7 +67,9 @@ static func valid(data: Dictionary) -> bool:
 	if data.has("campaign_goal") and (not data.campaign_goal is int or data.campaign_goal not in [0,10] or (data.campaign_goal>0 and data.wave>data.campaign_goal)): return false
 	if data.has("tutorial_stage") and (not data.tutorial_stage is int or not number(data.tutorial_stage,0,4)): return false
 	if data.has("initial_pickups") and (not data.initial_pickups is int or not number(data.initial_pickups,0,10000000)): return false
-	if data.has("night") and not valid_night(data.night,data.members.size()): return false
+	if data.has("night"):
+		if not valid_night(data.night,data.members.size()): return false
+		if data.night.has("kills_at_dusk") and (not data.night.kills_at_dusk is int or not number(data.night.kills_at_dusk,0,data.kills)): return false
 	return true
 
 static func valid_night(n,roster: int) -> bool:
@@ -173,8 +177,7 @@ static func write(data: Dictionary, path: String = DEFAULT_PATH) -> bool:
 			if DirAccess.rename_absolute(dest,backup)!=OK:
 				return false
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),dest)!=OK:
-		if FileAccess.file_exists(path+".bak"):
-			DirAccess.rename_absolute(backup,dest)
+		# Keep the verified backup in place; read() already recovers it.
 		return false
 	return true
 

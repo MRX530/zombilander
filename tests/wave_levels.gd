@@ -66,6 +66,12 @@ func run() -> void:
 	check(game.save_checkpoint(true),"save between groups")
 	var saved = Checkpoint.read(game.checkpoint_path)
 	check(saved.night.plan.group_ends==game.wave_plan.group_ends,"group boundaries persisted")
+	var invalid_level: Dictionary = saved.duplicate(true)
+	invalid_level.bat_level = 9
+	check(not Checkpoint.valid(invalid_level),"reject unsupported weapon upgrade")
+	invalid_level = saved.duplicate(true)
+	invalid_level.night.kills_at_dusk = saved.kills+1
+	check(not Checkpoint.valid(invalid_level),"reject impossible dusk kill count")
 	var bad = saved.duplicate(true)
 	bad.night.plan.group_ends[0] = 0
 	check(not Checkpoint.valid(bad),"malformed groups rejected")

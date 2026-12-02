@@ -306,7 +306,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST04-survival-stabilization","ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ST07-persistence-stabilization","ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -943,7 +943,7 @@ func save_game(position_2d: Vector2) -> bool:
 	if dead or health<=0.0: return false
 	var payload: Dictionary = SessionSnapshot.capture(world,humans,global_sim,survival,position_2d)
 	payload["wildlife_dead"] = wildlife.dead_ids.duplicate()
-	var ok: bool = save_store.write(payload,SessionSnapshot.validate)
+	var ok: bool = save_store.write(payload,SessionSnapshot.validate_living)
 	survival.announce("Partida guardada" if ok else "No se pudo guardar. La copia anterior se conserva.")
 	return ok
 
