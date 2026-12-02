@@ -1,4 +1,5 @@
 extends SceneTree
+const AnimalBehavior = preload("res://scripts/open_world/wildlife/animal_behavior.gd")
 const Strategy = preload("res://scripts/open_world/factions/collective_strategy.gd")
 const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
 const Cooperation = preload("res://scripts/open_world/survivors/survivor_cooperation.gd")
@@ -24,6 +25,12 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	check(AnimalBehavior.speed("dog","flee")>AnimalBehavior.speed("pig","flee"),"species movement speeds differ")
+	check(AnimalBehavior.routine("chicken","c",Vector2.ZERO,1,23.0).state=="idle","chickens rest at night")
+	var blocked: Callable = func(_a: Vector2,_b: Vector2) -> bool: return false
+	check(not AnimalBehavior.perceive(Vector2.ZERO,Vector2(5,0),7.0,blocked),"animal distant sight respects obstacles")
+	var escape: Vector2 = AnimalBehavior.choose_escape(Vector2.ZERO,Vector2(2,0),Vector2.ZERO,Callable(),Callable())
+	check(escape.x<0.0,"animal escapes away from danger")
 	var strategy = Strategy.new()
 	var resident: Dictionary = Traits.create(7,"resident",Vector2.ZERO,Vector2.ZERO,"team")
 	resident.food = 0

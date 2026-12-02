@@ -1,5 +1,6 @@
 extends Node3D
 ## Bounded local wildlife. Stable spawn IDs and persistent deaths; no remote simulation yet.
+const Behavior = preload("res://scripts/open_world/wildlife/animal_behavior.gd")
 const Visual = preload("res://scripts/open_world/wildlife/animal_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const INTERVAL: float = 0.20
@@ -15,6 +16,10 @@ var debt: float = 0.0
 var far_debts: Dictionary = {}
 var lod_tick: int = 0
 var last_cells: Array = []
+var advanced: bool = false
+var alert_memory: Dictionary = {}
+var barks: int = 0
+var escapes: int = 0
 
 func setup(value: int) -> void:
 	seed_value = value
@@ -46,6 +51,7 @@ func remove_animal(id: String,killed: bool) -> void:
 	if killed: dead_ids[id] = true
 	animals.erase(id)
 	far_debts.erase(id)
+	alert_memory.erase(id)
 	release_visual(id)
 
 func hurt(id: String,damage: float) -> void:
@@ -77,7 +83,7 @@ func targets() -> Array[Dictionary]:
 		result.append({"id":id,"position":animals[id].position})
 	return result
 
-func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
+func step(delta: float,world,terrain,routes,focus: Vector2,ambience,humans: Dictionary = {},hour: float = 12.0) -> void:
 	sync(terrain,routes)
 	debt += delta
 	if debt<INTERVAL: return
@@ -89,19 +95,34 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 		var p: Vector2 = a.position
 		var dt: float = step_dt
 		var threat: Vector2 = Vector2.INF
-		var best: float = 49.0
-		var lo: Vector2i = Grid.cell_at(p-Vector2.ONE*7.0)
-		var hi: Vector2i = Grid.cell_at(p+Vector2.ONE*7.0)
+		var profile: Dictionary = Behavior.profile(a.kind)
+		var radius: float = float(profile.sight) if advanced else 7.0
+		var best: float = radius*radius
+		var lo: Vector2i = Grid.cell_at(p-Vector2.ONE*radius)
+		var hi: Vector2i = Grid.cell_at(p+Vector2.ONE*radius)
 		for x in range(lo.x,hi.x+1):
 			for y in range(lo.y,hi.y+1):
 				var cell = Vector2i(x,y)
 				if not world.active.has(cell): continue
 				for z in world.active[cell].zombies.values():
 					var d: float = p.distance_squared_to(z.position)
-					if d<best:
+					if d<best and (not advanced or Behavior.perceive(p,z.position,radius,routes.clear_line)):
 						best = d
 						threat = z.position
-		if focus.distance_squared_to(p)<9.0 and not threat.is_finite(): threat = focus
+		if advanced:
+			var personal: float = float(profile.personal)
+			if not threat.is_finite() and Behavior.perceive(p,focus,personal,routes.clear_line): threat = focus
+			if not threat.is_finite():
+				for human in humans.values():
+					if Behavior.perceive(p,human.position,personal,routes.clear_line):
+						threat = human.position
+						break
+			if threat.is_finite(): alert_memory[id] = {"position":threat,"remaining":float(profile.memory)}
+			elif alert_memory.has(id):
+				alert_memory[id].remaining -= step_dt
+				if float(alert_memory[id].remaining)>0.0: threat = alert_memory[id].position
+				else: alert_memory.erase(id)
+		elif focus.distance_squared_to(p)<9.0 and not threat.is_finite(): threat = focus
 		if not threat.is_finite() and p.distance_squared_to(focus)>35.0*35.0:
 			far_debts[id] = minf(0.8,float(far_debts.get(id,0.0))+step_dt)
 			if posmod(hash(id),3)!=posmod(lod_tick,3): continue
@@ -114,10 +135,22 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 			a.state = "flee"
 			var away: Vector2 = (p-threat).normalized()
 			if away==Vector2.ZERO: away = Vector2.RIGHT
-			a.goal = p+away*6.0
+			if advanced:
+				var home_cell: Vector2i = Grid.cell_at(a.home)
+				var valid: Callable = func(goal: Vector2) -> bool: return Grid.cell_at(goal)==home_cell and terrain.presented.has(home_cell) and not routes.blocked_point(goal)
+				var escape: Vector2 = Behavior.choose_escape(p,threat,a.home,valid,routes.clear_line)
+				a.goal = escape
+				if escape!=p: escapes += 1
+			else: a.goal = p+away*6.0
 			if a.kind=="dog" and a.noise<=0.0:
 				world.report_activity(p,1,false)
 				a.noise = 4.0
+				barks += 1
+		elif advanced and (a.clock<=0.0 or a.state=="flee"):
+			var plan: Dictionary = Behavior.routine(a.kind,id,a.home,int(world.state.simulation_time),hour)
+			a.clock = plan.clock
+			a.state = plan.state
+			a.goal = plan.goal if Grid.cell_at(plan.goal)==Grid.cell_at(a.home) else a.home
 		elif a.clock<=0.0 or a.state=="flee":
 			var rng = RandomNumberGenerator.new()
 			rng.seed = hash([id,world.state.simulation_time])
@@ -125,8 +158,8 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 			a.state = ["walk","feed","idle"][rng.randi_range(0,2)]
 			a.goal = a.home+Vector2.from_angle(rng.randf_range(0,TAU))*rng.randf_range(1,5)
 		if a.state in ["walk","flee"]:
-			var speed: float = 3.0 if a.state=="flee" else 0.85
-			var next: Vector2 = routes.advance(p,a.goal,a,speed*dt)
+			var speed: float = Behavior.speed(a.kind,a.state) if advanced else (3.0 if a.state=="flee" else 0.85)
+			var next: Vector2 = routes.advance(p,a.goal,a,speed*dt,id) if advanced else routes.advance(p,a.goal,a,speed*dt)
 			# Keep residents in their original chunk so revisits cannot duplicate IDs.
 			if Grid.cell_at(next)==Grid.cell_at(a.home) and terrain.presented.has(Grid.cell_at(next)):
 				if next.distance_squared_to(p)>0.00001: a.facing = (next-p).normalized()
@@ -191,3 +224,6 @@ func catch_chicken(origin: Vector2,line_clear: Callable) -> String:
 			remove_animal(id,true)
 			return id
 	return ""
+
+func behavior_stats() -> Dictionary:
+	return {"alerted":alert_memory.size(),"barks":barks,"escape_choices":escapes}
