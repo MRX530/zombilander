@@ -83,6 +83,15 @@ static func valid_night(n,roster: int) -> bool:
 	for i in range(plan.kinds.size()):
 		if not plan.kinds[i] is int or not number(plan.kinds[i],0,6) or not plan.sides[i] is int or not number(plan.sides[i],0,3) or not plan.raiders[i] is int or not number(plan.raiders[i],-1,2): return false
 	if not number(plan.get("interval"),0.1,10.0) or not plan.get("title") is String or not plan.get("event") is String: return false
+	if plan.has("group_ends") or plan.has("group_intervals"):
+		if not plan.get("group_ends") is Array or not plan.get("group_intervals") is Array: return false
+		if plan.group_ends.size()<1 or plan.group_ends.size()>4 or plan.group_intervals.size()!=plan.group_ends.size(): return false
+		var previous = 0
+		for i in range(plan.group_ends.size()):
+			var boundary = plan.group_ends[i]
+			if not boundary is int or boundary<=previous or boundary>plan.kinds.size() or not number(plan.group_intervals[i],0.35,10.0): return false
+			previous = boundary
+		if previous!=plan.kinds.size() or not number(plan.get("breather"),1.0,10.0): return false
 	for key in ["wood","metal"]:
 		if not plan.get(key) is int or not number(plan[key],0,100): return false
 	if not n.get("enemies") is Array or n.enemies.size()>32 or n.enemies.size()>n.spawn_slot: return false

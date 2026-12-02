@@ -23,3 +23,6 @@ Para iOS: exporta el preset iOS Xcode en macOS con Godot 4.7.2 y templates corre
 
 ### MVP 1.0.1
 HUD minimalista: tres barras sin marco, recursos separados, contador de fase, minimapa de 104 px lógicos (118 táctil), mensajes contextuales. Tab o Pausa > Estado del refugio para información detallada. M o botón Mapa oculta el minimapa.
+
+### MVP 1.1: niveles de oleadas
+Diez niveles con composición predeterminada por proporciones y orden reproducible por semilla, grupos sucesivos y descansos de 3–4 segundos tras eliminar el grupo anterior. El Coloso aparece en el último grupo de los niveles 5 y 10. El panel de confirmación muestra composición y recompensas. Las mejoras no aumentan la dificultad adaptativa; una base dañada reduce moderadamente el número de enemigos. Las partidas nocturnas anteriores sin grupos conservan su plan original. El resto de sistemas queda sin ampliaciones.

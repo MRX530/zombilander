@@ -81,6 +81,11 @@ jobs:
           set -o pipefail
           timeout 180s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/mvp_campaign.gd 2>&1 | tee /tmp/mvp.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/mvp.log; then exit 1; fi
+      - name: Test wave level progression and group persistence
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/wave_levels.gd 2>&1 | tee /tmp/waves.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/waves.log; then exit 1; fi
       - name: Capture graphical evidence
         continue-on-error: true
         env:
@@ -100,7 +105,7 @@ jobs:
           test -s build/windows/Zombilander.exe
       - name: Write portable build metadata
         run: |
-          printf "Zombilander MVP 1.0.1\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
+          printf "Zombilander MVP 1.1\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
           (cd build/windows && find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.pck' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:

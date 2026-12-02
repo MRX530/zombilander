@@ -32,6 +32,7 @@ var context_text: Label
 var dodge_text: Label
 const MiniMap = preload("res://scripts/minimap.gd")
 const Rules = preload("res://scripts/rules.gd")
+const Director = preload("res://scripts/wave_director.gd")
 const Factions = preload("res://scripts/factions.gd")
 const Survival = preload("res://scripts/survival.gd")
 const Checkpoint = preload("res://scripts/checkpoint.gd")
@@ -290,7 +291,7 @@ func show_menu(best: int) -> void:
 	set_game_hud(false)
 	clear_menu()
 	heading("ZOMBILANDER",32)
-	heading("MVP 1.0.1 · Diez noches",17)
+	heading("MVP 1.1 · Diez niveles",17)
 	heading("Récord: %d oleadas" % best,16)
 	heading("Sobrevive diez noches y protege tu hogar.",15)
 	if game.mobile_mode:
@@ -343,9 +344,15 @@ func confirm_night() -> void:
 	if game.phase!=1 or game.paused: return
 	game.set_paused(true)
 	clear_menu()
-	heading("¿INICIAR LA NOCHE?")
-	heading("Tiempo restante: %d s" % ceili(game.remaining),16)
-	heading("Revisa armas, defensas y suministros.",16)
+	game.refresh_forecast()
+	heading("NIVEL %d · %s" % [game.wave,game.wave_plan.title],21)
+	heading("%d enemigos · %d grupos" % [game.wave_plan.kinds.size(),Director.group_count(game.wave_plan)],16)
+	var forecast = compact_label(menu_box,15)
+	forecast.text = Director.composition(game.wave_plan)
+	forecast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	forecast.custom_minimum_size.x = 350
+	heading("Recompensa: %d madera · %d metal" % [game.wave_plan.wood,game.wave_plan.metal],15)
+	heading("Preparación restante: %d s" % ceili(game.remaining),15)
 	action("Comenzar horda",func(): game.set_paused(false); game.begin_night())
 	action("Seguir preparando",func(): game.set_paused(false))
 
@@ -588,7 +595,7 @@ func refresh(state) -> void:
 	damage_overlay.color.a = clampf(float(state.player_invulnerability)*0.28,0.0,0.12)
 	stats.text = "%s %d%s" % ["DÍA" if state.phase==1 else "NOCHE",state.wave,("/"+str(state.campaign_goal)) if state.campaign_goal>0 else ""]
 	var seconds = maxi(0,ceili(state.remaining))
-	info.text = "%02d:%02d" % [seconds/60,seconds%60] if state.phase==1 else "%d restantes" % (state.pending+state.enemies.size())
+	info.text = "%02d:%02d" % [seconds/60,seconds%60] if state.phase==1 else state.wave_progress_text()
 	objective.text = state.objective_text() if state.phase==1 else ""
 	objective.visible = state.phase==1
 	health_text.text = "Vida"

@@ -261,7 +261,7 @@ func begin_night() -> void:
 	spawn_clock = 0
 	arena.set_night(true)
 	district.apply_weather(0.0,true)
-	notify("¡Última noche! Defiende el refugio." if campaign_goal>0 and wave==campaign_goal else "¡La horda se acerca!")
+	notify("Nivel %d · %s" % [wave,wave_plan.title])
 
 func _notification(what: int) -> void:
 	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and hud != null and (phase == Phase.DAY or phase == Phase.NIGHT):
@@ -406,13 +406,8 @@ func _physics_process(delta: float) -> void:
 		if remaining <= 0:
 			begin_night()
 	elif phase == Phase.NIGHT:
-		spawn_clock -= delta
-		if pending > 0 and enemies.size() < enemy_limit() and spawn_clock <= 0:
-			spawn_enemy()
-			if phase == Phase.ERROR:
-				return
-			pending -= 1
-			spawn_clock = float(wave_plan.get("interval",Rules.spawn_interval(wave)))
+		tick_wave_spawns(delta)
+		if phase==Phase.ERROR: return
 		update_enemies(delta)
 		update_traps(delta)
 		companions.step(delta)
@@ -637,6 +632,26 @@ func house_contact(p: Vector3) -> Vector3:
 	if absf(local.x)/3.0 > absf(local.z)/2.5:
 		return Arena.HOUSE+Vector3(signf(local.x)*3.5,0,clampf(local.z,-2.5,2.5))
 	return Arena.HOUSE+Vector3(clampf(local.x,-3,3),0,signf(local.z)*3.0)
+
+func tick_wave_spawns(delta: float) -> void:
+	if phase!=Phase.NIGHT or paused or pending<=0: return
+	# A new group waits for the previous group to be eliminated.
+	if Director.starts_group(wave_plan,spawn_slot) and not enemies.is_empty(): return
+	spawn_clock -= delta
+	if spawn_clock>0.0 or enemies.size()>=enemy_limit(): return
+	if Director.starts_group(wave_plan,spawn_slot):
+		notify("Grupo %d/%d" % [Director.group_index(wave_plan,spawn_slot)+1,Director.group_count(wave_plan)])
+	spawn_enemy()
+	if phase==Phase.ERROR: return
+	pending -= 1
+	spawn_clock = Director.interval_after(wave_plan,spawn_slot)
+
+func wave_progress_text() -> String:
+	if Director.starts_group(wave_plan,spawn_slot):
+		if enemies.is_empty(): return "Siguiente grupo en %d s" % maxi(0,ceili(spawn_clock))
+		return "Elimina el grupo actual"
+	var group = Director.group_index(wave_plan,maxi(0,spawn_slot-1))+1
+	return "Grupo %d/%d · %d restantes" % [group,Director.group_count(wave_plan),pending+enemies.size()]
 
 func enemy_limit() -> int:
 	if preferences.values.quality==0: return 16
@@ -996,8 +1011,10 @@ func finish_wave() -> void:
 		return
 	best = maxi(best,wave)
 	save_record()
-	wood += int(wave_plan.get("wood",2))
-	metal += int(wave_plan.get("metal",1))
+	var reward_wood = int(wave_plan.get("wood",2))
+	var reward_metal = int(wave_plan.get("metal",1))
+	wood += reward_wood
+	metal += reward_metal
 	player_hp = minf(100,player_hp+20)
 	survival.fatigue = maxf(0.0,survival.fatigue-12.0)
 	survival.add("food",1,true)
@@ -1009,6 +1026,7 @@ func finish_wave() -> void:
 		return
 	wave += 1
 	begin_day()
+	notify("Nivel superado · +%d madera · +%d metal" % [reward_wood,reward_metal])
 	if not save_checkpoint():
 		notify("No se pudo guardar el nuevo día.")
 
@@ -1111,7 +1129,7 @@ func set_paused(value: bool) -> void:
 func pressure() -> float:
 	if wave<=2: return 1.0
 	var health_ratio = minf(player_hp/100.0,house_hp/maxf(1.0,house_max))
-	return clampf(0.85+health_ratio*0.18+float(companions.members.size()-1)*0.035+float(bat_level)*0.025,0.85,1.25)
+	return clampf(0.85+health_ratio*0.15,0.85,1.0)
 
 func refresh_forecast() -> void:
 	if phase == Phase.DAY:
