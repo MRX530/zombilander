@@ -41,6 +41,9 @@ static var pending_session: Dictionary = {}
 var save_store = SaveStore.new()
 var loading: bool = false
 var dead: bool = false
+var preparing: bool = true
+const LoadingOverlay = preload("res://scripts/open_world/streaming/loading_overlay.gd")
+var loading_overlay: LoadingOverlay
 const DeathScreen = preload("res://scripts/open_world/survival/death_screen.gd")
 var death_screen: DeathScreen
 var survival = Survival.new()
@@ -67,6 +70,12 @@ var status: Label
 func _ready() -> void:
 	previous_scale = get_viewport().scaling_3d_scale
 	previous_msaa = get_viewport().msaa_3d
+	var graphical: bool = DisplayServer.get_name()!="headless"
+	if graphical:
+		loading_overlay = LoadingOverlay.new()
+		add_child(loading_overlay)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
 	var radius: int = 1 if OS.has_feature("mobile") else 2
 	global_sim.budget = 2 if OS.has_feature("mobile") else 4
 	var restored: Dictionary = pending_session
@@ -87,7 +96,15 @@ func _ready() -> void:
 	add_child(presenter)
 	presenter.setup(world)
 	presenter.recenter(spawn)
-	presenter.sync_at(spawn,9)
+	var expected: int = (world.radius*2+1)*(world.radius*2+1)
+	if graphical:
+		while presenter.presented.size()<expected:
+			presenter.sync_at(spawn,1)
+			loading_overlay.update_progress("Generando terreno %d/%d" % [presenter.presented.size(),expected],65.0*presenter.presented.size()/expected)
+			await get_tree().process_frame
+	else:
+		# Keep headless scene integration tests synchronous.
+		presenter.sync_at(spawn,9)
 	player = Explorer.new()
 	player.setup()
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
@@ -154,7 +171,7 @@ func _ready() -> void:
 	overlay.add_child(survival_hud)
 	touch = Touch.new()
 	overlay.add_child(touch)
-	touch.set_active(mobile_controls)
+	touch.set_active(false)
 	touch.action_requested.connect(func(action: String) -> void: queued_action = action)
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
 	humans.sync(world,presenter.presented)
@@ -164,6 +181,25 @@ func _ready() -> void:
 	death_screen.action_requested.connect(on_death_action)
 	apply_quality()
 	update_view()
+	if graphical:
+		loading_overlay.update_progress("Preparando personajes",78.0)
+		var no_attacks: Array[String] = []
+		for i in range(3):
+			zombies.sync_visuals(spawn,0.0,no_attacks)
+			human_visuals.sync_visuals(spawn,0.0)
+			await get_tree().process_frame
+		wildlife.prepare_visuals(spawn,presenter)
+		loading_overlay.update_progress("Preparando renderizado",94.0)
+		# The opaque overlay covers the camera, but the 3D viewport still renders.
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		loading_overlay.update_progress("Listo",100.0)
+		loading_overlay.queue_free()
+		loading_overlay = null
+	presenter.enable_prediction(graphical)
+	preparing = false
+	touch.set_active(mobile_controls and health>0.0)
 	if health<=0.0: enter_death()
 
 func _exit_tree() -> void:
@@ -191,7 +227,7 @@ func apply_quality() -> void:
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
 func _process(delta: float) -> void:
-	if dead: return
+	if dead or preparing or loading: return
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
 	if quality.sample(delta): apply_quality()
 	if capture.active: sample_diagnostic()
@@ -199,7 +235,7 @@ func _process(delta: float) -> void:
 func start_diagnostic() -> void:
 	if capture.active: return
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"PERF02-diagnostics"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"OPT01-04-loading"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -219,6 +255,7 @@ func sample_diagnostic() -> void:
 			"nodes":get_tree().get_node_count(),
 			"static_memory_mb":snappedf(Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,0.1),
 			"video_memory_mb":snappedf(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))/1048576.0,0.1),
+			"prediction_hits":presenter.prediction.hits,"prediction_ready":presenter.prediction.ready.size(),"prediction_jobs":presenter.prediction.completed,
 			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
@@ -231,7 +268,7 @@ func sample_diagnostic() -> void:
 		survival_hud.diagnostic_finished(capture.finish())
 
 func _physics_process(delta: float) -> void:
-	if dead or loading: return
+	if dead or loading or preparing: return
 	if health<=0.0:
 		enter_death()
 		return
@@ -263,6 +300,7 @@ func _physics_process(delta: float) -> void:
 	var sprinting: bool = direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta)
+	presenter.predict(pos,Vector2(direction.x,direction.z))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	camera.position = player.position+Vector3(13,18,13)
@@ -415,7 +453,7 @@ func return_from_death() -> void:
 		death_screen.failed("No se pudo abrir el menú.",not save_store.load_valid(living_save).is_empty())
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if dead: return
+	if dead or preparing or loading: return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.physical_keycode:
 		KEY_I: survival_hud.toggle_bag()

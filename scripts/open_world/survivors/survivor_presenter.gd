@@ -3,6 +3,7 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Population = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const TerrainPresenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 var actors: Dictionary = {}
+var pool: Array[Node3D] = []
 var capacity: int = 10
 var population: Population
 var terrain: TerrainPresenter
@@ -27,8 +28,11 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 	for id in actors.keys():
 		if not wanted.has(id):
 			var node: Node3D = actors[id]
-			remove_child(node)
-			node.queue_free()
+			node.hide()
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			node.get_child(0).cancel_strike()
+			node.get_child(0).set_frozen(true)
+			pool.append(node)
 			actors.erase(id)
 	var created: int = 0
 	for id in wanted:
@@ -38,11 +42,27 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		var at = Vector3(local.x,terrain.field.height_at(p.x,p.y),local.y)
 		if not actors.has(id):
 			if created>=1: continue
-			var body = Node3D.new()
-			add_child(body)
-			var visual = Visual.new()
-			body.add_child(visual)
-			visual.configure(false,posmod(hash(id),4))
+			var variant: int = posmod(hash(id),4)
+			var body: Node3D
+			for cached in pool:
+				if int(cached.get_meta("variant",-1))==variant:
+					body = cached
+					break
+			if body!=null:
+				pool.erase(body)
+				body.process_mode = Node.PROCESS_MODE_INHERIT
+				body.get_child(0).set_frozen(false)
+				body.show()
+			else:
+				if pool.size()+actors.size()>=capacity and not pool.is_empty():
+					var expired: Node3D = pool.pop_front()
+					expired.queue_free()
+				body = Node3D.new()
+				body.set_meta("variant",variant)
+				add_child(body)
+				var visual = Visual.new()
+				body.add_child(visual)
+				visual.configure(false,variant)
 			body.position = at
 			actors[id] = body
 			created += 1

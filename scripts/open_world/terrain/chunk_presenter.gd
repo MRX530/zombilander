@@ -36,6 +36,8 @@ var crown_mesh: SphereMesh
 var trunk_mat: StandardMaterial3D
 var crown_mats: Array[StandardMaterial3D] = []
 var quality_level: int = 2
+const Prediction = preload("res://scripts/open_world/streaming/chunk_prediction.gd")
+var prediction = Prediction.new()
 var last_center: Vector2i = Vector2i(2147483647,2147483647)
 
 func setup(model: WorldModel) -> void:
@@ -126,7 +128,26 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for lobe in child.get_meta("tree_lobes",[]): lobe.visible = tier==DetailPolicy.NEAR and quality_level>0
 
+func enable_prediction(value: bool) -> void:
+	prediction.enabled = value
+
+func predict(p: Vector2,direction: Vector2) -> void:
+	if not prediction.enabled: return
+	prediction.poll()
+	if direction.length_squared()<0.05: return
+	var center: Vector2i = Grid.cell_at(p)
+	var ahead: Vector2i = Grid.cell_at(p+direction.normalized()*20.0)
+	if ahead==center: return
+	var candidates: Array[Vector2i] = []
+	for x in range(-world.radius,world.radius+1):
+		for y in range(-world.radius,world.radius+1):
+			var cell: Vector2i = ahead+Vector2i(x,y)
+			if not world.active.has(cell) and not cache.entries.has(cell) and not prediction.ready.has(cell): candidates.append(cell)
+	candidates.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return (a-ahead).length_squared()<(b-ahead).length_squared())
+	if not candidates.is_empty(): prediction.request(world.world_seed,candidates[0])
+
 func _exit_tree() -> void:
+	prediction.stop()
 	if cache!=null: cache.clear()
 
 func present_cell(cell: Vector2i,data: Dictionary) -> void:
@@ -137,10 +158,11 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		presented[cell] = reused
 		reused.set_meta("lod",-1)
 		return
+	var prepared: Dictionary = prediction.take(cell)
 	var chunk = TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
 	add_child(chunk)
-	chunk.setup(Builder.build(field,cell,regions,roads))
+	chunk.setup(prepared.mesh if prepared.has("mesh") else Builder.build(field,cell,regions,roads))
 	chunk.position = origin.chunk_local(cell)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
@@ -154,16 +176,16 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		var top: float = float(descriptor.height)
 		# Solid exterior until traversable interiors are implemented.
 		add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
-	var trees: Array[Dictionary] = vegetation.describe(cell,buildings)
+	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
-	var props: Array[Dictionary] = roadside.describe(cell,buildings,trees)
+	var props: Array[Dictionary] = prepared.props if prepared.has("props") else roadside.describe(cell,buildings,trees)
 	chunk.set_meta("roadside_props",props)
 	for descriptor in props:
 		var prop = RoadsideVisual.new()
 		chunk.add_child(prop)
 		prop.setup(cell,descriptor)
-	var cover_data: Dictionary = ground_cover.describe(cell,buildings,trees,props)
+	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
 	chunk.set_meta("cover_data",cover_data)
 	var cover = CoverVisual.new()
 	chunk.add_child(cover)

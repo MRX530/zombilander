@@ -118,3 +118,6 @@ Spatial obstacle index (8m buckets), rebuilt on chunk membership changes. Querie
 
 ### UX — pantalla de muerte
 El mundo abierto detiene simulación y controles al morir y muestra un modal táctil con cargar último guardado vivo (incluida copia de seguridad), nueva partida con confirmación y menú principal. No se sobrescribe ni borra el guardado al morir. Pruebas de modal, controles, pausa y confirmación añadidas; pendiente ejecución en dispositivo.
+
+### OPT01–04: loading, predictive generation and visual pooling
+Graphical open-world entry displays actual generated chunk count, freezes simulation and controls, prepares nearby models and renders warm-up frames before unlocking. Headless tests retain synchronous initialization. Predictive worker generates mesh arrays and deterministic decoration data only, with one thread and four ready chunks; scene and physics creation remain on main thread. If prediction misses, synchronous generation remains as fallback. Reuse bounded zombie, survivor and wildlife visual pools. No new quality reduction. Initial loading and worker lifetime need on-device verification. Scene integration is not yet split into individual time-budgeted building stages; GPU warm-up is best effort, not all shaders guaranteed.

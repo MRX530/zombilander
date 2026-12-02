@@ -4,6 +4,7 @@ const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const TerrainPresenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Routes = preload("res://scripts/open_world/navigation/local_routes.gd")
 var actors: Dictionary = {}
+var pool: Array[Node3D] = []
 var routes = Routes.new()
 var last_cells: Array = []
 var model: WorldModel
@@ -58,16 +59,27 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 	for id in actors.keys():
 		if not wanted.has(id):
 			var node: Node3D = actors[id]
-			remove_child(node)
-			node.queue_free()
+			node.hide()
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			node.visual.cancel_strike()
+			node.visual.set_frozen(true)
+			pool.append(node)
 			actors.erase(id)
 	var created: int = 0
 	for id in wanted:
 		if not actors.has(id):
 			if created>=2: continue
-			var actor = Actor.new()
-			add_child(actor)
-			actor.setup()
+			var actor: Node3D
+			if pool.is_empty():
+				actor = Actor.new()
+				add_child(actor)
+				actor.setup()
+			else:
+				actor = pool.pop_back()
+				actor.initialized = false
+				actor.process_mode = Node.PROCESS_MODE_INHERIT
+				actor.visual.set_frozen(false)
+				actor.show()
 			actors[id] = actor
 			created += 1
 		var data: Dictionary = wanted[id]

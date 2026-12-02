@@ -6,6 +6,7 @@ const DetailPolicy = preload("res://scripts/open_world/terrain/detail_policy.gd"
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
+const Prediction = preload("res://scripts/open_world/streaming/chunk_prediction.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 var checks: int = 0
 var failures: int = 0
@@ -40,6 +41,8 @@ func run() -> void:
 	check(profile.render_scale(true)==1.0,"high profile uses full 3D resolution")
 	profile.choose(Quality.Level.LOW)
 	check(is_equal_approx(profile.render_scale(true),0.65),"low mobile reduces only 3D buffer")
+	var prepared: Dictionary = Prediction.prepare(194,Vector2i(-1,2))
+	check(prepared.mesh.cell==Vector2i(-1,2) and prepared.has("cover") and prepared.has("props"),"data-only predictive chunk preparation")
 	var queue = BuildQueue.new()
 	var built: Array[Vector2i] = []
 	queue.refresh({Vector2i(2,0):{},Vector2i.ZERO:{},Vector2i(1,0):{}},{},Vector2i.ZERO)

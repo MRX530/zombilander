@@ -7,6 +7,7 @@ const LIMIT: int = 12
 const SPECIES = ["dog","chicken","pig"]
 var animals: Dictionary = {}
 var visuals: Dictionary = {}
+var pool: Array[Node3D] = []
 var visited: Dictionary = {}
 var dead_ids: Dictionary = {}
 var seed_value: int
@@ -42,9 +43,7 @@ func sync(terrain,routes) -> void:
 func remove_animal(id: String,killed: bool) -> void:
 	if killed: dead_ids[id] = true
 	animals.erase(id)
-	if visuals.has(id):
-		visuals[id].queue_free()
-		visuals.erase(id)
+	release_visual(id)
 
 func hurt(id: String,damage: float) -> void:
 	if not animals.has(id): return
@@ -103,17 +102,45 @@ func step(delta: float,world,terrain,routes,focus: Vector2,ambience) -> void:
 			if Grid.cell_at(next)==Grid.cell_at(a.home) and terrain.presented.has(Grid.cell_at(next)):
 				if next.distance_squared_to(p)>0.00001: a.facing = (next-p).normalized()
 				a.position = next
+	prepare_visuals(focus,terrain)
+
+func release_visual(id: String) -> void:
+	if not visuals.has(id): return
+	var node: Node3D = visuals[id]
+	node.hide()
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	pool.append(node)
+	visuals.erase(id)
+
+func prepare_visuals(focus: Vector2,terrain) -> void:
+	var created: int = 0
+	for id in animals:
+		var a: Dictionary = animals[id]
 		if a.position.distance_squared_to(focus)<=400.0:
 			if not visuals.has(id):
-				var node = Visual.new()
-				add_child(node)
-				node.setup(a.kind)
+				if created>=2: continue
+				var node: Node3D
+				for cached in pool:
+					if cached.kind==a.kind:
+						node = cached
+						break
+				if node!=null:
+					pool.erase(node)
+					node.process_mode = Node.PROCESS_MODE_INHERIT
+					node.show()
+				else:
+					if pool.size()+visuals.size()>=LIMIT and not pool.is_empty():
+						var expired: Node3D = pool.pop_front()
+						expired.queue_free()
+					node = Visual.new()
+					add_child(node)
+					node.setup(a.kind)
 				visuals[id] = node
+				created += 1
 			var node: Node3D = visuals[id]
 			var local: Vector2 = terrain.origin.to_local(a.position)
 			node.position = Vector3(local.x,terrain.field.height_at(a.position.x,a.position.y),local.y)
 			node.rotation.y = atan2(-a.facing.x,-a.facing.y)
 			node.pose(a.state)
 		elif visuals.has(id):
-			visuals[id].queue_free()
-			visuals.erase(id)
+			release_visual(id)
