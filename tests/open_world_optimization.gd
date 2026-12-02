@@ -6,6 +6,7 @@ const DetailPolicy = preload("res://scripts/open_world/terrain/detail_policy.gd"
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Presenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
+const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -16,6 +17,17 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	var capture = Capture.new()
+	capture.begin({"test":true},1000000)
+	capture.frame(1000000)
+	capture.frame(1100000)
+	capture.frame(1200000)
+	capture.add_timing("ai",4000)
+	capture.add_timing("ai",6000)
+	var report: Dictionary = capture.summary()
+	check(is_equal_approx(report.frame_time.fps,10.0),"wall-clock capture measures actual FPS")
+	check(is_equal_approx(report.cpu_sections.ai.avg_ms_per_call,5.0),"CPU timing mean")
+	check(capture.remaining(31000000)==0,"bounded 30-second capture")
 	var profile = Quality.new(true)
 	check(profile.level==Quality.Level.BALANCED,"mobile starts balanced")
 	for i in range(100): profile.sample(0.05)

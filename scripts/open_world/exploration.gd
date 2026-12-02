@@ -20,6 +20,8 @@ const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var ambience: Ambient
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
+const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
+var capture = Capture.new()
 var quality = Quality.new(OS.has_feature("mobile"))
 var previous_scale: float = 1.0
 var previous_msaa: int = Viewport.MSAA_DISABLED
@@ -137,6 +139,7 @@ func _ready() -> void:
 	survival_hud = SurvivalHUD.new()
 	survival_hud.mobile_mode = mobile_controls
 	survival_hud.quality_requested.connect(select_quality)
+	survival_hud.diagnostic_requested.connect(start_diagnostic)
 	overlay.add_child(survival_hud)
 	touch = Touch.new()
 	overlay.add_child(touch)
@@ -175,8 +178,44 @@ func apply_quality() -> void:
 func _process(delta: float) -> void:
 	if DisplayServer.get_name()=="headless" or not is_instance_valid(survival_hud): return
 	if quality.sample(delta): apply_quality()
+	if capture.active: sample_diagnostic()
+
+func start_diagnostic() -> void:
+	if capture.active: return
+	var view: Viewport = get_viewport()
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"PERF02-diagnostics"})
+	survival_hud.diagnostic_started()
+
+func sample_diagnostic() -> void:
+	var now: int = Time.get_ticks_usec()
+	capture.frame(now)
+	if capture.due(now):
+		var view: Viewport = get_viewport()
+		var zombie_count: int = 0
+		for cell in world.active: zombie_count += world.active[cell].zombies.size()
+		capture.add_sample(now,{
+			"fps":Engine.get_frames_per_second(),
+			"engine_process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,
+			"engine_physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,
+			"draw_calls":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			"primitives":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+			"render_objects":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			"nodes":get_tree().get_node_count(),
+			"static_memory_mb":snappedf(Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,0.1),
+			"video_memory_mb":snappedf(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))/1048576.0,0.1),
+			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
+			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
+			"quality":quality.level,"scale_3d":view.scaling_3d_scale,"shadows":sun.shadow_enabled,
+			"moving":touch.move_axis.length()>0.12 if mobile_controls else player.input_axis().length()>0.12,
+			"bag_open":survival_hud.bag.visible
+		})
+		survival_hud.diagnostic_progress(capture.remaining(now))
+	if capture.remaining(now)<=0:
+		survival_hud.diagnostic_finished(capture.finish())
 
 func _physics_process(delta: float) -> void:
+	var profile_total: int = capture.stamp()
+	var profile_mark: int = profile_total
 	var local = Vector2(player.position.x,player.position.z)
 	var shift: Vector2 = presenter.recenter(local)
 	if shift!=Vector2.ZERO:
@@ -185,6 +224,7 @@ func _physics_process(delta: float) -> void:
 	var pos: Vector2 = presenter.origin.to_world(local)
 	var mobile: bool = OS.has_feature("mobile")
 	presenter.sync_at(pos,1 if mobile else 2,quality.build_usec(mobile))
+	profile_mark = capture.mark("streaming",profile_mark)
 	# Do not walk into unpresented chunks while the queue catches up.
 	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
@@ -229,6 +269,7 @@ func _physics_process(delta: float) -> void:
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65
 			player_visual.strike(0,0.2,0.35)
+	profile_mark = capture.mark("player_input_combat",profile_mark)
 	humans.sync(world,presenter.presented)
 	if queued_action!="":
 		var action: String = queued_action
@@ -250,28 +291,37 @@ func _physics_process(delta: float) -> void:
 			if action=="loot": ambience.play_effect("pickup")
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
 	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
+	profile_mark = capture.mark("survival_and_actions",profile_mark)
 	# AI and navigation run at 20 Hz. Player movement/input retain physics rate.
 	simulation_debt += delta
 	if simulation_debt>=SIMULATION_INTERVAL:
 		var dt: float = minf(simulation_debt,0.15)
 		simulation_debt -= dt
 		camp_visuals.sync(survival,humans.supplies)
+		profile_mark = capture.mark("camp_visuals",profile_mark)
 		humans.step(world,presenter.presented,context,dt)
+		profile_mark = capture.mark("survivor_ai",profile_mark)
 		context["humans"] = humans.targets()
 		world.step(dt,context)
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
+		profile_mark = capture.mark("zombie_ai",profile_mark)
 		global_sim.step(world,humans,dt)
+		profile_mark = capture.mark("remote_simulation",profile_mark)
 		human_visuals.sync_visuals(pos,dt)
 		if world.simulation.damage_dealt>0.0: ambience.play_effect("hurt")
 		health = maxf(0.0,health-world.simulation.damage_dealt)
 		ambience.play_encounters(world,humans,presenter,pos)
 		zombies.sync_visuals(pos,dt,world.simulation.attacks)
+		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
+	profile_mark = capture.mark("ambient_effects",profile_mark)
 	player_visual.rotation.y = atan2(-aim.x,-aim.y)
 	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
 	hud_clock += delta
 	update_view()
+	capture.mark("player_animation_hud",profile_mark)
+	capture.mark("total_script_physics",profile_total)
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)

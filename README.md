@@ -109,3 +109,6 @@ Perfiles automático/bajo/equilibrado/alto desde mochila. Densidad, partículas,
 
 ### PERF01 — hotfix tras reporte de ~10 FPS
 Render 3D dinámico (móvil 65/85/100%, PC 72/90/100%), HUD nativo, MSAA solo alto, sombras apagadas en bajo. IA y navegación a 20 Hz con delta acumulado, jugador mantiene física normal. Búsquedas de colisión sin asignaciones de esquinas, omisión de streaming si el vecindario está completo, agrupación de fachadas por material, menos sombras de vegetación. FPS en HUD. Sin medición real; perfiles requieren probar en dispositivo, IA visual a 20 Hz puede mostrar menor fluidez. Modo hordas conserva escala y MSAA al salir.
+
+### PERF02 — diagnóstico desde móvil
+Mochila → Diagnóstico FPS (30 s). Se cierra la mochila automáticamente; jugar durante la captura. Al terminar, abrir mochila y pulsar Copiar informe FPS; pegar JSON en el chat. También queda en user://performance_report.json. Registra intervalos reales entre frames, tiempos CPU por módulo, llamadas de dibujo, primitivas, nodos, memoria si disponible, chunks/actores y ajustes gráficos. No sube datos ni mide directamente tiempo GPU; algunos contadores pueden devolver cero en ciertos backends. Pruebas de agregación añadidas; pendiente ejecución real y verificación de portapapeles iOS.

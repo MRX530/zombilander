@@ -1,6 +1,12 @@
 extends Control
 signal action_requested(action: String)
 signal quality_requested(value: int)
+signal diagnostic_requested
+var diagnostic_button: Button
+var diagnostic_status: Label
+var diagnostic_copy: Button
+var diagnostic_report: TextEdit
+var diagnostic_banner: Label
 var quality_selector: OptionButton
 var quality_label: Label
 var summary: Label
@@ -38,6 +44,9 @@ func _ready() -> void:
 	toggle.add_theme_constant_override("icon_max_width",36)
 	toggle.pressed.connect(toggle_bag)
 	root.add_child(toggle)
+	diagnostic_banner = Label.new()
+	diagnostic_banner.hide()
+	root.add_child(diagnostic_banner)
 	bag = VBoxContainer.new()
 	var scroll = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(280,340)
@@ -56,6 +65,26 @@ func _ready() -> void:
 	quality_selector.custom_minimum_size.y = 40
 	quality_selector.item_selected.connect(func(index: int) -> void: quality_requested.emit(index-1))
 	bag.add_child(quality_selector)
+	diagnostic_button = Button.new()
+	diagnostic_button.text = "Diagnóstico FPS (30 s)"
+	diagnostic_button.custom_minimum_size.y = 44
+	diagnostic_button.pressed.connect(func(): diagnostic_requested.emit())
+	bag.add_child(diagnostic_button)
+	diagnostic_status = Label.new()
+	diagnostic_status.hide()
+	bag.add_child(diagnostic_status)
+	diagnostic_copy = Button.new()
+	diagnostic_copy.text = "Copiar informe FPS"
+	diagnostic_copy.custom_minimum_size.y = 44
+	diagnostic_copy.hide()
+	diagnostic_copy.pressed.connect(copy_diagnostic)
+	bag.add_child(diagnostic_copy)
+	diagnostic_report = TextEdit.new()
+	diagnostic_report.editable = false
+	diagnostic_report.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	diagnostic_report.custom_minimum_size = Vector2(280,120)
+	diagnostic_report.hide()
+	bag.add_child(diagnostic_report)
 	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
@@ -86,3 +115,29 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 func set_quality_status(level: int,automatic: bool) -> void:
 	quality_label.text = "Gráficos: "+["Bajo","Equilibrado","Alto"][clampi(level,0,2)]
 	quality_selector.select(0 if automatic else clampi(level,0,2)+1)
+
+func diagnostic_started() -> void:
+	diagnostic_button.disabled = true
+	diagnostic_copy.hide()
+	diagnostic_report.hide()
+	diagnostic_status.hide()
+	bag.hide()
+	diagnostic_banner.text = "Midiendo FPS: 30 s"
+	diagnostic_banner.show()
+
+func diagnostic_progress(seconds: int) -> void:
+	diagnostic_banner.text = "Midiendo FPS: %d s" % seconds
+
+func diagnostic_finished(report: String) -> void:
+	diagnostic_button.disabled = false
+	diagnostic_banner.text = "Informe listo: abre la mochila"
+	diagnostic_status.text = "Informe listo para copiar."
+	diagnostic_status.show()
+	diagnostic_report.text = report
+	diagnostic_report.show()
+	diagnostic_copy.show()
+
+func copy_diagnostic() -> void:
+	if diagnostic_report.text.is_empty(): return
+	DisplayServer.clipboard_set(diagnostic_report.text)
+	diagnostic_status.text = "Pega el informe en el chat."
