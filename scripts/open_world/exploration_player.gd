@@ -35,4 +35,4 @@ func input_direction() -> Vector3:
 	var x: float = float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
 	var z: float = float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN))-float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP))
 	# Camera-relative isometric movement.
-	return (Vector3(1,0,-1).normalized()*x+Vector3(1,0,1).normalized()*z).limit_length(1.0)
+	return (Vector3(-1,0,1).normalized()*x+Vector3(1,0,1).normalized()*z).limit_length(1.0)

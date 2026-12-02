@@ -124,3 +124,6 @@ Estado: implementado, pendiente de CI.
 
 ## OW10.1 — lanzador de modos
 Escena principal `main_menu.tscn`, selección de hordas, mundo abierto nuevo y continuación validada. Salida de exploración sin guardado implícito. OW10.2–5 pendientes de validación e implementación adicional. El fallo de parseo de OW07/08 se corrigió en OW09; pendiente confirmar CI.
+
+## OW10.2–5 — integración alpha
+HUD compacto, mochila desplazable, jugador con modelo importado, orientación de cámara corregida, luz según reloj, controles dual-stick separados de hordas, limpieza de entrada al cerrar mochila, retorno desde menú de hordas. Prueba de lanzador y multitouch en CI; export Windows existente actualizado a 1.7.0. OW07–09 aprobadas en run 46924223537. OW10 pendiente de CI y pruebas manuales PC/iPhone; no se declara release estable ni export iOS firmado.

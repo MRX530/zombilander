@@ -82,3 +82,6 @@ F2 guarda la partida y F3 la carga (tambien desde la mochila). Una ranura manual
 
 ### Alpha 1.7 experimental
 F5 abre el selector de modos. Mundo abierto: nueva partida o continuar guardado validado. Esc vuelve al menú sin guardar; F2 guarda manualmente. Hordas conserva su escena propia.
+
+### Controles Alpha 1.7
+Mundo abierto: WASD, Shift, ratón, I, E, R, T, F2/F3. En móvil: stick izquierdo movimiento, derecho apuntar/atacar, mochila para acciones y guardar/cargar. `--touch-preview` habilita interfaz táctil en escritorio (eventos touch). Pruebas físicas y export iOS firmado pendientes.

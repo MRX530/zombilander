@@ -313,6 +313,8 @@ func show_menu(best: int) -> void:
 	if not OS.has_feature("ios"):
 		action("Salir",func(): get_tree().quit())
 
+	action("Volver a selección de modos",func(): get_tree().call_deferred("change_scene_to_file","res://scenes/main_menu.tscn"))
+
 func new_game_menu() -> void:
 	clear_menu()
 	heading("NUEVA PARTIDA")

@@ -13,6 +13,16 @@ const SurvivalHUD = preload("res://scripts/open_world/survival/survival_hud.gd")
 const CampPresenter = preload("res://scripts/open_world/survival/camp_presenter.gd")
 const SessionSnapshot = preload("res://scripts/open_world/persistence/session_snapshot.gd")
 const SaveStore = preload("res://scripts/open_world/persistence/save_store.gd")
+const Touch = preload("res://scripts/open_world/exploration_touch.gd")
+const Visual = preload("res://scripts/character_visual.gd")
+var touch: Touch
+var player_visual: Visual
+var mobile_controls: bool = OS.has_feature("mobile") or "--touch-preview" in OS.get_cmdline_user_args()
+var rest_requested: bool = false
+var run_requested: bool = false
+var hud_clock: float = 0.0
+var sun: DirectionalLight3D
+var environment: Environment
 static var pending_session: Dictionary = {}
 var save_store = SaveStore.new()
 var loading: bool = false
@@ -64,6 +74,11 @@ func _ready() -> void:
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
 	player.position = Vector3(local_spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,local_spawn.y)
 	add_child(player)
+	# Keep the physical capsule; replace its provisional visual only.
+	player.get_child(1).hide()
+	player_visual = Visual.new()
+	player.add_child(player_visual)
+	player_visual.configure(false,0)
 	zombies = ZombiePresenter.new()
 	add_child(zombies)
 	zombies.setup(world,presenter)
@@ -82,7 +97,8 @@ func _ready() -> void:
 	env.ambient_light_energy = 0.72
 	env_node.environment = env
 	add_child(env_node)
-	var sun = DirectionalLight3D.new()
+	environment = env
+	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55,-30,0)
 	sun.light_energy = 1.05
 	sun.shadow_enabled = true
@@ -100,6 +116,9 @@ func _ready() -> void:
 	overlay.add_child(status)
 	survival_hud = SurvivalHUD.new()
 	overlay.add_child(survival_hud)
+	touch = Touch.new()
+	overlay.add_child(touch)
+	touch.set_active(mobile_controls)
 	survival_hud.action_requested.connect(func(action: String) -> void: queued_action = action)
 	humans.sync(world,presenter.presented)
 	if not restored.is_empty(): survival.announce("Partida recuperada" if restored.get("recovered",false) else "Partida cargada")
@@ -115,7 +134,9 @@ func _physics_process(delta: float) -> void:
 	var mobile: bool = OS.has_feature("mobile")
 	presenter.sync_at(pos,1 if mobile else 2,2500 if mobile else 4000)
 	# Do not walk into unpresented chunks while the queue catches up.
-	var direction: Vector3 = player.input_direction()
+	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
+	var direction: Vector3 = Touch.world_axis(touch.move_axis) if mobile_controls else player.input_direction()
+	if survival_hud.bag.visible: direction = Vector3.ZERO
 	var ahead: Vector2 = pos+Vector2(direction.x,direction.z)*1.0
 	if not presenter.presented.has(WorldModel.cell_at(ahead)):
 		direction = Vector3.ZERO
@@ -123,7 +144,7 @@ func _physics_process(delta: float) -> void:
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and survival.needs.can_sprint()
+	var sprinting: bool = (run_requested if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	player.move_input(direction,sprinting,delta)
 	pos = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
@@ -135,17 +156,22 @@ func _physics_process(delta: float) -> void:
 			if noise_clock<=0.0:
 				world.report_activity(pos,1,false)
 				noise_clock = 0.8
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and melee_clock<=0.0 and not survival_hud.bag.visible and get_viewport().gui_get_hovered_control()==null:
-			var mouse: Vector2 = get_viewport().get_mouse_position()
-			var ray_origin: Vector3 = camera.project_ray_origin(mouse)
-			var ray_dir: Vector3 = camera.project_ray_normal(mouse)
-			if absf(ray_dir.y)>0.001:
-				var point: Vector3 = ray_origin+ray_dir*((player.position.y-ray_origin.y)/ray_dir.y)
-				var wanted: Vector2 = Vector2(point.x-player.position.x,point.z-player.position.z)
-				if wanted.length_squared()>0.01: aim = wanted.normalized()
+		var touch_aim: Vector3 = Touch.world_axis(touch.aim_axis)
+		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
+		var attack_requested: bool = touch.aim_axis.length()>0.55 if mobile_controls else (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control()==null)
+		if attack_requested and melee_clock<=0.0 and not survival_hud.bag.visible:
+			if not mobile_controls:
+				var mouse: Vector2 = get_viewport().get_mouse_position()
+				var ray_origin: Vector3 = camera.project_ray_origin(mouse)
+				var ray_dir: Vector3 = camera.project_ray_normal(mouse)
+				if absf(ray_dir.y)>0.001:
+					var point: Vector3 = ray_origin+ray_dir*((player.position.y-ray_origin.y)/ray_dir.y)
+					var wanted: Vector2 = Vector2(point.x-player.position.x,point.z-player.position.z)
+					if wanted.length_squared()>0.01: aim = wanted.normalized()
 			ZombieCombat.melee(world.state,pos,aim,zombies.routes.clear_line,survival.melee_damage())
 			world.report_activity(pos,1,true)
 			melee_clock = 0.65
+			player_visual.strike(0,0.2,0.35)
 	humans.sync(world,presenter.presented)
 	if queued_action!="":
 		var action: String = queued_action
@@ -153,6 +179,10 @@ func _physics_process(delta: float) -> void:
 		if action=="menu":
 			get_tree().call_deferred("change_scene_to_file","res://scenes/main_menu.tscn")
 			return
+		elif action=="run":
+			run_requested = not run_requested
+		elif action=="rest":
+			rest_requested = not rest_requested
 		elif action=="save":
 			save_game(pos)
 		elif action=="load":
@@ -161,7 +191,7 @@ func _physics_process(delta: float) -> void:
 		elif survival.act(action,pos,humans.supplies) and action in ["loot","upgrade","craft_bat"]:
 			world.report_activity(pos,1,false)
 	var safe: bool = humans.nearest_threat(world,pos).is_empty()
-	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,Input.is_physical_key_pressed(KEY_T),safe)
+	survival.step(delta,pos,humans.supplies,direction.length_squared()>0.01,sprinting,(rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)),safe)
 	camp_visuals.sync(survival,humans.supplies)
 	humans.step(world,presenter.presented,context,delta)
 	context["humans"] = humans.targets()
@@ -172,15 +202,23 @@ func _physics_process(delta: float) -> void:
 	human_visuals.sync_visuals(pos,delta)
 	health = maxf(0.0,health-world.simulation.damage_dealt)
 	zombies.sync_visuals(pos,delta,world.simulation.attacks)
+	player_visual.rotation.y = atan2(-aim.x,-aim.y)
+	player_visual.animate(direction.length_squared()>0.01 and health>0.0,delta,1.0)
+	hud_clock += delta
 	update_view()
 
 func update_view() -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
+	var daylight: float = clampf(sin((global_sim.clock.hour()-6.0)*PI/12.0),0.0,1.0)
+	sun.light_energy = lerpf(0.12,1.05,daylight)
+	environment.ambient_light_energy = lerpf(0.22,0.72,daylight)
+	if hud_clock<0.12 and not status.text.is_empty(): return
+	hud_clock = 0.0
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
-	status.text = "Día %d %02d:00 | Vida %d | Chunk %s | Zombis %d | NPC %d | WASD / Shift / clic" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),str(cell),world.population(),humans.active.size()] if health>0.0 else "Has muerto. Reinicia la escena con F6."
+	status.text = "Día %d · %02d:00 · Vida %d" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health)] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return

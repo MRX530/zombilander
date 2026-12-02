@@ -21,13 +21,20 @@ func _ready() -> void:
 	toggle.pressed.connect(toggle_bag)
 	root.add_child(toggle)
 	bag = VBoxContainer.new()
+	var scroll = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(280,340)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	scroll.add_child(bag)
+	bag.visibility_changed.connect(func(): scroll.visible = bag.visible)
 	bag.visible = false
-	root.add_child(bag)
+	scroll.visible = false
 	bag_label = Label.new()
 	bag.add_child(bag_label)
-	for item in [["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
+	for item in [["Correr (táctil)","run"],["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Crear o mejorar refugio / R","upgrade"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
+		button.custom_minimum_size.y = 40
 		var action: String = item[1]
 		button.pressed.connect(func() -> void: action_requested.emit(action))
 		bag.add_child(button)
