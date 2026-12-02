@@ -1,4 +1,5 @@
 """Fetch verified CC0 GLB sources, validate container and exact Git blob SHA."""
+import argparse
 import hashlib
 import json
 import pathlib
@@ -37,27 +38,38 @@ def validate(data, expected, allowed_external=()):
     return manifest
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-only", action="store_true", help="Check local files without downloading or writing")
+    args = parser.parse_args()
     destination = ROOT / "assets/models"
-    destination.mkdir(parents=True, exist_ok=True)
+    if not args.verify_only:
+        destination.mkdir(parents=True, exist_ok=True)
     texture = destination / "Textures/colormap.png"
-    texture.parent.mkdir(parents=True, exist_ok=True)
+    if not args.verify_only:
+        texture.parent.mkdir(parents=True, exist_ok=True)
     if texture.exists():
         tex = texture.read_bytes()
+    elif args.verify_only:
+        raise FileNotFoundError(texture)
     else:
         with urllib.request.urlopen(TEXTURE_URL, timeout=60) as response:
             tex = response.read(2_000_000)
     if blob_hash(tex) != TEXTURE_HASH or not tex.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Unexpected texture bytes")
-    texture.write_bytes(tex)
+    if not args.verify_only:
+        texture.write_bytes(tex)
     for name, (source, expected) in ASSETS.items():
         path = destination / f"{name}.glb"
         if path.exists():
             data = path.read_bytes()
+        elif args.verify_only:
+            raise FileNotFoundError(path)
         else:
             with urllib.request.urlopen(BASE + source, timeout=60) as response:
                 data = response.read(30_000_000)
         validate(data, expected, ("Textures/colormap.png",) if name == "zombie" else ())
-        path.write_bytes(data)
+        if not args.verify_only:
+            path.write_bytes(data)
         print("Verified:", path.name)
 
 if __name__ == "__main__":

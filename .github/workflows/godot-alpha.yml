@@ -11,11 +11,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      GODOT_VERSION: "4.5.1"
+      GODOT_VERSION: "4.7.2"
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch verified CC0 characters
-        run: python3 tools/fetch_assets.py
+      - name: Verify bundled CC0 characters or bootstrap migration
+        run: |
+          if git ls-files --error-unmatch assets/models/survivor.glb assets/models/zombie.glb assets/models/Textures/colormap.png >/dev/null 2>&1; then
+            python3 tools/fetch_assets.py --verify-only
+          else
+            python3 tools/fetch_assets.py
+          fi
+      - name: Verify complete local assets
+        run: python3 tools/fetch_assets.py --verify-only
       - name: Install Godot and export templates
         shell: bash
         run: |
@@ -92,3 +99,30 @@ jobs:
             LICENSE
             ATTRIBUTION.md
           if-no-files-found: error
+
+  bundle-assets:
+    needs: alpha
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/godot-alpha'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Commit verified redistributable models to development branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/fetch_assets.py
+          python3 tools/fetch_assets.py --verify-only
+          git add -- assets/models/survivor.glb assets/models/zombie.glb assets/models/Textures/colormap.png
+          if git diff --cached --quiet; then
+            echo "Verified assets already tracked."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Bundle verified CC0 character assets for offline Godot import"
+          # Never overwrite a concurrent developer commit.
+          git push origin HEAD:refs/heads/feat/godot-alpha

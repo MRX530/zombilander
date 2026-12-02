@@ -1,9 +1,9 @@
 # Zombilander · Godot alpha 0.8
 
-Single-player isometric 3D zombie horde defense for Windows. Godot 4.5.1, GDScript, Compatibility renderer.
+Single-player isometric 3D zombie horde defense for Windows. Godot 4.7.2, GDScript, Compatibility renderer.
 
 ## Play
-GitHub Actions downloads the pinned CC0 GLB characters, imports the project, checks the core gameplay and exports a Windows executable. The downloadable project artifact includes the GLB files. Source checkout alone requires `python tools/fetch_assets.py` before opening project.godot. No placeholder humanoid meshes are substituted; missing assets show an explicit error.
+GitHub Actions downloads the pinned CC0 GLB characters, imports the project, checks the core gameplay and exports a Windows executable. The migration bundles the two verified CC0 GLBs and their PNG atlas directly in the development branch, after successful CI. Once the asset commit is present, source ZIPs and project artifacts open without a separate download step. `python tools/fetch_assets.py --verify-only` checks the files offline. No placeholder humanoid meshes are substituted; missing assets show an explicit error.
 
 WASD moves relative to the camera, Shift sprints using stamina, mouse aims, mouse wheel zooms, left click swings the bat, T places a three-use spike trap during daylight (3 wood and 1 metal), E reinforces the house, Q upgrades the bat, F repairs the house (daytime at the bench), Enter skips preparation, Escape pauses and R returns to menu after defeat. Collect materials by approaching them. Survive increasingly difficult waves; player or house destruction ends the run.
 
@@ -41,4 +41,4 @@ Mobile phase ZL46–52: landscape iPhone touch input, independent finger ownersh
 Mobile controls use enlarged logical touch targets and render at landscape aspect ratios; the drawer lists build costs. CI captures both combat and the actions drawer on a simulated wide display. This is not a physical iPhone test.
 
 ### iPhone export
-On a Mac, install Godot 4.5.1, matching export templates and Xcode. Open Project > Export > iOS Xcode, fill Application / App Store Team ID, choose a unique bundle ID if necessary and export into build/ios. Open Zombilander.xcodeproj, select the signing team, connect your device and run. The preset exports Xcode source only; it does not create a signed IPA. The manual GitHub Actions iOS Xcode workflow requires a configured Apple Team ID and must be present on the default branch to be dispatchable; the source remains on feat/godot-alpha until explicitly merged.
+On a Mac, install Godot 4.7.2, matching export templates and Xcode. Open Project > Export > iOS Xcode, fill Application / App Store Team ID, choose a unique bundle ID if necessary and export into build/ios. Open Zombilander.xcodeproj, select the signing team, connect your device and run. The preset exports Xcode source only; it does not create a signed IPA. The manual GitHub Actions iOS Xcode workflow requires a configured Apple Team ID and must be present on the default branch to be dispatchable; the source remains on feat/godot-alpha until explicitly merged.

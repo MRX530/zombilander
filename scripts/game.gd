@@ -134,7 +134,7 @@ func _ready() -> void:
 		faction_world.setup(self)
 	if not models_ready:
 		phase = Phase.ERROR
-		hud.show_error("Faltan los modelos GLB. Ejecuta tools/fetch_assets.py o usa el build de GitHub Actions.")
+		hud.show_error("Faltan los modelos GLB. Descarga el proyecto completo de GitHub Actions o comprueba assets/models.")
 	else:
 		hud.show_menu(best)
 

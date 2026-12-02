@@ -1,5 +1,5 @@
 # Third-party assets
-The source code is MIT. The downloaded characters retain their respective CC0 licenses.
+The source code is MIT. The bundled characters retain their respective CC0 licenses.
 
 - Survivor: Quaternius Toon Shooter Game Kit, Worker Male. CC0: https://quaternius.com/packs/toonshootergamekit.html
 - Zombie: Kenney Graveyard Kit, Zombie. CC0: https://kenney.nl/assets/graveyard-kit
