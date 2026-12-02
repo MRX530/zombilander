@@ -142,6 +142,21 @@ func run() -> void:
 	check(refreshed.size()==ids.size(),"all actors eventually refreshed")
 	scheduler.begin(["a"],0.05)
 	check(scheduler.plans.size()==1,"unloaded actor plans removed")
+	var tactical_scheduler = Scheduler.new()
+	tactical_scheduler.begin(["a"],0.05)
+	check(tactical_scheduler.should_plan_tactical("a",false,"zombie:z:ready"),"new threat plans immediately")
+	tactical_scheduler.remember("a",{"task":"fight","goal":Vector2.RIGHT})
+	tactical_scheduler.begin(["a"],0.05)
+	check(not tactical_scheduler.should_plan_tactical("a",false,"zombie:z:ready"),"unchanged threat reuses decision")
+	check(tactical_scheduler.should_plan_tactical("a",false,"zombie:z:weak"),"critical health transition reacts immediately")
+	tactical_scheduler.remember("a",{"task":"flee","goal":Vector2.LEFT})
+	tactical_scheduler.begin(["a"],0.05)
+	check(tactical_scheduler.should_plan_tactical("a",false,"zombie:other:weak"),"changed target bypasses cache")
+	tactical_scheduler.remember("a",{"task":"flee","goal":Vector2.LEFT})
+	tactical_scheduler.begin(["a"],0.2)
+	check(tactical_scheduler.should_plan_tactical("a",false,"zombie:other:weak"),"persistent threat reassessed within tactical period")
+	tactical_scheduler.remember("a",{"task":"flee","goal":Vector2.LEFT})
+	check(tactical_scheduler.should_plan_tactical("a",false,""),"loss of threat replans immediately")
 	var navigation = Routes.new()
 	navigation.obstacles.append(Rect2(2,-2,2,4))
 	navigation.obstacles.append(Rect2(5,-4,2,4))
@@ -172,6 +187,14 @@ func run() -> void:
 	var valid_actor: Dictionary = {"id":"valid_after_blocked"}
 	navigation.advance(Vector2.ZERO,Vector2(9,0),valid_actor,0.1)
 	check(navigation.route_builds==before_builds+1,"valid route still receives budget")
+	# Simulate a failed search around a dense obstacle cluster. Small target
+	# movement must not immediately discard the negative cache.
+	var empty_path: Array[Vector2] = []
+	navigation.route_cache["human:retry"] = {"path":empty_path,"start":Vector2.ZERO,"goal":Vector2(9,0),"revision":navigation.revision,"last":navigation.route_clock,"retry":navigation.route_clock+10}
+	var retry_actor: Dictionary = {"id":"retry"}
+	var previous_builds: int = navigation.route_builds
+	navigation.advanced_waypoint(Vector2.ZERO,Vector2(10,0),retry_actor)
+	check(navigation.route_builds==previous_builds,"moving goal respects failed route backoff")
 	var index = EntityIndex.new()
 	index.put("far",Vector2(20,0))
 	index.put("first",Vector2(-1,0))
@@ -204,7 +227,10 @@ func run() -> void:
 	a.generosity = 0.8
 	a.water = 2
 	b.water = 0
+	check(Decisions.can_share(a,b),"eligible nearby transfer")
 	check(Decisions.share(a,b) and a.water==1 and b.water==1,"conservative resource sharing")
+	a.food = 0
+	check(not Decisions.can_share(a,b),"no redundant share when no surplus")
 	a.role = "medic"
 	b.hp = 50.0
 	check(Decisions.aid(a,b) and b.hp>50.0,"medical aid")

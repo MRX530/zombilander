@@ -2,6 +2,9 @@ extends RefCounted
 ## Deterministic round-robin planning budget; urgent decisions bypass the queue.
 ## Simulation time rather than wall time keeps save/replay behavior predictable.
 const PERIOD: float = 0.5
+const TACTICAL_PERIOD: float = 0.15
+var tactical_state: Dictionary = {}
+var tactical_due: Dictionary = {}
 var clock: float = 0.0
 var next_due: Dictionary = {}
 var plans: Dictionary = {}
@@ -43,6 +46,8 @@ func remove(id: String) -> void:
 	next_due.erase(id)
 	pending.erase(id)
 	slots.erase(id)
+	tactical_state.erase(id)
+	tactical_due.erase(id)
 
 func should_plan(id: String,immediate: bool) -> bool:
 	if immediate or not plans.has(id):
@@ -52,6 +57,22 @@ func should_plan(id: String,immediate: bool) -> bool:
 		used += 1
 		return true
 	if clock>=float(next_due.get(id,0.0)): deferred += 1
+	reused += 1
+	return false
+
+## New threats and safety transitions bypass the budget immediately. Stable
+## tactical situations reuse the previous choice briefly, never the hit check.
+func should_plan_tactical(id: String,critical: bool,situation: String) -> bool:
+	var changed: bool = str(tactical_state.get(id,""))!=situation
+	if situation.is_empty():
+		tactical_state.erase(id)
+		tactical_due.erase(id)
+		return should_plan(id,critical or changed)
+	if critical or changed or not plans.has(id) or clock>=float(tactical_due.get(id,0.0)):
+		tactical_state[id] = situation
+		tactical_due[id] = clock+TACTICAL_PERIOD
+		urgent += 1
+		return true
 	reused += 1
 	return false
 

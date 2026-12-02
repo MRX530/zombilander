@@ -306,7 +306,17 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		var support: float = 0.0
 		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
 		var assignment: Dictionary = resident_assignments.get(id,{})
-		var urgent: bool = threat_position.is_finite() or actor.task in ["fight","flee"] or pending_strikes.has(id)
+		var urgent: bool = false
+		var situation: String = ""
+		if not threat.is_empty():
+			if bool(threat.get("remembered",false)):
+				situation = "memory"
+			else:
+				situation = ("human:" if bool(threat.get("human",false)) else "zombie:")+str(threat.get("id",""))
+			# Crossing critical combat thresholds must never wait for a cached plan.
+			situation += ":weak" if float(actor.hp)<=35.0 or float(actor.fatigue)>=85.0 else ":ready"
+		elif actor.task in ["fight","flee"] or pending_strikes.has(id):
+			urgent = true
 		if cooperative and old_plan.get("task","")=="assist":
 			var patient_id: String = old_plan.get("patient","")
 			urgent = urgent or not active.has(patient_id) or (active.has(patient_id) and float(active[patient_id].hp)>=75.0)
@@ -322,7 +332,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if weighted:
 				urgent = urgent or (previous_task=="investigate" and threat.is_empty())
 				urgent = urgent or (previous_task!="scavenge" and ((actor.food==0 and actor.hunger>=90.0) or (actor.water==0 and actor.thirst>=90.0)))
-		var replan: bool = not stagger or scheduler.should_plan(id,urgent)
+		var replan: bool = not stagger or scheduler.should_plan_tactical(id,urgent,situation)
 		# Cooperation and combat readiness remain live; only expensive routine/trade selection is cached.
 		for other_id in entity_index.query(p,5.0):
 			if other_id==id: continue
@@ -330,9 +340,11 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if (other.group==actor.group or factions.diplomacy.allied(actor.faction,other.faction)) and p.distance_to(other.position)<5.0:
 				allies += 1
 				if tactical and other.task!="flee" and float(other.hp)>35.0: support += Tactics.strength(other)
-				if not cooperative or not line.is_valid() or bool(line.call(p,other.position)):
+				# Skip expensive line tests when sharing cannot transfer anything.
+				# Aid keeps its legacy path when cooperation is disabled.
+				if Decisions.can_share(actor,other) and (not cooperative or not line.is_valid() or bool(line.call(p,other.position))):
 					Decisions.share(actor,other)
-					if not cooperative: Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
+				if not cooperative: Decisions.aid(actor,other,str(resident_assignments.get(id,{}).get("job",actor.role)))
 		if profiler!=null: timing = profiler.mark("ai.human.allies_share_aid",timing)
 		var decision: Dictionary = old_plan
 		if replan:
@@ -367,6 +379,12 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if stagger: scheduler.remember(id,decision)
 		else:
 			if profiler!=null: timing = profiler.mark("ai.human.cached_decision",timing)
+		# Keep pursuit/aim tied to the current observed target every tick; only
+		# the costly choice of fight versus flee is cached.
+		if decision.task=="fight" and threat_position.is_finite() and not bool(threat.get("remembered",false)):
+			decision.goal = threat_position
+		elif decision.task=="investigate" and threat_position.is_finite():
+			decision.goal = threat_position
 		if cooperative:
 			if decision.task=="assist" and active.has(decision.patient):
 				cooperation.claim(decision.patient,id)

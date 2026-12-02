@@ -34,8 +34,12 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 	var home: Vector2 = actor.home
 	return {"task":"patrol","goal":home+Vector2(cos(angle),sin(angle))*6.0}
 
+static func can_share(donor: Dictionary,recipient: Dictionary) -> bool:
+	if (donor.group!=recipient.group and (donor.get("faction","")=="" or donor.get("faction","")!=recipient.get("faction",""))) or float(donor.generosity)<0.4 or donor.position.distance_squared_to(recipient.position)>4.0: return false
+	return (int(donor.water)>1 and int(recipient.water)==0) or (int(donor.food)>1 and int(recipient.food)==0)
+
 static func share(donor: Dictionary,recipient: Dictionary) -> bool:
-	if (donor.group!=recipient.group and (donor.get("faction","")=="" or donor.get("faction","")!=recipient.get("faction",""))) or float(donor.generosity)<0.4 or donor.position.distance_to(recipient.position)>2.0: return false
+	if not can_share(donor,recipient): return false
 	for resource in ["water","food"]:
 		if int(donor[resource])>1 and int(recipient[resource])==0:
 			donor[resource] -= 1

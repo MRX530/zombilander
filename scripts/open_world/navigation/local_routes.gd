@@ -195,6 +195,16 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 	var entry: Dictionary = route_cache.get(id,{})
 	if not entry.is_empty():
 		var path: Array = entry.path
+		# A failed local graph should not be rebuilt each time a moving target
+		# drifts slightly. Allow an immediate direct route or a materially new
+		# start/goal, while retaining the existing short retry interval.
+		if path.is_empty() and int(entry.revision)==revision and route_clock<int(entry.retry) and goal.distance_squared_to(entry.goal)<=4.0 and p.distance_squared_to(entry.get("start",p))<=4.0:
+			entry.last = route_clock
+			if clear_line(p,goal):
+				route_cache.erase(id)
+				actor.erase("detour")
+				return goal
+			return waypoint(p,goal,actor)
 		if int(entry.revision)==revision and goal.distance_squared_to(entry.goal)<=0.64:
 			entry.last = route_clock
 			while not path.is_empty() and p.distance_squared_to(path[0])<=0.0256: path.pop_front()
@@ -223,7 +233,7 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 				oldest_tick = int(route_cache[key].last)
 				oldest = key
 		if not oldest.is_empty(): route_cache.erase(oldest)
-	route_cache[id] = {"path":path,"goal":goal,"revision":revision,"last":route_clock,"retry":route_clock+10}
+	route_cache[id] = {"path":path,"start":p,"goal":goal,"revision":revision,"last":route_clock,"retry":route_clock+10}
 	return path[0] if not path.is_empty() else waypoint(p,goal,actor)
 
 func route_stats() -> Dictionary:
