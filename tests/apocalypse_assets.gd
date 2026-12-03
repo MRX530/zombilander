@@ -21,6 +21,13 @@ func run() -> void:
 		check(actor.skeleton!=null and actor.walk_clip!=&"" and actor.weapon_clips[0]!=&"","survivor animated")
 		check(actor.hand_index>=0 and actor.skeleton.get_bone_name(actor.hand_index)==&"Middle1.L","authored left grip")
 		if kind==0:
+			actor.calibrate_explorer_gait()
+			actor.animate_explorer(3.2,false,1.0/60.0)
+			check(actor.animator.current_animation==actor.walk_clip,"walk clip explicitly selected")
+			actor.animate_explorer(5.8,true,1.0/60.0)
+			check(actor.animator.current_animation==actor.run_clip and actor.gait_running,"sprint uses authored run clip")
+			actor.animate_explorer(0.0,false,1.0/60.0)
+			check(actor.animator.current_animation==actor.idle_clip,"actual stop returns to idle")
 			actor.set_illustrated_player(true)
 			var outlined: bool = false
 			for mat in actor.mesh_materials: outlined = outlined or mat.next_pass is ShaderMaterial

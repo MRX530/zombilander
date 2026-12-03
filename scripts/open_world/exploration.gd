@@ -165,6 +165,7 @@ func _ready() -> void:
 	player_visual = Visual.new()
 	player.add_child(player_visual)
 	player_visual.configure(false,0)
+	player_visual.calibrate_explorer_gait()
 	player_visual.set_illustrated_player(true)
 	if int(survival.weapon_profile().kind)!=0: player_visual.set_weapon(int(survival.weapon_profile().kind))
 	zombies = ZombiePresenter.new()
@@ -315,7 +316,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX05-CC0-scenery","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"ANIM01-distance-gait","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -409,7 +410,7 @@ func _physics_process(delta: float) -> void:
 	if driving and survival_hud.bag.visible: player.motion.reset()
 	var sprinting: bool = not driving and not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
-	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0)
+	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0,driving)
 	presenter.predict(pos,Vector2(direction.x,direction.z))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
@@ -593,9 +594,12 @@ func _physics_process(delta: float) -> void:
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
 	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
-	# Heading belongs to the physical root; visual owns its glTF facing correction.
-	if not driving: player.rotation.y = atan2(-aim.x,-aim.y)
-	player_visual.animate(actual_speed>0.10 and health>0.0,delta,clampf(actual_speed/4.7,0.35,1.6))
+	# Face the actual travel vector while moving; mouse aim remains independent
+	# until a strike commits. This eliminates sideways running toward the cursor.
+	if not driving:
+		var displacement = Vector2(player.position.x-before_move.x,player.position.z-before_move.z)
+		player.face_motion(displacement/maxf(delta,0.0001),aim,melee.active() or contact,delta)
+		player_visual.animate_explorer(actual_speed if health>0.0 else 0.0,sprinting,delta)
 	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
 	hud_clock += delta
 	update_view()
@@ -747,9 +751,10 @@ func step_interior(delta: float) -> void:
 	player.move_input(direction,false,delta)
 	if direction.length_squared()>0.01:
 		aim = Vector2(direction.x,direction.z).normalized()
-		player.rotation.y = atan2(-aim.x,-aim.y)
-	var actual_speed: float = Vector2(player.get_real_velocity().x,player.get_real_velocity().z).length()
-	player_visual.animate(actual_speed>0.10,delta,clampf(actual_speed/4.7,0.35,1.6))
+	var actual_velocity = Vector2(player.get_real_velocity().x,player.get_real_velocity().z)
+	var actual_speed: float = actual_velocity.length()
+	player.face_motion(actual_velocity,aim,false,delta)
+	player_visual.animate_explorer(actual_speed,false,delta)
 	var pos: Vector2 = humans.supplies.active[interior_site].position
 	if queued_action!="":
 		var action: String = queued_action

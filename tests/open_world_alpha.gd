@@ -19,6 +19,20 @@ func run() -> void:
 	root.add_child(scene)
 	scene.set_physics_process(false)
 	check(scene.player_visual!=null and scene.touch!=null,"player model and touch adapter")
+	check(scene.player_visual.gait_calibrated and scene.player_visual.gait_walk_reference>0.0 and scene.player_visual.gait_run_reference>0.0,"authored gait measured")
+	var heading_before: float = scene.player.rotation.y
+	scene.player.face_motion(Vector2.RIGHT,Vector2.LEFT,false,1.0)
+	check(absf(angle_difference(scene.player.rotation.y,-PI*0.5))<0.001,"running faces movement instead of mouse")
+	scene.player.face_motion(Vector2.RIGHT,Vector2.LEFT,true,1.0/60.0)
+	check(absf(angle_difference(scene.player.rotation.y,PI*0.5))<0.001,"committed combat faces locked aim immediately")
+	scene.player.rotation.y = heading_before
+	var motor = scene.player.motion
+	motor.reset()
+	for i in range(60): motor.step(Vector3.RIGHT,false,1.0/60.0,scene.player.WALK_SPEED,scene.player.RUN_SPEED,scene.player.ACCELERATION,scene.player.BRAKING,scene.player.TURN_ACCELERATION)
+	check(is_equal_approx(motor.velocity.length(),scene.player.WALK_SPEED),"open-world walk speed")
+	for i in range(60): motor.step(Vector3.RIGHT,true,1.0/60.0,scene.player.WALK_SPEED,scene.player.RUN_SPEED,scene.player.ACCELERATION,scene.player.BRAKING,scene.player.TURN_ACCELERATION)
+	check(is_equal_approx(motor.velocity.length(),scene.player.RUN_SPEED),"open-world sprint speed")
+	motor.reset()
 	check(scene.ambience.rain.multimesh.instance_count<=96 and scene.ambience.dust.multimesh.instance_count<=22,"bounded weather particle pools")
 	check(Conditions.daylight(12.0)>0.99 and Conditions.daylight(0.0)==0.0,"daylight profile")
 	var kinds: Dictionary = {}

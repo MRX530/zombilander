@@ -26,20 +26,20 @@ func start_dodge(direction: Vector3, stamina: float) -> bool:
 	dodge_cooldown = DODGE_COOLDOWN
 	return true
 
-func step(direction: Vector3,sprint: bool,delta: float) -> Vector3:
+func step(direction: Vector3,sprint: bool,delta: float,walk_speed: float = WALK_SPEED,run_speed: float = RUN_SPEED,accelerate: float = ACCELERATION,brake: float = BRAKING,turn_acceleration: float = TURN_ACCELERATION) -> Vector3:
 	dodge_cooldown = maxf(0.0,dodge_cooldown-delta)
 	if dodge_time>0.0:
 		dodge_time = maxf(0.0,dodge_time-delta)
 		velocity = dodge_direction*DODGE_SPEED
 		return velocity
-	var desired = direction.limit_length(1.0)*(RUN_SPEED if sprint else WALK_SPEED)
-	var acceleration = ACCELERATION
+	var desired = direction.limit_length(1.0)*(run_speed if sprint else walk_speed)
+	var acceleration = accelerate
 	if desired.length_squared()<0.001:
-		acceleration = BRAKING
+		acceleration = brake
 	elif velocity.length_squared()>0.1 and velocity.normalized().dot(desired.normalized())<0.7:
-		acceleration = TURN_ACCELERATION
+		acceleration = turn_acceleration
 	elif desired.length_squared()<velocity.length_squared():
-		acceleration = BRAKING
+		acceleration = brake
 	velocity = velocity.move_toward(desired,acceleration*delta)
 	return velocity
 

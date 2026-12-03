@@ -36,6 +36,12 @@ var active_attack_clip: StringName
 var asset_path: String = ""
 var native_rig: bool = false
 var illustrated_player: bool = false
+var explorer_gait: bool = false
+var gait_speed: float = 0.0
+var gait_running: bool = false
+var gait_walk_reference: float = 2.0
+var gait_run_reference: float = 4.0
+var gait_calibrated: bool = false
 static var ink_pass: ShaderMaterial
 var animation_debt: float = 0.0
 var imported_weapon: Node3D
@@ -173,6 +179,51 @@ func style_held_prop(prop: Node3D,enabled: bool) -> void:
 				styled.next_pass = ink_pass if enabled else null
 				part.set_surface_override_material(i,styled)
 
+## Measure the authored foot excursion in normalized metres, once per player.
+## Two stance lengths per gait cycle estimate the in-place clip's travel.
+## This does not alter skeleton tracks, grip or animation contact timing.
+func calibrate_explorer_gait() -> void:
+	if gait_calibrated: return
+	gait_calibrated = true
+	if animator==null or skeleton==null: return
+	gait_walk_reference = measure_gait(walk_clip,2.0)
+	gait_run_reference = measure_gait(run_clip,4.0)
+	if idle_clip!=&"":
+		animator.stop()
+		animator.speed_scale = 1.0
+		animator.play(idle_clip)
+		animator.advance(0.0)
+	_update_native_weapon_grip()
+
+func measure_gait(clip: StringName,fallback: float) -> float:
+	if clip==&"" or not animator.has_animation(clip): return fallback
+	var feet: Array[int] = [skeleton.find_bone("Foot.L"),skeleton.find_bone("Foot.R")]
+	if feet[0]<0 or feet[1]<0: return fallback
+	var duration: float = animator.get_animation(clip).length
+	if duration<0.1: return fallback
+	var minimum: Array[float] = [INF,INF]
+	var maximum: Array[float] = [-INF,-INF]
+	animator.play(clip,0.0)
+	animator.advance(0.0)
+	var rig_to_actor: Transform3D = global_transform.affine_inverse()*skeleton.global_transform
+	for sample in range(25):
+		animator.seek(duration*float(sample)/25.0,true)
+		skeleton.force_update_all_bone_transforms()
+		for i in range(2):
+			var foot: Vector3 = rig_to_actor*skeleton.get_bone_global_pose(feet[i]).origin
+			minimum[i] = minf(minimum[i],foot.z)
+			maximum[i] = maxf(maximum[i],foot.z)
+	var stride: float = (maximum[0]-minimum[0])+(maximum[1]-minimum[1])
+	if not is_finite(stride) or stride<0.10: return fallback
+	return clampf(stride/duration,0.7,7.5)
+
+func animate_explorer(actual_speed: float,sprinting: bool,delta: float) -> void:
+	explorer_gait = true
+	gait_speed = maxf(0.0,actual_speed)
+	# Hysteresis keeps a sprint at a stable clip while accelerating/braking.
+	gait_running = sprinting and gait_speed>(2.5 if gait_running else 3.35) or (gait_running and gait_speed>3.5)
+	animate(gait_speed>0.10,delta,clampf(gait_speed/3.2,0.1,1.8))
+
 func react_hit() -> void:
 	hit_timer = 0.18
 
@@ -215,7 +266,11 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 	blend = lerpf(blend,1.0 if moving else 0.0,1.0-exp(-14.0*delta))
 	var clip = walk_clip if moving else idle_clip
 	var speed = clampf(pace,0.35,1.8) if moving else 1.0
-	if moving and pace>1.25 and run_clip!=&"": clip = run_clip
+	if explorer_gait and moving:
+		if gait_running and run_clip!=&"": clip = run_clip
+		var reference: float = gait_run_reference if clip==run_clip and run_clip!=&"" else gait_walk_reference
+		speed = clampf(gait_speed/maxf(reference,0.1),0.08,2.75)
+	elif moving and pace>1.25 and run_clip!=&"": clip = run_clip
 	if animator!=null:
 		if attack_timer>0.0 and active_attack_clip!=&"":
 			clip = active_attack_clip
@@ -231,12 +286,25 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 			speed = animator.get_animation(clip).length/1.25
 		if clip!=&"":
 			if animator.current_animation!=clip:
-				animator.play(clip,0.08)
+				# Maintain cycle phase across locomotion transitions; actions still
+				# start from their authored first frame and retain contact timing.
+				var previous: StringName = animator.current_animation
+				var previous_gait: bool = previous==walk_clip or previous==run_clip
+				var next_gait: bool = clip==walk_clip or clip==run_clip
+				var phase: float = 0.0
+				if explorer_gait and previous_gait and next_gait and animator.has_animation(previous):
+					phase = animator.current_animation_position/maxf(0.001,animator.get_animation(previous).length)
+				animator.play(clip,0.12 if explorer_gait else 0.08)
+				if explorer_gait and previous_gait and next_gait:
+					animator.seek(fposmod(phase,1.0)*animator.get_animation(clip).length,true)
 			animator.speed_scale = speed
 	var swing = attack_pose()
 	var alternate = -1.0 if attack_alternate else 1.0
-	var lean = (0.12 if zombie else 0.04)*blend
+	var lean = (0.12 if zombie else (0.16 if explorer_gait and gait_running else 0.04))*blend
 	var roll = sin(cycle)*blend*(0.035 if zombie else 0.012)
+	if explorer_gait and moving and attack_timer<=0.0 and animator!=null and animator.current_animation in [walk_clip,run_clip]:
+		var phase: float = animator.current_animation_position/maxf(0.001,animator.current_animation_length)
+		roll = sin(phase*TAU)*blend*(0.027 if gait_running else 0.014)
 	var twist = 0.0
 	if zombie:
 		if enemy_kind==1: lean += 0.16*blend
@@ -420,6 +488,8 @@ func reset_actor_pose() -> void:
 	reload_fraction = -1.0
 	blend = 0.0
 	cycle = 0.0
+	gait_speed = 0.0
+	gait_running = false
 	rotation = Vector3(0,PI,0)
 	reset_animation_lod()
 	set_frozen(false)
