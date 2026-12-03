@@ -60,6 +60,7 @@ func finite_world() -> void:
 
 func road_expeditions() -> void:
 	var world = WorldModel.new(194,2,64)
+	world.profile.population_revision = 2
 	var humans = Humans.new(194,world.profile)
 	var sim = GlobalSim.new()
 	var depot: String = "building:0:0:0"

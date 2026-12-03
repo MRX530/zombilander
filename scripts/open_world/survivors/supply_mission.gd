@@ -65,7 +65,7 @@ static func plan_remote(world,humans,actor: Dictionary,cell: Vector2i,resource: 
 			return actor.supply_mission
 	return {}
 
-static func reachable_cells(world,start: Vector2i) -> Dictionary:
+static func reachable_cells(world,start: Vector2i,available: Dictionary = {},bridge: bool = false) -> Dictionary:
 	var queue: Array[Vector2i] = [start]
 	var first: Dictionary = {}
 	first[start] = start
@@ -76,20 +76,22 @@ static func reachable_cells(world,start: Vector2i) -> Dictionary:
 		for direction in DIRECTIONS:
 			var there: Vector2i = here+direction
 			if first.has(there) or absi(there.x-start.x)>RADIUS or absi(there.y-start.y)>RADIUS: continue
-			if world.active.has(there) or not world.changed.has(there): continue
+			if world.active.has(there):
+				if not bridge or not available.has(there): continue
+			elif not world.changed.has(there): continue
 			first[there] = there if here==start else first[here]
 			queue.append(there)
 	return first
 
-static func next_cell(world,start: Vector2i,finish: Vector2i) -> Vector2i:
+static func next_cell(world,start: Vector2i,finish: Vector2i,available: Dictionary = {},bridge: bool = false) -> Vector2i:
 	if start==finish: return start
-	return reachable_cells(world,start).get(finish,start)
+	return reachable_cells(world,start,available,bridge).get(finish,start)
 
 ## Data-only movement. Cannot cross an unloaded/uninitialized route or
 ## materialize another copy; caller owns transfer between sector dictionaries.
-static func advance_remote(world,actor: Dictionary,cell: Vector2i,mission: Dictionary,dt: float) -> Vector2i:
+static func advance_remote(world,actor: Dictionary,cell: Vector2i,mission: Dictionary,dt: float,available: Dictionary = {}) -> Vector2i:
 	var target_cell: Vector2i = Grid.cell_at(mission.goal)
-	var next: Vector2i = next_cell(world,cell,target_cell)
+	var next: Vector2i = next_cell(world,cell,target_cell,available,true)
 	if next==cell and target_cell!=cell: return cell
 	var goal: Vector2 = mission.goal if target_cell==cell else (Vector2(next)+Vector2(0.5,0.5))*Grid.CHUNK_SIZE
 	actor.goal = mission.goal

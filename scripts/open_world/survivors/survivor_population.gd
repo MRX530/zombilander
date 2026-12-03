@@ -1,5 +1,6 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
+const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const PopulationPolicy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
@@ -118,7 +119,7 @@ func process_pending(world: WorldModel,available: Dictionary,budget: int = -1) -
 	last_roster_builds = roster.builds-start
 
 func bind_resident(actor: Dictionary,assignment: Dictionary) -> void:
-	if assignment.is_empty(): return
+	if assignment.is_empty() or bool(actor.get("relocated",false)): return
 	resident_assignments[actor.id] = assignment
 	var old: Vector2 = actor.home
 	actor.home = assignment.home
@@ -237,6 +238,30 @@ func targets(excluded: Dictionary = {}) -> Array[Dictionary]:
 		if not excluded.has(id) and not PopulationPolicy.indoors(active[id]) and active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
 	return result
 
+## Transfer a single living actor between simulation representations.
+## No spawn, no cloning, no needs reset. Presented cells only.
+func receive_migrant(actor: Dictionary,cell: Vector2i) -> bool:
+	if not last_cells.has(cell) or active.has(actor.id): return false
+	active[actor.id] = actor
+	bind_resident(actor,roster.assignment(actor.id))
+	scheduler.remove(actor.id)
+	return true
+
+func send_migrant(id: String,cell: Vector2i,now: float) -> bool:
+	if not active.has(id) or last_cells.has(cell): return false
+	var actor: Dictionary = active[id]
+	if not dormant.has(cell): dormant[cell] = {}
+	if dormant[cell].has(id): return false
+	actor["remote_at"] = now
+	dormant[cell][id] = actor
+	active.erase(id)
+	resident_assignments.erase(id)
+	scheduler.remove(id)
+	entity_index.remove(id)
+	pending_strikes.erase(id)
+	lod_debts.erase(id)
+	return true
+
 func shelter_enabled() -> bool:
 	return roster.catalog.layout.profile!=null and roster.catalog.layout.profile.population_revision>=3
 
@@ -251,6 +276,7 @@ func shelter_step(actor: Dictionary,dt: float,hour: float,reserved: Dictionary =
 	for resource in ["food","water"]:
 		if int(actor[resource])==0 and float(actor.hunger if resource=="food" else actor.thirst)>=55.0 and supplies.take(site,resource):
 			actor[resource] += 1
+	Economy.exchange_at_home(actor,site,supplies.stores)
 	if not reserved.has(actor.id) and PopulationPolicy.can_leave(actor,hour):
 		actor.erase("sheltered_site")
 		actor.task = "patrol"
@@ -258,7 +284,7 @@ func shelter_step(actor: Dictionary,dt: float,hour: float,reserved: Dictionary =
 
 func enter_shelter(actor: Dictionary,hour: float,excluded_site: String) -> bool:
 	if not shelter_enabled() or not PopulationPolicy.wants_shelter(actor,hour) or actor.position.distance_to(actor.home)>1.05: return false
-	var site: String = str(resident_assignments.get(actor.id,{}).get("building",""))
+	var site: String = Economy.home_site(self,actor)
 	if site.is_empty(): site = supplies.entry_nearby(actor.home,1.0)
 	if site.is_empty() or site==excluded_site or not supplies.active.has(site): return false
 	if actor.home.distance_to(supplies.active[site].position)>1.4: return false
@@ -444,7 +470,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			var previous_task: String = old_plan.task
 			if previous_task=="scavenge":
 				var site: String = old_plan.site
-				urgent = urgent or not supplies.active.has(site) or int(supplies.stores.get(site,{}).get(old_plan.resource,0))<=0
+				urgent = urgent or (not shelter_enabled() and not supplies.active.has(site)) or int(supplies.stores.get(site,{}).get(old_plan.resource,0))<=0
 			urgent = urgent or (float(actor.fatigue)>85.0 and previous_task!="rest") or (previous_task=="rest" and float(actor.fatigue)<=20.0)
 			urgent = urgent or (previous_task=="patrol" and p.distance_squared_to(old_plan.goal)<0.49 and assignment.is_empty())
 			if weighted:
@@ -495,8 +521,15 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				var assistance: Dictionary = cooperation.patient(actor,active,entity_index,factions.diplomacy)
 				if not assistance.is_empty() and (float(actor.hunger)<90.0 and float(actor.thirst)<90.0): decision = assistance
 			if shelter_enabled() and threat.is_empty() and not PopulationPolicy.wants_shelter(actor,float(context.get("hour",12.0))):
+				var home: String = Economy.home_site(self,actor)
+				Economy.exchange_at_home(actor,home,supplies.stores)
+				var delivery: Dictionary = Economy.return_plan(self,actor)
+				if not delivery.is_empty() and decision.task not in ["fight","flee","assist","rest"]: decision = delivery
+				elif decision.task in ["patrol","watch","inspect"]:
+					var communal: Dictionary = Economy.local_supply(self,actor)
+					if not communal.is_empty(): decision = communal
 				var mission: Dictionary = Mission.current(actor,supplies.stores)
-				if not mission.is_empty() and supplies.active.has(mission.site) and decision.task not in ["rest","return_home","fight","flee","assist"]:
+				if not mission.is_empty() and decision.task not in ["rest","return_home","fight","flee","assist"]:
 					decision = {"task":"scavenge","goal":mission.goal,"site":mission.site,"resource":mission.resource}
 				elif decision.task=="scavenge" and mission.is_empty():
 					Mission.assign(actor,decision.site,decision.resource,decision.goal)
@@ -549,6 +582,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			var resource: String = decision.resource
 			if supplies.take(decision.site,resource):
 				actor[resource] += 1
+				if shelter_enabled(): Economy.consider_relocation(self,actor,decision.site,decision.goal)
 				if actor.get("supply_mission",{}).get("site","")==decision.site and actor.supply_mission.resource==resource: actor.erase("supply_mission")
 			if stagger: scheduler.invalidate(id)
 		elif actor.task=="fight" and not bool(threat.get("remembered",false)) and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
@@ -574,6 +608,20 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			pending_strikes.erase(id)
 			var speed: float = 3.3 if actor.task=="flee" else 1.8
 			var goal: Vector2 = actor.goal
+			var traveling: bool = shelter_enabled() and threat.is_empty() and actor.task in ["scavenge","return_home"] and not available.has(Grid.cell_at(goal))
+			if traveling:
+				var from_cell: Vector2i = Grid.cell_at(p)
+				var next_sector: Vector2i = Mission.next_cell(world,from_cell,Grid.cell_at(goal),available,true)
+				if next_sector!=from_cell:
+					goal = (Vector2(next_sector)+Vector2(0.5,0.5))*Grid.CHUNK_SIZE
+					var direct: Vector2 = p.move_toward(goal,speed*dt)
+					var crossing: Vector2i = Grid.cell_at(direct)
+					if crossing!=from_cell and not available.has(crossing) and world.changed.has(crossing) and (not line.is_valid() or bool(line.call(p,direct))):
+						actor.position = direct
+						actor.facing = p.direction_to(direct)
+						if send_migrant(id,crossing,world.state.simulation_time):
+							outside.erase(id)
+							continue
 			var next: Vector2 = steer.call(p,goal,actor,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt)
 			if profiler!=null: timing = profiler.mark("ai.human.navigation_inclusive",timing)
 			if available.has(Grid.cell_at(next)):

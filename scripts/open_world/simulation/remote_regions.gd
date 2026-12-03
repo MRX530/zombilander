@@ -1,5 +1,6 @@
 extends RefCounted
 ## Data-only evolution of previously loaded cells. No scene nodes or new populations.
+const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const Policy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -59,6 +60,18 @@ func relocate(p: Vector2,cell: Vector2i) -> Vector2:
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	return origin+Vector2(clampf(p.x-origin.x,2.0,30.0),clampf(p.y-origin.y,2.0,30.0))
 
+func transfer(humans: Humans,world: WorldModel,people: Dictionary,actor: Dictionary,source: Vector2i,destination: Vector2i,now: int,journal: Journal) -> bool:
+	if world.active.has(destination):
+		if not humans.receive_migrant(actor,destination):
+			actor.position = relocate(actor.position,source)
+			return false
+	else:
+		if not humans.dormant.has(destination): humans.dormant[destination] = {}
+		humans.dormant[destination][actor.id] = actor
+	people.erase(actor.id)
+	journal.record(now,"human_migration",source,{"id":actor.id,"to":destination})
+	return true
+
 func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,journal: Journal) -> void:
 	var people: Dictionary = humans.dormant.get(cell,{})
 	var zombies: Dictionary = world.changed[cell]
@@ -87,6 +100,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 				if a[item]==0 and int(humans.supplies.stores.get(sheltered,{}).get(item,0))>0:
 					humans.supplies.stores[sheltered][item] -= 1
 					a[item] += 1
+			Economy.exchange_at_home(a,sheltered,humans.supplies.stores)
 			if not Policy.can_leave(a,fposmod(8.0+float(now)*24.0/1200.0,24.0)): continue
 			a.erase("sheltered_site")
 		var autonomous: bool = humans.shelter_enabled()
@@ -100,12 +114,18 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 		var resource: String = "water" if a.thirst>=a.hunger else "food"
 		if autonomous:
 			var hour: float = fposmod(8.0+float(now)*24.0/1200.0,24.0)
-			var home_site: String = ""
+			var home_site: String = Economy.home_site(humans,a)
+			var available: Dictionary = {}
+			for presented in humans.last_cells: available[presented] = true
+			Economy.exchange_at_home(a,home_site,humans.supplies.stores)
+			var delivery: Dictionary = Economy.return_plan(humans,a)
+			if not delivery.is_empty() and a.position.distance_to(a.home)>1.05 and zombies.is_empty():
+				var dest: Vector2i = Mission.advance_remote(world,a,cell,{"goal":a.home},elapsed,available)
+				a.task = "return_home"
+				if dest!=cell:
+					if transfer(humans,world,people,a,cell,dest,now,journal): processed_people.erase(id)
+				continue
 			if Grid.cell_at(a.home)==cell and Policy.wants_shelter(a,hour) and zombies.is_empty():
-				for building in humans.roster.catalog.layout.describe(cell):
-					if building.kind!="church" and a.home.distance_to(preload("res://scripts/open_world/survivors/supply_sites.gd").entrance(building))<=1.4:
-						home_site = building.id
-						break
 				if not home_site.is_empty():
 					a.position = a.position.move_toward(a.home,elapsed*1.65)
 					if a.position.distance_to(a.home)<1.05:
@@ -113,19 +133,19 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 						a.task = "rest"
 					continue
 			var m: Dictionary = Mission.current(a,humans.supplies.stores)
-			if m.is_empty() and a[resource]==0 and zombies.is_empty():
+			if m.is_empty() and not home_site.is_empty() and a[resource]>0:
+				var communal: String = Economy.deficit(a,humans.supplies.stores[home_site])
+				if not communal.is_empty(): resource = communal
+			if m.is_empty() and (a[resource]==0 or (not home_site.is_empty() and Economy.deficit(a,humans.supplies.stores[home_site])==resource)) and zombies.is_empty():
 				m = Mission.plan_remote(world,humans,a,cell,resource)
 				if not m.is_empty(): journal.record(now,"supply_mission",cell,{"id":id,"site":m.site,"resource":resource})
 			if not m.is_empty() and zombies.is_empty():
-				var destination: Vector2i = Mission.advance_remote(world,a,cell,m,elapsed)
+				var destination: Vector2i = Mission.advance_remote(world,a,cell,m,elapsed,available)
 				if destination!=cell:
-					if not humans.dormant.has(destination): humans.dormant[destination] = {}
-					humans.dormant[destination][id] = a
-					people.erase(id)
-					processed_people.erase(id)
-					journal.record(now,"human_migration",cell,{"id":id,"to":destination})
+					if transfer(humans,world,people,a,cell,destination,now,journal): processed_people.erase(id)
 				elif Mission.complete(a,humans.supplies.stores):
 					journal.record(now,"supply_mission_completed",cell,{"id":id,"site":m.site,"resource":m.resource})
+					if Economy.consider_relocation(humans,a,m.site,m.goal): journal.record(now,"refuge_relocated",cell,{"id":id,"site":m.site})
 				continue
 		if a[resource]==0 and not autonomous:
 			var site: String = stock_id(humans,cell,resource)

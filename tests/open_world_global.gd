@@ -1,4 +1,5 @@
 extends SceneTree
+const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
@@ -116,5 +117,28 @@ func run() -> void:
 	var quiet = GlobalSimulation.new()
 	quiet.expeditions.tick(finite,Humans.new(194,finite.profile).supplies,100,12.0,quiet.journal)
 	check(quiet.expeditions.trips.is_empty(),"new worlds do not spawn anonymous caravans")
+	var shared: Dictionary = {"building:2:0:0":{"food":0,"water":2}}
+	traveler.home = traveler.position
+	traveler["home_site"] = "building:2:0:0"
+	traveler.food = 2
+	traveler.water = 0
+	traveler.thirst = 70.0
+	var total_food: int = traveler.food+shared["building:2:0:0"].food
+	var total_water: int = traveler.water+shared["building:2:0:0"].water
+	var exchange: Dictionary = Economy.exchange_at_home(traveler,traveler.home_site,shared)
+	check(exchange.food==1 and exchange.water==-1 and traveler.food==1 and traveler.water==1,"communal deposits and withdrawals")
+	check(traveler.food+shared["building:2:0:0"].food==total_food and traveler.water+shared["building:2:0:0"].water==total_water,"shared stock conserved")
+	var bridge = Humans.new(194,finite.profile)
+	bridge.last_cells = [Vector2i(2,0)]
+	bridge.factions.register(traveler)
+	finite.load_cell(Vector2i(2,0))
+	var people: Dictionary = {"traveler":traveler}
+	var before: float = traveler.hp
+	check(quiet.remote.transfer(bridge,finite,people,traveler,Vector2i(1,0),Vector2i(2,0),50,quiet.journal),"remote actor transfers into presented region")
+	check(people.is_empty() and bridge.active.has("traveler") and bridge.active.traveler.hp==before,"transfer preserves identity and health")
+	check(not bridge.receive_migrant(traveler,Vector2i(2,0)),"duplicate transfer rejected")
+	bridge.last_cells.clear()
+	finite.unload_cell(Vector2i(2,0))
+	check(bridge.send_migrant("traveler",Vector2i(2,0),51.0) and bridge.active.is_empty() and bridge.dormant[Vector2i(2,0)].has("traveler"),"active actor can return to data-only simulation")
 	print("Open world global: %d checks, %d failures" % [checks,failures])
 	quit(0 if failures==0 else 1)

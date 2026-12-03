@@ -6,6 +6,7 @@ const GlobalSim = preload("res://scripts/open_world/simulation/global_simulation
 const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const MAX_CELLS: int = 100000
 const VERSION: int = 1
@@ -55,6 +56,7 @@ static func valid_actor(id,actor,cell: Vector2i) -> bool:
 	for key in ["remote_at","remote_tick"]:
 		if actor.has(key) and not number(actor[key],0.0,1.0e12): return false
 	if actor.has("detour") and not vector(actor.detour): return false
+	if actor.has("relocated") and (not actor.relocated is bool or not actor.has("home_site")): return false
 	if actor.has("sheltered_site") and (not actor.sheltered_site is String or not actor.sheltered_site.begins_with("building:")): return false
 	return true
 
@@ -118,6 +120,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 		if not known.has(cell) or not h.dormant[cell] is Dictionary: return {}
 		for id in h.dormant[cell]:
 			if seen.has(id) or not valid_actor(id,h.dormant[cell][id],cell): return {}
+			if not Economy.valid_home(h.dormant[cell][id],h.stores): return {}
 			if h.dormant[cell][id].has("supply_mission") and not Mission.valid_record(h.dormant[cell][id].supply_mission,h.stores): return {}
 			seen[id] = h.dormant[cell][id].faction
 		humans.dormant[cell] = h.dormant[cell].duplicate(true)
@@ -126,6 +129,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 		if not actor is Dictionary or not vector(actor.get("position")): return {}
 		var cell: Vector2i = Grid.cell_at(actor.position)
 		if seen.has(id) or not known.has(cell) or not valid_actor(id,actor,cell): return {}
+		if not Economy.valid_home(actor,h.stores): return {}
 		if actor.has("supply_mission") and not Mission.valid_record(actor.supply_mission,h.stores): return {}
 		seen[id] = actor.faction
 		if not humans.dormant.has(cell): humans.dormant[cell] = {}
