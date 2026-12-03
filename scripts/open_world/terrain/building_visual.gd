@@ -1,5 +1,6 @@
 extends Node3D
 ## Stable exterior shells with reusable material and mesh resources.
+const Detail = preload("res://scripts/open_world/terrain/architectural_detail.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
@@ -16,10 +17,12 @@ static var weathered_roofs: Dictionary = {}
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
 var facade_batches: Array[MultiMeshInstance3D] = []
+var architecture_detail: Node3D
 
 func set_detail(enabled: bool) -> void:
 	for item in details: item.visible = enabled
 	for batch in detail_batches: batch.visible = enabled
+	if is_instance_valid(architecture_detail): architecture_detail.visible = enabled
 
 static func material_for(tint: Color) -> StandardMaterial3D:
 	if not materials.has(tint):
@@ -225,6 +228,9 @@ func setup(data: Dictionary) -> void:
 		if not add_authored_vines(size,h,front): add_vines(size,h,front,style)
 		add_yard_story(size,front,style)
 	batch_facade()
+	architecture_detail = Detail.new()
+	add_child(architecture_detail)
+	architecture_detail.setup(data,false)
 
 func add_authored_vines(size: Vector2,h: float,front: Vector2) -> bool:
 	if Scenery.mesh_for("vine")==null: return false

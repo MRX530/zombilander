@@ -107,4 +107,48 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 			result[-1]["zone_id"] = zone.id
 			result[-1]["settlement_priority"] = zone.settlement_priority
 			result[-1]["faction_presence"] = zone.factions
+	upgrade_envelopes(result,origin)
 	return result
+
+## Upgrade existing parcels after original deterministic generation. Never
+## remove or renumber an old site, alter its facing, or consume its RNG stream.
+func upgrade_envelopes(lots: Array[Dictionary],origin: Vector2) -> void:
+	for lot in lots:
+		var original: Vector2 = lot.footprint
+		var kind: String = lot.kind
+		var local_target: Vector2 = {"house":Vector2(6.5,8),"shop":Vector2(7,8),"warehouse":Vector2(10,10)}[kind]
+		var target: Vector2 = Vector2(local_target.y,local_target.x) if absf(lot.facing.x)>0.5 else local_target
+		target = target.max(original)
+		var p: Vector2 = lot.position
+		for blend in [1.0,0.65,0.35]:
+			var size: Vector2 = original.lerp(target,blend).snapped(Vector2(0.25,0.25))
+			if size==original: continue
+			var half: Vector2 = size*0.5
+			var local: Vector2 = p-origin
+			if local.x-half.x<0.5 or local.y-half.y<0.5 or local.x+half.x>31.5 or local.y+half.y>31.5: continue
+			var distances: Vector2 = roads.distances_at(p.x,p.y)
+			if distances.x<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.x+half.y*0.058+1.0 or distances.y<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.y+half.x*0.058+1.0: continue
+			var clear: bool = true
+			for other in lots:
+				if other.id==lot.id: continue
+				var separation: Vector2 = (size+other.footprint)*0.5+Vector2.ONE*0.8
+				var delta: Vector2 = (p-other.position).abs()
+				if delta.x<separation.x and delta.y<separation.y:
+					clear = false
+					break
+			if not clear: continue
+			var low: float = INF
+			var high: float = -INF
+			for x in [-0.5,0.0,0.5]:
+				for z in [-0.5,0.0,0.5]:
+					var y: float = heights.height_at(p.x+float(x)*size.x,p.y+float(z)*size.y)
+					low = minf(low,y)
+					high = maxf(high,y)
+			if high-low>1.25: continue
+			lot.footprint = size
+			lot.floor_y = high+0.20
+			lot.foundation_y = low-0.45
+			break
+		lot["legacy_footprint"] = original
+		lot["architecture_revision"] = 12
+		lot.height = maxf(float(lot.height),float({"house":3.25,"shop":3.45,"warehouse":4.8}[kind]))

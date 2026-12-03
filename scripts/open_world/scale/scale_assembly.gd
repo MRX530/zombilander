@@ -1,6 +1,7 @@
 extends Node3D
 ## Modular prototypes for the next layout. Geometry and solid volumes share the
 ## same parameters. Existing settlement classes continue to use their own profile.
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const ScaleSpec = preload("res://scripts/open_world/scale/scale_spec.gd")
 const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Nature = preload("res://scripts/open_world/terrain/scenery_assets.gd")
@@ -16,6 +17,22 @@ var kind: String
 var variant: int
 var collision: StaticBody3D
 var body_solid_count: int = 0
+var world_detail: Node3D
+
+func set_world_detail(enabled: bool) -> void:
+	if is_instance_valid(world_detail): world_detail.visible = enabled
+
+func apply_world_finish() -> void:
+	for child in get_children():
+		var mesh := child as MeshInstance3D
+		if mesh==null or not mesh.material_override is StandardMaterial3D: continue
+		var tint: Color = mesh.material_override.albedo_color
+		if tint==GLASS: continue
+		var surface: String = "plaster_worn"
+		if mesh.mesh is PrismMesh: surface = "wood_planks" if kind=="house" else "metal"
+		elif mesh.scale.y<0.40: surface = "metal" if kind=="warehouse" else "plaster_worn"
+		var material = Photo.architecture(surface,tint.lightened(0.12),2.0)
+		if material!=null: mesh.material_override = material
 
 func setup(spec: ScaleSpec,role: String,index: int = 0) -> void:
 	kind = role

@@ -26,6 +26,7 @@ func run() -> void:
 	var clear: bool = true
 	var count: int = 0
 	var infill: int = 0
+	var enlarged: int = 0
 	for x in range(-20,21):
 		for z in range(-20,21):
 			var cell = Vector2i(x,z)
@@ -36,6 +37,8 @@ func run() -> void:
 			var origin: Vector2 = Vector2(cell)*32.0
 			for item in data:
 				count += 1
+				if item.footprint!=item.get("legacy_footprint",item.footprint): enlarged += 1
+				if item.get("architecture_revision",0)!=12: valid = false
 				if int(str(item.id).get_slice(":",3))>=4: infill += 1
 				if sample.is_empty(): sample = item
 				kinds[item.kind] = true
@@ -60,6 +63,7 @@ func run() -> void:
 	check(count>50 and kinds.size()==3,"distributed buildings and three types")
 	check(infill>0 and layout.neighborhood_at(Vector2(16,16))>layout.neighborhood_at(Vector2(80,80)),"infill around settlement nuclei")
 	check(valid,"unique IDs, bounds, foundation and non-overlap")
+	check(enlarged>0,"old parcels upgraded without deleting sites")
 	check(clear,"plots preserve road clearance")
 	if not sample.is_empty():
 		check(Generator.generate(194,sample.cell).buildings==layout.describe(sample.cell),"chunk exposes building data")
@@ -78,6 +82,7 @@ func run() -> void:
 			if detail.visible: hidden = false
 		check(hidden,"detail LOD hides trim")
 		check(not node.facade_batches.is_empty(),"facade geometry batched")
+		check(node.architecture_detail.part_count>=20 and node.architecture_detail.part_count<=150 and not node.architecture_detail.visible,"bounded architectural detail respects LOD")
 		node.queue_free()
 		await process_frame
 	else:

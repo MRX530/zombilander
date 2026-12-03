@@ -1,0 +1,103 @@
+extends Node3D
+## Shared facade kit. All pieces grouped into a bounded set of MultiMeshes;
+## decorative relief does not alter parcel or collision geometry.
+const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+static var cube: BoxMesh
+static var materials: Dictionary = {}
+var groups: Dictionary = {}
+var part_count: int = 0
+const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764")}
+static func material(key: String) -> Material:
+	if materials.has(key): return materials[key]
+	var tint: Color = PALETTE[key]
+	var tex: String = {"trim":"plaster_worn","wood":"wood_planks","metal":"metal","cement":"plaster_worn","brick":"brick"}.get(key,"")
+	var value: StandardMaterial3D = Photo.architecture(tex,tint,1.4) if tex!="" else null
+	if value==null:
+		value = StandardMaterial3D.new()
+		value.albedo_color = tint
+		value.roughness = 0.93
+	materials[key] = value
+	return value
+
+func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0) -> void:
+	if part_count>=150: return
+	if not groups.has(key): groups[key] = []
+	groups[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled(size),at))
+	part_count += 1
+
+func opening(x: float,y: float,z: float,w: float,h: float,grille: bool) -> void:
+	var rim: float = 0.065
+	for s in [-1.0,1.0]:
+		piece("trim",Vector3(x+s*(w*0.5+rim*0.5),y,z),Vector3(rim,h+2.0*rim,0.09))
+		piece("wood",Vector3(x,y+s*(h*0.5+rim*0.5),z),Vector3(w,rim,0.09))
+	piece("cement",Vector3(x,y-h*0.5-0.10,z+0.04),Vector3(w+0.25,0.09,0.21))
+	piece("dark",Vector3(x,y,z+0.045),Vector3(0.035,h,0.035))
+	piece("dark",Vector3(x,y,z+0.045),Vector3(w,0.035,0.035))
+	if grille:
+		for i in range(1,5):
+			piece("metal",Vector3(x-w*0.5+w*float(i)/5.0,y,z+0.085),Vector3(0.022,h,0.028))
+
+func setup(data: Dictionary,canonical: bool) -> void:
+	var profile: Dictionary = Architecture.describe(data)
+	var w: float = profile.width
+	var d: float = profile.depth
+	var h: float = profile.wall_height
+	var kind: String = data.kind
+	var style: int = posmod(hash(data.id),6)
+	if not canonical: rotation.y = profile.yaw
+	var z: float = d*0.5+0.045
+	var door: Vector2 = profile.door
+	# No visual obstruction across the entrance. Frame, hinges, threshold.
+	for s in [-1.0,1.0]:
+		piece("trim",Vector3(s*(door.x*0.5+0.055),door.y*0.5,z),Vector3(0.11,door.y,0.10))
+		for y in [0.35,door.y-0.40]:
+			piece("metal",Vector3(s*(door.x*0.5+0.015),y,z+0.06),Vector3(0.07,0.14,0.035))
+	piece("trim",Vector3(0,door.y+0.055,z),Vector3(door.x+0.22,0.11,0.12))
+	piece("cement",Vector3(0,0.035,z+0.06),Vector3(door.x+0.25,0.07,0.25))
+	if profile.paired:
+		for s in [-1.0,1.0]:
+			opening(s*float(profile.window_offset),profile.window_y,z,profile.window_width,profile.window_height,style%2==0)
+			if profile.upper_windows: opening(s*float(profile.window_offset),3.9,z,profile.window_width,profile.window_height,false)
+	# Plinth, expansion joints, corner pilasters and rainwater downpipes.
+	for s in [-1.0,1.0]:
+		piece("cement",Vector3(s*(w*0.5-0.13),h*0.5,z),Vector3(0.19,h-0.04,0.085))
+		piece("metal",Vector3(s*(w*0.5-0.27),h*0.5,z+0.10),Vector3(0.075,h-0.20,0.075))
+		for y in [0.45,h*0.5,h-0.45]:
+			piece("dark",Vector3(s*(w*0.5-0.27),y,z+0.10),Vector3(0.12,0.05,0.10))
+		var wing: float = (w-door.x)*0.5
+		piece("cement",Vector3(s*(door.x+wing)*0.5,0.14,z),Vector3(wing,0.28,0.075))
+		piece("trim",Vector3(s*(w*0.5+0.035),h-0.17,0),Vector3(0.10,0.15,d))
+		for i in range(1,5):
+			piece("cement",Vector3(s*(w*0.5+0.035),0.30,-d*0.5+d*float(i)/5),Vector3(0.065,0.30,0.07))
+	piece("trim",Vector3(0,h-0.17,z),Vector3(w,0.15,0.12))
+	# Bounded architectural relief: louvered vents and shallow canopy ribs.
+	if kind in ["shop","warehouse"]:
+		var vent_y: float = minf(h-0.45,door.y+0.45)
+		for s in [-1.0,1.0]:
+			var x: float = s*w*0.34
+			piece("dark",Vector3(x,vent_y,z),Vector3(0.64,0.36,0.045))
+			for i in range(5):
+				piece("metal",Vector3(x,vent_y-0.14+float(i)*0.07,z+0.035),Vector3(0.61,0.028,0.07))
+	elif kind=="house":
+		for i in range(7):
+			piece("wood",Vector3((float(i)-3.0)*minf(w/9.0,0.55),h-0.12,z+0.07),Vector3(0.11,0.15,0.19))
+	# Flat-roof coping and drain channels; all additions stay in the existing silhouette.
+	if profile.flat:
+		for s in [-1.0,1.0]:
+			piece("cement",Vector3(s*(w*0.5-0.12),float(profile.height)+0.18,0),Vector3(0.18,0.10,d))
+			piece("cement",Vector3(0,float(profile.height)+0.18,s*(d*0.5-0.12)),Vector3(w,0.10,0.18))
+	if cube==null: cube = BoxMesh.new()
+	for key in groups:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = cube
+		mm.instance_count = groups[key].size()
+		for i in range(mm.instance_count): mm.set_instance_transform(i,groups[key][i])
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.material_override = material(key)
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+	groups.clear()
+	set_meta("architecture_detail_parts",part_count)

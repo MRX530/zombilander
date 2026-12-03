@@ -268,7 +268,7 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 			container("pantry","Despensa",Vector3(left+0.42,0,rear+0.55),Vector3(0.72,1.2,0.8),Color("#615544"),["food","water","dirty_water","seeds"])
 			container("wardrobe","Armario",Vector3(0.53,0,rear+0.48),Vector3(0.70,1.42,0.68),Color("#654a38"),["wood","cloth","herbs"])
 			container("cabinet","Gabinete",Vector3(left+0.43,0,0.85),Vector3(0.72,0.9,0.65),Color("#837c6e"),["antiseptic","scrap","fuel"])
-			furniture("bedSingle",Vector3(w-0.78,0.38,rear+0.84),Vector3(0.85,0.76,1.48),Color("#746d4d"),true)
+			furniture("bedSingle",Vector3(w-0.78,0.38,rear+1.02),Vector3(0.90,0.76,1.80),Color("#746d4d"),true)
 			furniture("kitchenSink",Vector3(left+0.4,0.46,-0.92),Vector3(0.62,0.92,0.70),Color("#80796c"),true)
 			furniture("tableCoffee",Vector3(w-0.90,0.26,0.85),Vector3(0.60,0.52,0.70),Color("#857257"),true,0.0,"coffee_table")
 			furniture("table",Vector3(left+0.58,0.38,minf(d-0.90,1.90)),Vector3(0.62,0.76,0.65),Color("#78654f"),true,0.0,"dining_table")
@@ -305,7 +305,7 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 		partition_x(0,0.80,w-0.24,tint)
 		doorway(Vector3(0,0,0),1.60,"upper_door")
 		container("upper_locker","Armario superior",Vector3(w-0.75,0,rear+0.75),Vector3(0.92,1.45,1.0),Color("#746a58"),["cloth","food","water","antiseptic"])
-		furniture("bedSingle",Vector3(left+0.65,0.38,rear+1.0),Vector3(1.0,0.76,1.65),Color("#756c58"),true)
+		furniture("bedSingle",Vector3(left+0.65,0.38,rear+1.05),Vector3(1.0,0.76,1.90),Color("#756c58"),true)
 		furniture("chair",Vector3(w-0.85,0.44,1.0),Vector3(0.44,0.88,0.44),Color("#73634f"),true,0.0,"upper_chair")
 	else:
 		zone("Azotea",Rect2(left,rear,span,length),tint)

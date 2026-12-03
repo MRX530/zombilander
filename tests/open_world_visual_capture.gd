@@ -32,7 +32,9 @@ func run() -> void:
 	await process_frame
 	var room = preload("res://scripts/open_world/survival/interior_room.gd").new()
 	root.add_child(room)
-	room.setup(Vector3.ZERO,"house","capture_house",194)
+	var architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
+	var profile: Dictionary = architecture.describe({"id":"capture_house","kind":"house","footprint":Vector2(6.5,8),"height":3.25,"facing":Vector2.DOWN,"variant":0})
+	room.setup_architecture(Vector3.ZERO,"house","capture_house",194,0,profile,true)
 	var camera := Camera3D.new()
 	root.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -50,11 +52,11 @@ func run() -> void:
 	world_env.environment = env
 	root.add_child(world_env)
 	room.refresh_atmosphere(12.0,0,2)
-	var indoor_day: bool = await capture_file("int06-house-day.png")
+	var indoor_day: bool = await capture_file("int12-house-day.png")
 	room.set_fixture("window_left","barred")
 	env.ambient_light_energy = 0.19
 	room.refresh_atmosphere(0.0,2,2)
-	var indoor_night: bool = await capture_file("int06-house-night.png")
+	var indoor_night: bool = await capture_file("int12-house-night.png")
 	room.free()
 	camera.free()
 	world_env.free()

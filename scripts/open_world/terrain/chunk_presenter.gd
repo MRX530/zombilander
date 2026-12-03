@@ -13,6 +13,7 @@ const FireScar = preload("res://scripts/open_world/terrain/fire_scar.gd")
 const TownDressing = preload("res://scripts/open_world/terrain/town_dressing.gd")
 const ScaleAssembly = preload("res://scripts/open_world/scale/scale_assembly.gd")
 const SCALE = preload("res://resources/open_world/scale_v3.tres")
+const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectural_detail.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
@@ -177,6 +178,8 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	for child in chunk.get_children():
 		if child.has_meta("building_id") and child is BuildingVisual:
 			child.set_detail(tier==DetailPolicy.NEAR and geometry_quality>0)
+		elif child.has_meta("building_id") and child is ScaleAssembly:
+			child.set_world_detail(tier==DetailPolicy.NEAR and geometry_quality>0)
 		elif child.has_meta("roadside_prop"):
 			child.set_detail(maxi(tier,1 if geometry_quality==0 else 0))
 		elif child.has_meta("ground_cover"):
@@ -408,6 +411,12 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 		var foundation: float = descriptor.floor_y-descriptor.foundation_y
 		var size: Vector3 = SCALE.dimensions(descriptor.kind,descriptor.variant)
 		assembly.block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.z),Color("#776c58"),true)
+		assembly.apply_world_finish()
+		if descriptor.kind in ["house","shop","warehouse"]:
+			var detail = ArchitectureDetail.new()
+			assembly.add_child(detail)
+			detail.setup(descriptor,true)
+			assembly.world_detail = detail
 		return
 	var building = BuildingVisual.new()
 	chunk.add_child(building)

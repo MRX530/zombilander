@@ -1,6 +1,7 @@
 extends RefCounted
 ## Native glTF models, shared PackedScenes and material resources. Fit the
 ## full imported hierarchy inside the original furniture collision envelope.
+const Detailed = preload("res://scripts/open_world/survival/furniture_detail.gd")
 const ROOT = "res://assets/models/furniture_cc0/"
 const NAMES: Array[String] = ["bedSingle","bookcaseOpen","bookcaseClosedDoors","kitchenFridge","kitchenCabinet","kitchenSink","kitchenStove","loungeSofa","tableCoffee","table","chair","desk","chairDesk","cardboardBoxClosed","cardboardBoxOpen","cabinetBedDrawer","bathroomCabinet","rugRectangle","books","computerScreen"]
 static var scenes: Dictionary = {}
@@ -20,6 +21,8 @@ static func complete() -> bool:
 	return true
 
 static func fit(parent: Node3D,key: String,size: Vector3,yaw: float = 0.0,tint: Color = Color.WHITE) -> Node3D:
+	var detailed: Node3D = Detailed.fit(parent,key,size,yaw)
+	if detailed!=null: return detailed
 	var packed: PackedScene = scene(key)
 	if packed==null: return null
 	var pivot = Node3D.new()

@@ -7,6 +7,7 @@ const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Levels = preload("res://scripts/open_world/survival/interior_levels.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
+const Detailed = preload("res://scripts/open_world/survival/furniture_detail.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -15,6 +16,14 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	for key in Detailed.KEYS:
+		var mesh: ArrayMesh = Detailed.model(key)
+		check(mesh!=null and mesh.get_surface_count()>=2 and mesh==Detailed.model(key),"detailed shared furniture "+key)
+		var triangles: int = 0
+		for i in range(mesh.get_surface_count()):
+			var arrays: Array = mesh.surface_get_arrays(i)
+			triangles += arrays[Mesh.ARRAY_INDEX].size()/3 if arrays[Mesh.ARRAY_INDEX]!=null and arrays[Mesh.ARRAY_INDEX].size()>0 else arrays[Mesh.ARRAY_VERTEX].size()/3
+		check(triangles>=500 and triangles<=22000,"bounded detailed geometry "+key)
 	if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
 		check(Furniture.complete(),"all twenty original furniture models imported")
 	var state = State.new()
