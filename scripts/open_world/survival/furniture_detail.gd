@@ -65,7 +65,7 @@ static func rounded(size: Vector3,bevel: float) -> ArrayMesh:
 				for j in range(5):
 					var points: Array[Vector2] = [Vector2(us[i],vs[j]),Vector2(us[i+1],vs[j]),Vector2(us[i+1],vs[j+1]),Vector2(us[i],vs[j+1])]
 					# Godot uses clockwise front faces.
-					var order: Array[int] = [0,2,1,0,3,2] if sign_value>0.0 else [0,1,2,0,2,3]
+					var order: Array = [0,2,1,0,3,2] if sign_value>0.0 else [0,1,2,0,2,3]
 					for index in order:
 						var point := Vector3.ZERO
 						point[axis] = sign_value*half[axis]
