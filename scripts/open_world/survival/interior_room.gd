@@ -24,6 +24,7 @@ var zones: Array[Dictionary] = []
 var solid_footprints: Array[Rect2] = []
 const INTERACTION_REACH: float = 1.25
 static var flat_materials: Dictionary = {}
+static var tiled_materials: Dictionary = {}
 var containers: Array[Dictionary] = []
 var door_mesh: MeshInstance3D
 var door_shape: CollisionShape3D
@@ -221,10 +222,16 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	if material!=null: slab.material_override = material
 	# Wall volumes are inside the same exterior footprint; low front/side
 	# sections are deliberate camera cutaways, not scaled-down actor geometry.
-	var back = box(Vector3(0,0.75,-d+0.12),Vector3(room_width,1.50,0.24),tint,true)
-	if material!=null: back.material_override = material
+	var wall_tint: Color = Variation.tint(Color("#d0c9b6") if kind=="house" else Color("#c3c9bd"),variation.palette)
+	if level==-1: wall_tint = Color("#888980")
+	var wall_material = Photo.architecture("plaster_worn",wall_tint.lightened(0.20),1.6)
+	var back = box(Vector3(0,0.75,-d+0.12),Vector3(room_width,1.50,0.24),wall_tint,true)
+	if wall_material!=null: back.material_override = wall_material
+	box(Vector3(0,0.085,-d+0.26),Vector3(room_width-0.50,0.17,0.055),Color("#817b68"),false)
 	for sign_value in [-1.0,1.0]:
-		box(Vector3(sign_value*(w-0.12),0.60,0),Vector3(0.24,1.20,room_depth),tint,true)
+		var side_wall = box(Vector3(sign_value*(w-0.12),0.60,0),Vector3(0.24,1.20,room_depth),wall_tint,true)
+		if wall_material!=null: side_wall.material_override = wall_material
+		box(Vector3(sign_value*(w-0.26),0.085,0),Vector3(0.055,0.17,room_depth-0.50),Color("#817b68"),false)
 		if level==0:
 			var wing: float = (room_width-entrance_width)*0.5
 			box(Vector3(sign_value*(entrance_width+wing)*0.5,0.35,d-0.12),Vector3(wing,0.70,0.24),tint,true)
@@ -253,17 +260,20 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	var rear: float = -d+0.24
 	var length: float = room_depth-0.48
 	if level==0:
-		zone("Entrada y circulación",Rect2(left,0,span,d-0.24),tint)
-		zone("Estancias" if kind=="house" else "Almacenamiento",Rect2(left,rear,span,d-0.24),tint.darkened(0.10))
+		zone("Sala y comedor" if kind=="house" else "Entrada y circulación",Rect2(left,0,span,d-0.24),tint.lightened(0.10))
 		if kind=="house":
-			partition_z(0,rear,0.0,tint)
+			zone("Cocina",Rect2(left,rear,-left,d-0.24),Color("#b7b8a5"))
+			zone("Dormitorio",Rect2(0,rear,w-0.24,d-0.24),tint.lightened(0.12))
+		else: zone("Almacenamiento",Rect2(left,rear,span,d-0.24),tint.darkened(0.05))
+		if kind=="house":
+			partition_z(0,rear,0.0,wall_tint)
 			for side in [-1.0,1.0]:
 				var center: float = side*w*0.44
 				var door_w: float = 1.35
 				var lo: float = left if side<0 else 0.0
 				var hi: float = 0.0 if side<0 else w-0.24
-				partition_x(0,lo,center-door_w*0.5,tint)
-				partition_x(0,center+door_w*0.5,hi,tint)
+				partition_x(0,lo,center-door_w*0.5,wall_tint)
+				partition_x(0,center+door_w*0.5,hi,wall_tint)
 				doorway(Vector3(center,0,0),door_w,"kitchen" if side<0 else "bedroom")
 			container("pantry","Despensa",Vector3(left+0.42,0,rear+0.55),Vector3(0.72,1.2,0.8),Color("#615544"),["food","water","dirty_water","seeds"])
 			container("wardrobe","Armario",Vector3(0.53,0,rear+0.48),Vector3(0.70,1.42,0.68),Color("#654a38"),["wood","cloth","herbs"])
@@ -271,13 +281,14 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 			furniture("bedSingle",Vector3(w-0.78,0.38,rear+1.02),Vector3(0.90,0.76,1.80),Color("#746d4d"),true)
 			furniture("kitchenSink",Vector3(left+0.4,0.46,-0.92),Vector3(0.62,0.92,0.70),Color("#80796c"),true)
 			furniture("tableCoffee",Vector3(w-0.90,0.26,0.85),Vector3(0.60,0.52,0.70),Color("#857257"),true,0.0,"coffee_table")
-			furniture("table",Vector3(left+0.58,0.38,minf(d-0.90,1.90)),Vector3(0.62,0.76,0.65),Color("#78654f"),true,0.0,"dining_table")
+			var dining = furniture("table",Vector3(left+0.58,0.38,minf(d-0.90,1.90)),Vector3(0.62,0.76,0.65),Color("#78654f"),true,0.0,"dining_table")
+			add_surface_detail(dining,"books",Vector3(0.07,0.43,0.04),Vector3(0.23,0.09,0.18))
 			if room_depth>=6.0 and room_width>=6.0: furniture("chair",Vector3(left+1.28,0.44,minf(d-0.85,2.1)),Vector3(0.44,0.88,0.44),Color("#75634e"),true,0.0,"chair")
 		else:
 			var fixture_id: String = {"shop":"stockroom","pharmacy":"dispensary","hardware":"materials","clinic":"consultation"}.get(kind,"")
 			if not fixture_id.is_empty():
-				partition_x(0,left,-0.80,tint)
-				partition_x(0,0.80,w-0.24,tint)
+				partition_x(0,left,-0.80,wall_tint)
+				partition_x(0,0.80,w-0.24,wall_tint)
 				doorway(Vector3(0,0,0),1.60,fixture_id)
 			var specs: Array = {
 				"shop":[["cooler","Nevera",["water","dirty_water","food"]],["shelves","Estantes",["cloth","herbs","antiseptic","seeds"]],["stockroom","Almacén",["wood","scrap","fuel"]]],
@@ -301,8 +312,8 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	elif level==1:
 		zone("Habitación superior",Rect2(left,rear,span,d-0.24),tint)
 		zone("Distribuidor",Rect2(left,0,span,d-0.24),tint.darkened(0.08))
-		partition_x(0,left,-0.80,tint)
-		partition_x(0,0.80,w-0.24,tint)
+		partition_x(0,left,-0.80,wall_tint)
+		partition_x(0,0.80,w-0.24,wall_tint)
 		doorway(Vector3(0,0,0),1.60,"upper_door")
 		container("upper_locker","Armario superior",Vector3(w-0.75,0,rear+0.75),Vector3(0.92,1.45,1.0),Color("#746a58"),["cloth","food","water","antiseptic"])
 		furniture("bedSingle",Vector3(left+0.65,0.38,rear+1.05),Vector3(1.0,0.76,1.90),Color("#756c58"),true)
@@ -367,10 +378,10 @@ func refresh_atmosphere(hour: float,weather: int,quality: int) -> void:
 			if not fixture_nodes.has(id): light.light_energy = 0.0
 			else:
 				var at: Vector3 = fixture_nodes[id].at
-				light.position = at+Vector3(0,1.75,-0.30)
-				light.look_at(to_global(Vector3(at.x*0.65,0.05,0)))
+				light.position = at+Vector3(0,2.05,-0.42)
+				light.look_at(to_global(Vector3(at.x*0.55,0.12,-room_depth*0.18)))
 	if floor_id==-1:
-		atmosphere.fill.light_energy = 0.32
+		atmosphere.fill.light_energy = 0.48
 		for light in atmosphere.windows: light.light_energy = 0.0
 	elif floor_id==2:
 		atmosphere.fill.light_energy = lerpf(0.20,1.2,preload("res://scripts/open_world/environment/ambient_conditions.gd").daylight(hour))
@@ -464,7 +475,9 @@ func fixture_title(id: String) -> String:
 func make_window(id: String,at: Vector3) -> void:
 	# The perimeter remains solid: this stage models the window state,
 	# not a traversal opening to the separately loaded exterior.
-	box(at,Vector3(1.36,0.62,0.055),Color("#655d4d"),false)
+	for side in [-1.0,1.0]:
+		box(at+Vector3(side*0.642,0,0),Vector3(0.076,0.62,0.055),Color("#655d4d"),false)
+		box(at+Vector3(0,side*0.274,0),Vector3(1.21,0.072,0.055),Color("#655d4d"),false)
 	var pane = box(at+Vector3(0,0,0.038),Vector3(1.17,0.45,0.027),Color("#5d8a92"),false)
 	box(at+Vector3(0,0,0.065),Vector3(0.05,0.50,0.034),Color("#756856"),false)
 	var dark = box(at+Vector3(0,0,-0.004),Vector3(1.19,0.48,0.045),Color("#2f3732"),false)
@@ -483,7 +496,7 @@ func make_window(id: String,at: Vector3) -> void:
 		piece.rotation.y = i*1.8
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glass.append(piece)
-	fixture_nodes[id] = {"at":Vector3(at.x,0,at.z),"width":1.25,"leaf":pane,"bar":bar,"fragments":fragments,"glass":glass,"title":fixture_title(id),"state":"closed"}
+	fixture_nodes[id] = {"at":Vector3(at.x,0,at.z),"width":1.25,"leaf":pane,"recess":dark,"bar":bar,"fragments":fragments,"glass":glass,"title":fixture_title(id),"state":"closed"}
 	set_fixture(id,"closed")
 
 func set_fixture(id: String,state: String) -> void:
@@ -493,6 +506,7 @@ func set_fixture(id: String,state: String) -> void:
 	entry.bar.visible = state=="barred"
 	if id.begins_with("window_"):
 		entry.leaf.visible = state in ["closed","barred"]
+		entry.recess.visible = state in ["open","broken"]
 		for shard in entry.fragments: shard.visible = state=="broken"
 		for shard in entry.glass: shard.visible = state=="broken"
 		return
@@ -533,13 +547,28 @@ func blocks_close(id: String,at: Vector3) -> bool:
 	var width: float = entrance_width if id=="entrance" else float(fixture_nodes[id].width)
 	return absf(local.x-point.x)<width*0.5+0.34 and absf(local.z-point.z)<0.42
 
+## Weathered ceramic in wet rooms, shared by tint. World coordinates keep joints
+## consistent across the separate cutaway zone slabs.
+static func tile_floor(tint: Color) -> Material:
+	if tiled_materials.has(tint): return tiled_materials[tint]
+	var source: Texture2D = Photo.architecture_texture("plaster_worn","albedo")
+	if source==null: return Photo.architecture("plaster_worn",tint,1.6)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/interior_tiles.gdshader")
+	mat.set_shader_parameter("stone",source)
+	mat.set_shader_parameter("tint",tint)
+	tiled_materials[tint] = mat
+	return mat
+
 func zone(title: String,rect: Rect2,tint: Color) -> void:
 	zones.append({"title":title,"rect":rect})
 	if placing_plan: zones[-1].rect = Variation.region(rect,variation.plan)
 	var center: Vector2 = rect.get_center()
 	var surface = box(Vector3(center.x,0.008,center.y),Vector3(rect.size.x,0.012,rect.size.y),tint,false)
-	var mat = Photo.architecture("wood_planks" if room_kind=="house" else "plaster_worn",tint.lightened(0.12),2.3)
+	var tiled: bool = floor_id>=0 and floor_id!=2 and (title=="Cocina" or room_kind in ["clinic","pharmacy"])
+	var mat: Material = tile_floor(tint.lightened(0.18)) if tiled else Photo.architecture("wood_planks" if room_kind=="house" else "plaster_worn",tint.lightened(0.18),2.3)
 	if mat!=null: surface.material_override = mat
+	surface.set_meta("floor_finish","ceramic" if tiled else "wood" if room_kind=="house" else "concrete")
 
 func zone_at(at: Vector3) -> String:
 	var local: Vector3 = to_local(at)

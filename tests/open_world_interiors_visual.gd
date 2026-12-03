@@ -100,6 +100,18 @@ func run() -> void:
 		check(fitted_routes.free_point(fitted.entry_point()),"clear real entry")
 		check(fitted.stair_landing.is_finite(),"compact landing available")
 		check(fitted.containers.size()==3 and fitted.fixture_nodes.has("window_left"),"ground slots and facade preserved")
+		var finishes: Dictionary = {}
+		for child in fitted.get_children():
+			if child.has_meta("floor_finish"): finishes[child.get_meta("floor_finish")] = true
+		check(finishes.has("ceramic") and finishes.has("wood") and fitted.zones.size()==3,"house has separate kitchen, bedroom and living finishes")
+		fitted.set_fixture("window_left","closed")
+		check(fitted.fixture_nodes.window_left.leaf.visible and not fitted.fixture_nodes.window_left.recess.visible,"closed window shows glass not dark backing")
+		fitted.set_fixture("window_left","broken")
+		check(not fitted.fixture_nodes.window_left.leaf.visible and fitted.fixture_nodes.window_left.recess.visible,"broken window exposes recess")
+		fitted.refresh_atmosphere(12.0,0,2)
+		var day_fill: float = fitted.atmosphere.fill.light_energy
+		fitted.refresh_atmosphere(0.0,0,2)
+		check(day_fill>=1.0 and fitted.atmosphere.fill.light_energy<day_fill*0.65,"readable daylight and distinct night")
 		check(is_equal_approx(fitted.fixture_nodes.window_left.at.x,-float(profile.window_offset)),"facade opening offset matches")
 		check(is_equal_approx(fitted.fixture_nodes.kitchen.at.x,fitted.fixture_nodes.kitchen.shape.get_parent().position.x),"door visual and collision share local orientation")
 		fitted.free()

@@ -1091,8 +1091,11 @@ func leave_interior() -> void:
 func refresh_interior_light() -> void:
 	var hour: float = global_sim.clock.hour()
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
-	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
-	environment.ambient_light_energy = lerpf(0.19,0.31,Conditions.daylight(hour))
+	var day: float = Conditions.daylight(hour)
+	environment.ambient_light_color = Conditions.ambient_color(hour,weather).lerp(Color("#dad6c9"),day*0.45)
+	# Readable cutaway even with no windows; darkness remains visible at night.
+	environment.ambient_light_energy = lerpf(0.32,0.62,day)
+	if interior.floor_id==-1: environment.ambient_light_energy = 0.28
 	environment.background_color = Color("#202629").lerp(Color("#41494a"),Conditions.daylight(hour))
 	interior.refresh_atmosphere(hour,weather,quality.level)
 

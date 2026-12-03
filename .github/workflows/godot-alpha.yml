@@ -305,6 +305,14 @@ jobs:
           mkdir -p build/evidence/int1904/graphical
           timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_npc_play.gd -- --output="$PWD/build/evidence/int1904/graphical" 2>&1 | tee build/evidence/int1904/graphical.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/graphical.log; then exit 1; fi
+      - name: Test INT19.06 interior gameplay and day/night materials
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1906
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_interior_play.gd -- --output="$PWD/build/evidence/int1906" 2>&1 | tee build/evidence/int1906/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1906/play.log; then exit 1; fi
       - name: Test INT19.05 exterior gameplay and deterministic viewpoints
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

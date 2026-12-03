@@ -15,14 +15,15 @@ func setup(width: float,kind: String,site: String,seed_value: int,footprints: Ar
 	fill = OmniLight3D.new()
 	fill.name = "SoftInteriorFill"
 	fill.position = Vector3(0,3.25,0.5)
-	fill.omni_range = 9.5
+	fill.omni_range = maxf(9.5,maxf(width,depth)*1.15)
+	fill.omni_attenuation = 0.75
 	fill.light_color = Color("#b3c1cb") if kind in ["clinic","pharmacy"] else Color("#d5c5a8")
 	fill.shadow_enabled = false
 	add_child(fill)
 	for side in [-1.0,1.0]:
 		var light := SpotLight3D.new()
 		light.position = Vector3(side*(width*0.5-1.05),1.75,-3.65)
-		light.spot_range = 6.5
+		light.spot_range = maxf(6.5,depth*0.95)
 		light.spot_angle = 47.0
 		light.spot_attenuation = 1.35
 		add_child(light)
@@ -115,10 +116,10 @@ func set_quality(level: int) -> void:
 func refresh(hour: float,weather: int,fixtures: Dictionary) -> void:
 	var day: float = Conditions.daylight(hour)
 	var attenuation: float = [1.0,0.85,0.62,0.42][clampi(weather,0,3)]
-	fill.light_energy = lerpf(0.48,0.68,day)
+	fill.light_energy = lerpf(0.57,1.12,day*lerpf(0.65,1.0,attenuation))
 	for i in range(windows.size()):
 		var id: String = "window_left" if i==0 else "window_right"
 		var state: String = fixtures.get(id,{}).get("state","closed")
 		var transmission: float = {"closed":0.48,"open":1.0,"broken":0.92,"barred":0.13}.get(state,0.48)
 		windows[i].light_color = Conditions.sun_color(hour,weather)
-		windows[i].light_energy = lerpf(0.11,1.75,day)*attenuation*transmission
+		windows[i].light_energy = lerpf(0.08,2.15,day)*attenuation*transmission
