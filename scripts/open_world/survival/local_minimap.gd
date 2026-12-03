@@ -1,6 +1,7 @@
 extends Control
 ## North-up schematic map of streamed terrain only. No omniscient NPC/enemy
 ## radar, no new discovery/save state, no secondary 3D viewport.
+const Sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const RADIUS: float = 42.0
 var center: Vector2
@@ -8,6 +9,7 @@ var heading: Vector2 = Vector2.UP
 var roads: Array[PackedVector2Array] = []
 var buildings: Array[Dictionary] = []
 var shelters: Array[Vector2] = []
+var discoveries: Array[Vector2] = []
 var indoors: bool = false
 
 func _ready() -> void:
@@ -15,13 +17,14 @@ func _ready() -> void:
 	clip_contents = true
 	custom_minimum_size = Vector2(168,168)
 
-func refresh(at: Vector2,facing: Vector2,presenter,camps: Dictionary) -> void:
+func refresh(at: Vector2,facing: Vector2,presenter,camps: Dictionary,explored: Dictionary = {}) -> void:
 	indoors = false
 	center = at
 	heading = facing.normalized() if facing.length_squared()>0.01 else heading
 	roads.clear()
 	buildings.clear()
 	shelters.clear()
+	discoveries.clear()
 	var region = Rect2(at-Vector2.ONE*RADIUS,Vector2.ONE*RADIUS*2.0)
 	for cell in presenter.presented:
 		if not presenter.world.active.has(cell): continue
@@ -40,6 +43,7 @@ func refresh(at: Vector2,facing: Vector2,presenter,camps: Dictionary) -> void:
 			if not region.has_point(building.position): continue
 			buildings.append({"position":building.position,"footprint":building.footprint,"kind":building.kind})
 			if camps.has(building.id): shelters.append(building.position)
+			elif explored.has(building.id) and not Sites.key(building).is_empty(): discoveries.append(building.position)
 	queue_redraw()
 
 func set_indoor() -> void:
@@ -71,6 +75,9 @@ func _draw() -> void:
 		var rect = Rect2(project(building.position)-extent*0.5,extent)
 		draw_rect(rect,Color("#92876e") if building.kind=="house" else Color("#b7a48a"))
 		draw_rect(rect,Color("#41443a"),false,1.0)
+	for p in discoveries:
+		var point: Vector2 = project(p)
+		draw_rect(Rect2(point-Vector2(2.5,2.5),Vector2(5,5)),Color("#d0b97f"),false,1.0)
 	for p in shelters: draw_circle(project(p),3.5,Color("#9bd2a0"))
 	var at: Vector2 = size*0.5
 	var side = Vector2(-heading.y,heading.x)

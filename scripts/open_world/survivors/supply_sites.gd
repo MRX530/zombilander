@@ -1,5 +1,6 @@
 extends RefCounted
 ## Finite per-building stores; stable IDs, no automatic refill.
+const ExplorationSites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const History = preload("res://scripts/open_world/generation/site_history.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
@@ -21,6 +22,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 			var id: String = building.id
 			var interior_kind := InteriorTypes.classify(building)
 			var history: String = History.describe(seed_value,id,building.kind)
+			var landmark: String = ExplorationSites.key(building)
 			if not stores.has(id):
 				var rng = RandomNumberGenerator.new()
 				rng.seed = hash([seed_value,id,0x5b23])
@@ -30,8 +32,9 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 					var levels: Dictionary = SPECIALTY_STOCK.get(interior_kind,{})
 					for item in levels: stores[id][item] += levels[item]
 				History.initial_stock(stores[id],history,building.kind)
+				ExplorationSites.stock(stores[id],landmark,history)
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history,"landmark":landmark}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing

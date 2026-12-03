@@ -30,6 +30,7 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
 var interior_encounter: InteriorEncounter
 var interior: Node3D
+const ExplorationSites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const SiteHistory = preload("res://scripts/open_world/generation/site_history.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const InteriorLevels = preload("res://scripts/open_world/survival/interior_levels.gd")
@@ -578,7 +579,7 @@ func _physics_process(delta: float) -> void:
 			vehicle_action(action,pos)
 		elif action in ["door_toggle","door_force","door_bar"]:
 			operate_door(humans.supplies.entry_nearby(pos),action,false)
-		elif action=="enter_building" or (action=="loot" and not driving and not humans.supplies.entry_nearby(pos).is_empty()):
+		elif action=="enter_building" or ((action=="loot" or action.begins_with("loot_")) and not driving and not humans.supplies.entry_nearby(pos).is_empty()):
 			transition_interior(true,pos)
 			return
 		elif action=="tame_chicken":
@@ -601,9 +602,9 @@ func _physics_process(delta: float) -> void:
 					ambience.play_effect("pickup")
 					world.noise.report_player(pos,"loot")
 				else: survival.announce("Mochila llena o recurso agotado")
-			elif survival.act(action,pos,humans.supplies):
-				world.noise.report_player(pos,"loot")
-				ambience.play_effect("pickup")
+			elif site!="": survival.announce("Busca la puerta para registrar el interior")
+		elif action.begins_with("loot_"):
+			survival.announce("Entra al edificio para registrar un contenedor")
 		elif survival.act(action,pos,humans.supplies):
 			if action in ["loot","upgrade","craft_bat","craft_axe","craft_spear"]:
 				world.noise.report_player(pos,"loot" if action=="loot" else "build")
@@ -917,7 +918,9 @@ func enter_interior(pos: Vector2) -> bool:
 	refresh_interior_light()
 	ambience.enter_interior()
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual,expeditions]: adapter.hide()
-	survival.announce("E: registrar · H: empujar · R: refugio · B: barricada · G: salir")
+	var first_visit: bool = survival.interiors.discover(site,global_sim.clock.day())
+	var clue: String = ExplorationSites.hint(site_data.get("landmark",""))
+	survival.announce(clue if first_visit and not clue.is_empty() else "E: registrar · H: empujar · R: refugio · B: barricada · G: salir")
 	return true
 
 func build_interior_floor(level: int) -> Dictionary:
@@ -940,6 +943,7 @@ func build_interior_floor(level: int) -> Dictionary:
 	if not room.damage.restore(room,damage):
 		push_warning("Invalid furniture arrangement for "+interior_site+" floor "+str(level))
 		for id in damage: stored.erase(id)
+	room.apply_exploration_story(site_data.get("landmark",""),site_data.get("history",""))
 	room.show_searched(survival.interiors.searched.get(interior_site,{}))
 	return {"room":room,"encounter":InteriorEncounter.new()}
 
@@ -1225,7 +1229,8 @@ func step_interior(delta: float) -> void:
 		survival_hud.camp_actions.hide()
 		survival_hud.map_interior()
 		survival_hud.refresh_noise(world.noise.player_signal())
-		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
+		var room_name: String = ExplorationSites.label(humans.supplies.active[interior_site].get("landmark",""))
+		if room_name.is_empty(): room_name = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
 		var fixture_hint: String = interior.nearby_fixture(player.position,player)
 		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 		status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
@@ -1360,7 +1365,7 @@ func update_view() -> void:
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
 	survival_hud.refresh_noise(world.noise.player_signal())
 	var map_position: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
-	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
+	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps,survival.interiors.explored)
 	var entrance_hint := ""
 	var access: String = humans.supplies.entry_nearby(map_position,3.0)
 	entrance_marker.visible = not access.is_empty() and not driving and health>0.0
@@ -1375,7 +1380,10 @@ func update_view() -> void:
 		if global_sim.incidents.burning(access):
 			entrance_hint = " · Incendio: aléjate del humo"
 		else:
-			entrance_hint = (" · L: forzar / E: entrar · " if survival.interiors.door(access)=="barred" else " · E / G: entrar · ")+InteriorTypes.LABELS[humans.supplies.active[access].interior_kind]
+			var landmark_name: String = ExplorationSites.label(humans.supplies.active[access].get("landmark",""))
+			if landmark_name.is_empty(): landmark_name = InteriorTypes.LABELS[humans.supplies.active[access].interior_kind]
+			entrance_hint = (" · L: forzar / E: entrar · " if survival.interiors.door(access)=="barred" else " · E / G: entrar · ")+landmark_name
+			if survival.interiors.explored.has(access): entrance_hint += " · visitado"
 			var owner_label: String = occupation_label(access)
 			if not owner_label.is_empty(): entrance_hint += " · "+owner_label
 			if global_sim.incidents.records.has(access): entrance_hint += " quemado"

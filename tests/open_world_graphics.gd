@@ -30,8 +30,10 @@ func run() -> void:
 			check(mesh!=null and mesh.get_surface_count()==1 and mesh.surface_get_material(0)!=null,"authored mesh/material "+name)
 			check(absf(mesh.get_aabb().position.y)<0.01 and mesh.get_aabb().size.y<=1.001,"grounded normalized asset "+name)
 	if OS.get_environment("REQUIRE_REALISTIC_ASSETS")=="1":
+		var asset_parent := Node3D.new()
+		root.add_child(asset_parent)
 		for key in Realistic.KEYS:
-			var fitted: Node3D = Realistic.fit(root,key,Vector3(2,2,3))
+			var fitted: Node3D = Realistic.fit(asset_parent,key,Vector3(2,2,3))
 			check(fitted!=null,"imported realistic CC0 "+key)
 			if fitted!=null:
 				check(int(fitted.get_meta("triangles"))>0 and int(fitted.get_meta("triangles"))<=Realistic.MAX_TRIANGLES,"bounded model "+key)
@@ -48,12 +50,13 @@ func run() -> void:
 			check(not covered.realistic_visual.visible and covered.render_parts[0].visible,"far fallback")
 		covered.free()
 		var furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
-		var table: Node3D = furniture.fit(root,"table",Vector3(1.1,0.76,0.65))
+		var table: Node3D = furniture.fit(asset_parent,"table",Vector3(1.1,0.76,0.65))
 		check(table!=null and table.get_meta("realistic_asset","")=="wooden_table_02","interiors use imported table")
 		if table!=null: table.free()
-		var chair: Node3D = furniture.fit(root,"chair",Vector3(0.48,0.95,0.5))
+		var chair: Node3D = furniture.fit(asset_parent,"chair",Vector3(0.48,0.95,0.5))
 		check(chair!=null and chair.get_meta("realistic_asset","")=="painted_wooden_chair_02","interiors use imported chair")
 		if chair!=null: chair.free()
+		asset_parent.free()
 	var canopy: ArrayMesh = Illustrated.crown(712)
 	var colors: PackedColorArray = canopy.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	check(canopy.get_surface_count()==1 and colors.size()>100 and canopy.get_aabb().size.y>0.8,"sculpted colored canopy mesh")

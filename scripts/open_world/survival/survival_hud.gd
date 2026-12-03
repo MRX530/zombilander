@@ -281,8 +281,8 @@ func build_desktop_hud() -> void:
 		quick_buttons[action] = button
 	bag.visibility_changed.connect(layout_column)
 
-func refresh_map(at: Vector2,facing: Vector2,presenter,camps: Dictionary) -> void:
-	if is_instance_valid(minimap) and map_panel.visible: minimap.refresh(at,facing,presenter,camps)
+func refresh_map(at: Vector2,facing: Vector2,presenter,camps: Dictionary,explored: Dictionary = {}) -> void:
+	if is_instance_valid(minimap) and map_panel.visible: minimap.refresh(at,facing,presenter,camps,explored)
 
 func map_interior() -> void:
 	if is_instance_valid(minimap): minimap.set_indoor()

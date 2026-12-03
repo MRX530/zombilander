@@ -617,6 +617,19 @@ func highlight(nearby: Dictionary) -> void:
 	selected_slot = slot
 	for entry in containers: entry.label.visible = entry.slot==slot
 
+func apply_exploration_story(landmark: String,history: String) -> void:
+	var sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
+	var info: Dictionary = sites.PROFILES.get(landmark,{})
+	if info.is_empty(): return
+	for entry in containers:
+		if entry.slot!=info.slot: continue
+		var node: Node3D = entry.label.get_parent()
+		var size: Vector3 = entry.size
+		var key: String = "cardboardBoxOpen" if history in ["ransacked","evacuated"] else "books"
+		add_surface_detail(node,key,Vector3(0,size.y*0.5+0.075,0),Vector3(minf(size.x*0.55,0.36),0.14,minf(size.z*0.55,0.28)))
+		set_meta("exploration_story",landmark)
+		break
+
 func show_searched(slots: Dictionary) -> void:
 	for entry in containers:
 		entry.label.text = entry.title+(" · revisado" if slots.has(entry.slot) else "")

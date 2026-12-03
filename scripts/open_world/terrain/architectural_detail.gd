@@ -1,6 +1,7 @@
 extends Node3D
 ## Shared facade kit. All pieces grouped into a bounded set of MultiMeshes;
 ## decorative relief does not alter parcel or collision geometry.
+const Sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 static var cube: BoxMesh
@@ -102,6 +103,21 @@ func setup(data: Dictionary,canonical: bool) -> void:
 		for s in [-1.0,1.0]:
 			piece("cement",Vector3(s*(w*0.5-0.12),float(profile.height)+0.18,0),Vector3(0.18,0.10,d))
 			piece("cement",Vector3(0,float(profile.height)+0.18,s*(d*0.5-0.12)),Vector3(w,0.10,0.18))
+	var landmark: Dictionary = Sites.profile(data)
+	if not landmark.is_empty() and not str(landmark.sign).is_empty():
+		var sign_y: float = minf(h-0.35,maxf(door.y+0.30,h-0.52))
+		var sign_width: float = minf(w*0.68,3.6)
+		piece("dark",Vector3(0,sign_y,z+0.14),Vector3(sign_width,0.42,0.09))
+		var sign_label := Label3D.new()
+		sign_label.text = landmark.sign
+		sign_label.position = Vector3(0,sign_y,z+0.20)
+		sign_label.font_size = 48
+		sign_label.pixel_size = minf(0.006,sign_width/(float(str(landmark.sign).length())*29.0))
+		sign_label.modulate = Color("#d6d0b8")
+		sign_label.outline_size = 1
+		sign_label.double_sided = false
+		add_child(sign_label)
+		set_meta("landmark_sign",landmark.sign)
 	if cube==null: cube = BoxMesh.new()
 	for key in groups:
 		var mm := MultiMesh.new()

@@ -5,6 +5,7 @@ const STATES: Array[String] = ["closed","open","barred","broken"]
 const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate","counter","medicine","cold_storage","fasteners","materials","chemicals","pallets","dispatch","triage","medical_locker","staff_room","basement_stock","upper_locker","roof_cache"]
 var doors: Dictionary = {}
 var searched: Dictionary = {}
+var explored: Dictionary = {}
 # New optional field; old saves have no fixture overrides.
 const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","materials","staff","consultation","window_left","window_right","upper_door","window_upper_left","window_upper_right"]
 var fixtures: Dictionary = {}
@@ -12,6 +13,11 @@ const Damage = preload("res://scripts/open_world/survival/interior_damage.gd")
 var furniture_damage: Dictionary = {}
 const Occupation = preload("res://scripts/open_world/survival/building_occupation.gd")
 var occupation = Occupation.new()
+
+func discover(site: String,day: int) -> bool:
+	if site.is_empty() or explored.has(site): return false
+	explored[site] = maxi(1,day)
+	return true
 
 func set_prop(site: String,id: String,record: Dictionary) -> void:
 	if not furniture_damage.has(site): furniture_damage[site] = {}
@@ -78,12 +84,16 @@ func loot(site: String,slot: String,items: Array,specific: String,inventory: Inv
 	return ""
 
 func snapshot() -> Dictionary:
-	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true),"furniture_damage":furniture_damage.duplicate(true),"occupation":occupation.snapshot()}
+	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"explored":explored.duplicate(),"fixtures":fixtures.duplicate(true),"furniture_damage":furniture_damage.duplicate(true),"occupation":occupation.snapshot()}
 
 func restore(data,stores: Dictionary) -> bool:
 	if not data is Dictionary: return false
 	var saved_doors = data.get("doors",{})
 	var saved_search = data.get("searched",{})
+	var saved_explored = data.get("explored",{})
+	if not saved_explored is Dictionary or saved_explored.size()>stores.size(): return false
+	for site in saved_explored:
+		if not stores.has(site) or not saved_explored[site] is int or saved_explored[site]<1 or saved_explored[site]>1000000000: return false
 	if not saved_doors is Dictionary or not saved_search is Dictionary: return false
 	for site in saved_doors:
 		if not stores.has(site) or saved_doors[site] not in STATES: return false
@@ -115,4 +125,5 @@ func restore(data,stores: Dictionary) -> bool:
 	fixtures = saved_fixtures.duplicate(true)
 	doors = saved_doors.duplicate()
 	searched = saved_search.duplicate(true)
+	explored = saved_explored.duplicate()
 	return true

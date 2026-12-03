@@ -1,4 +1,5 @@
 extends SceneTree
+const Sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const State = preload("res://scripts/open_world/survival/interior_state.gd")
@@ -27,6 +28,16 @@ func run() -> void:
 	if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
 		check(Furniture.complete(),"all twenty original furniture models imported")
 	var state = State.new()
+	check(state.discover("site",1) and not state.discover("site",2) and state.explored.site==1,"one discovery per actual site")
+	var journal = State.new()
+	check(journal.restore(state.snapshot(),{"site":{}}) and journal.explored.site==1,"discovery roundtrip")
+	check(not journal.restore({"explored":{"unknown":1}},{"site":{}}),"unknown discovery rejected")
+	var stock_test: Dictionary = {"food":1,"water":1,"antiseptic":0}
+	Sites.stock(stock_test,"pharmacy","intact")
+	check(stock_test.antiseptic==2 and stock_test.food==1,"specialized finite initial stock")
+	var looted: Dictionary = {"antiseptic":0}
+	Sites.stock(looted,"pharmacy","ransacked")
+	check(looted.antiseptic<stock_test.antiseptic,"ransacked landmark has reduced reward")
 	check(state.fixture("site","bedroom")=="open","old saves default open interior door")
 	check(state.operate_fixture("site","bedroom","door_toggle") and state.fixture("site","bedroom")=="closed","close interior door")
 	check(state.operate_fixture("site","bedroom","door_bar") and not state.operate_fixture("site","bedroom","door_toggle"),"barred door cannot toggle")
