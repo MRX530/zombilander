@@ -10,6 +10,8 @@ const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd
 const Dressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const Height = preload("res://scripts/open_world/terrain/height_field.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
+const VehicleMesh = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
+const UrbanDetail = preload("res://scripts/open_world/terrain/urban_detail.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -35,17 +37,23 @@ func run() -> void:
 	for path in ["wildlife/shepherd","apocalypse/roadside_barrel","apocalypse/roadside_lamp","apocalypse/roadside_barrier"]:
 		var scene = load("res://assets/models/"+path+".gltf") as PackedScene
 		check(scene!=null,"imported "+path)
-	var truck = Roadside.new()
-	root.add_child(truck)
-	truck.make_vehicle("truck",Vector3(2,2.8,6),0)
-	var painted: bool = false
-	for part in truck.render_parts:
-		for i in range(part.mesh.get_surface_count()):
-			var material = part.get_active_material(i)
-			if material is ShaderMaterial:
-				painted = painted or material.get_shader_parameter("base_atlas") is Texture2D
-	check(painted,"weathered vehicle uses original atlas")
-	truck.free()
+	for kind in VehicleMesh.SIZES:
+		var car = Roadside.new()
+		root.add_child(car)
+		var dims: Vector3 = VehicleMesh.SIZES[kind]
+		car.make_vehicle(kind,dims,0)
+		check(car.get_meta("vehicle_mesh_revision",0)==13 and car.render_parts.size()==2,"new complete vehicle "+kind)
+		var mesh: ArrayMesh = car.render_parts[0].mesh
+		var bounds: AABB = car.render_parts[0].transform*mesh.get_aabb()
+		bounds = bounds.merge(car.render_parts[1].transform*car.render_parts[1].mesh.get_aabb())
+		check(bounds.size.is_equal_approx(dims) and absf(bounds.position.y)<0.001,"grounded exact vehicle envelope "+kind)
+		check(mesh.get_surface_count()>=7 and mesh==VehicleMesh.model(kind,0).body,"shared detailed body materials "+kind)
+		car.set_detail(2)
+		check(car.render_parts[0].visible and not car.render_parts[1].visible,"body stays visible while trim is culled")
+		car.free()
+	for kind in ["barrel","dumpster","pole","sign"]:
+		var mesh: ArrayMesh = UrbanDetail.model(kind)
+		check(mesh!=null and mesh.get_surface_count()>=2,"detailed urban fixture "+kind)
 	if OS.get_environment("REQUIRE_ARCHITECTURE_ASSETS")=="1":
 		for kind in ["wood_planks","plaster_worn","brick","metal"]:
 			var mat: StandardMaterial3D = Photo.architecture(kind,Color.WHITE)
@@ -55,7 +63,7 @@ func run() -> void:
 			var car = Roadside.new()
 			root.add_child(car)
 			car.make_vehicle(kind,Vector3(2,2,5),3,true)
-			check(car.has_meta("alternate_vehicle") and not car.render_parts.is_empty(),"parked alternate "+kind)
+			check(car.get_meta("vehicle_mesh_revision",0)==13 and not car.render_parts.is_empty(),"parked detailed vehicle "+kind)
 			car.set_detail(2)
 			for part in car.near_details: check(not part.visible,"wreck detail culled")
 			car.free()

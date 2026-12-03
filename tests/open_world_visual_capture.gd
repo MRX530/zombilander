@@ -85,7 +85,22 @@ func run() -> void:
 	camera.look_at(Vector3(0,1.6,0))
 	var regional_house: bool = await capture_file("int12-exterior-regional.png")
 	regional.free()
+	var vehicles: Array[Node3D] = []
+	var roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
+	var kit = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
+	for i in range(3):
+		var kind: String = ["sports","pickup","truck"][i]
+		var car = roadside.new()
+		root.add_child(car)
+		car.position = Vector3((float(i)-1.0)*3.6,0,0)
+		car.make_vehicle(kind,kit.SIZES[kind],i,true)
+		vehicles.append(car)
+	camera.size = 13.5
+	camera.position = Vector3(8,8,12)
+	camera.look_at(Vector3(0,0.8,0))
+	var vehicle_lineup: bool = await capture_file("int13-vehicles.png")
+	for car in vehicles: car.free()
 	light.free()
 	camera.free()
 	world_env.free()
-	quit(0 if day and storm and indoor_day and indoor_night and pilot_house and regional_house else 1)
+	quit(0 if day and storm and indoor_day and indoor_night and pilot_house and regional_house and vehicle_lineup else 1)

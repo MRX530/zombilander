@@ -82,6 +82,21 @@ func setup(data: Dictionary,canonical: bool) -> void:
 	elif kind=="house":
 		for i in range(7):
 			piece("wood",Vector3((float(i)-3.0)*minf(w/9.0,0.55),h-0.12,z+0.07),Vector3(0.11,0.15,0.19))
+	# On larger buildings the old flat shop walls receive separate shutters,
+	# utility conduit and display surrounds without covering the main entrance.
+	if kind=="shop":
+		for s in [-1.0,1.0]:
+			var x: float = s*w*0.32
+			piece("metal",Vector3(x,2.45,z+0.08),Vector3(minf(w*0.20,1.2),0.16,0.16))
+			for i in range(5):
+				piece("metal",Vector3(x,2.33-float(i)*0.065,z+0.10),Vector3(minf(w*0.20,1.2),0.035,0.10))
+		piece("dark",Vector3(0,h-0.48,z),Vector3(w*0.65,0.31,0.10))
+	elif kind=="warehouse":
+		for s in [-1.0,1.0]:
+			var x: float = s*w*0.32
+			piece("metal",Vector3(x,0.94,z+0.03),Vector3(0.52,0.92,0.10))
+			for i in range(6):
+				piece("dark",Vector3(x,0.58+float(i)*0.13,z+0.09),Vector3(0.46,0.032,0.035))
 	# Flat-roof coping and drain channels; all additions stay in the existing silhouette.
 	if profile.flat:
 		for s in [-1.0,1.0]:

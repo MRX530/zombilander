@@ -1,4 +1,6 @@
 extends Node3D
+const VehicleMesh = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
+const UrbanDetail = preload("res://scripts/open_world/terrain/urban_detail.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Building = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
@@ -41,7 +43,7 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 	if fence!=null:
 		add_child(fence)
 		render_parts.append(fence)
-	elif VEHICLES.has(kind) or FIXTURES.has(kind):
+	elif VEHICLES.has(kind):
 		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4),true)
 	else:
 		make_fixture(kind,dimensions)
@@ -73,6 +75,14 @@ static func alternate(name: String) -> PackedScene:
 	return packed
 
 func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = false) -> void:
+	if VehicleMesh.SIZES.has(kind):
+		var generated: Dictionary = VehicleMesh.fit(self,kind,size,variant)
+		render_parts.append(generated.body)
+		render_parts.append(generated.details)
+		near_details.append(generated.details)
+		set_meta("vehicle_mesh_revision",13)
+		if parked and variant>=2: add_wreck_detail(size,variant)
+		return
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
 	var use_alternate: bool = parked and variant%2==1 and ALTERNATES.has(kind)
 	if use_alternate:
@@ -168,6 +178,12 @@ func add_wreck_detail(size: Vector3,variant: int) -> void:
 	else: pivot.queue_free()
 
 func make_fixture(kind: String,size: Vector3) -> void:
+	var detailed: MeshInstance3D = UrbanDetail.fit(kind,size)
+	if detailed!=null:
+		add_child(detailed)
+		render_parts.append(detailed)
+		set_meta("urban_mesh_revision",13)
+		return
 	var metal = Color("#696b61")
 	var rust = Color("#785c43")
 	match kind:
