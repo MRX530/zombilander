@@ -16,11 +16,12 @@ const MAX_GRASS: int = 230
 const MAX_SHRUBS: int = 18
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 static var paving_cache: Dictionary = {}
+static var gravel_material: StandardMaterial3D
 
 static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	var park: Dictionary = data.plaza
-	if cell.y==0: sidewalk(chunk,field,roads,origin)
+	sidewalk(chunk,field,roads,cell)
 	if not park.is_empty():
 		var center: Vector2 = park.position
 		# Retain a connected worn promenade, with natural ground in the beds.
@@ -140,14 +141,14 @@ static func street_props(cell: Vector2i,data: Dictionary,roads,seed_value: int) 
 	for route in roads.describe(cell).routes:
 		var axis: int = route.axis
 		var corridor: int = floori(float(cell.x if axis==0 else cell.y)/4.0)
-		for kind in ["pickup" if rng.randf()<0.6 else "sports","pole","fence"]:
+		for kind in ["pickup" if rng.randf()<0.6 else "sports","pole","fence","dumpster" if posmod(hash(cell),3)==0 else "barrel","sign"]:
 			if result.size()>=5: break
 			var placed: bool = false
 			for slot in range(8):
 				var along: float = (origin.y if axis==0 else origin.x)+4.0+float(slot%4)*7.5
 				var side: float = -1.0 if (slot+posmod(hash([cell,kind]),2))%2==0 else 1.0
-				var offset: float = 5.85 if axis==0 else 7.15
-				if kind=="pole": offset = 4.7 if axis==0 else 6.25
+				var offset: float = 7.40
+				if kind in ["pole","sign"]: offset = 6.35
 				var cross: float = roads.centerline(axis,corridor,along)+side*offset
 				var p := Vector2(cross,along) if axis==0 else Vector2(along,cross)
 				var distance: Vector2 = roads.distances_at(p.x,p.y)
@@ -162,7 +163,7 @@ static func street_props(cell: Vector2i,data: Dictionary,roads,seed_value: int) 
 				for other in result:
 					if r.rect.grow(0.8).intersects(other.rect): safe = false
 				for corner in [r.rect.position,r.rect.end,Vector2(r.rect.position.x,r.rect.end.y),Vector2(r.rect.end.x,r.rect.position.y)]:
-					if roads.distance_at(corner.x,corner.y)<4.3 or not YardDressing.clear_point(corner,cell,data.buildings,trees,[],0.65): safe = false
+					if roads.distance_at(corner.x,corner.y)<5.96 or not YardDressing.clear_point(corner,cell,data.buildings,trees,[],0.65): safe = false
 				if safe:
 					result.append(r)
 					placed = true
@@ -174,6 +175,10 @@ static func plant_street_props(chunk: Node3D,cell: Vector2i,data: Dictionary,fie
 	var records: Array[Dictionary] = street_props(cell,data,roads,field.world_seed)
 	chunk.set_meta("roadside_props",records)
 	for record in records:
+		if record.kind in ["pickup","sports","truck","dumpster","barrel"]:
+			# Grounded service/parking apron, no extra collider.
+			surface(chunk,field,Vector2(cell)*Grid.CHUNK_SIZE,record.rect.grow(0.12),Color("#77766b"),0.035)
+			chunk.set_meta("service_aprons",int(chunk.get_meta("service_aprons",0))+1)
 		var prop := Prop.new()
 		chunk.add_child(prop)
 		prop.setup(cell,record)
@@ -247,23 +252,88 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.48,0.72),"angle":rng.randf_range(0,TAU),"color":Color("#83906b"),"roadside":true})
 	return result
 
-static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,origin: Vector2) -> void:
+## Walkways follow both road corridors, with segmented concrete edging.
+## The 12 cm curb is cosmetic and leaves the existing crossings open.
+static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,cell: Vector2i) -> void:
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	var segments: Array[Dictionary] = []
+	for route in roads.describe(cell).routes:
+		var axis: int = route.axis
+		var corridor: int = floori(float(cell.x if axis==0 else cell.y)/4.0)
+		for side in [-1.0,1.0]:
+			for i in range(16):
+				var a: float = (origin.y if axis==0 else origin.x)+float(i)*2.0
+				var b: float = a+2.0
+				var points: Array[Vector2] = []
+				for along in [a,b]:
+					for offset in [4.48,5.92]:
+						var across: float = roads.centerline(axis,corridor,along)+side*offset
+						points.append(Vector2(across,along) if axis==0 else Vector2(along,across))
+				var clear: bool = true
+				for point in points:
+					var d: Vector2 = roads.distances_at(point.x,point.y)
+					if (d.y if axis==0 else d.x)<6.2: clear = false
+					if not Rect2(origin,Vector2.ONE*Grid.CHUNK_SIZE).grow(0.01).has_point(point): clear = false
+				if clear: segments.append({"points":points,"curb":not (axis==1 and cell.x==1 and a<49.5 and b>46.5)})
+	if segments.is_empty(): return
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paving_material(Color("#a8a18b")))
-	for offset in [-5.35,5.35]:
-		for i in range(16):
-			var x0 := origin.x+float(i)*2.0
-			var x1 := x0+2.0
-			var y0: float = roads.centerline(1,0,x0)+offset
-			var y1: float = roads.centerline(1,0,x1)+offset
-			if minf(absf(roads.centerline(0,0,y0)-x0),absf(roads.centerline(0,0,y1)-x1))<5.6: continue
-			var vertices: Array[Vector2] = [Vector2(x0,y0-0.56),Vector2(x1,y1-0.56),Vector2(x0,y0+0.56),Vector2(x1,y1+0.56)]
-			for vertex in [0,1,2,1,3,2]:
-				mesh.surface_set_normal(Vector3.UP)
-				mesh.surface_set_uv(vertices[vertex])
-				mesh.surface_add_vertex(paving_at(vertices[vertex],field,origin,0.082))
+	for segment in segments:
+		var p: Array = segment.points
+		paving_quad(mesh,field,origin,[p[0],p[2],p[1],p[3]],0.082)
 	mesh.surface_end()
 	add_surface(chunk,mesh)
+	# Drainage and compacted grit between asphalt and sidewalk. A second
+	# shared mesh stays on the ground and does not modify road physics.
+	if gravel_material==null:
+		gravel_material = StandardMaterial3D.new()
+		gravel_material.albedo_color = Color("#80786a")
+		gravel_material.albedo_texture = Surfaces.tile("soil")
+		gravel_material.roughness = 1.0
+	var gutter := ImmediateMesh.new()
+	gutter.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gravel_material)
+	for segment in segments:
+		var p: Array = segment.points
+		var a: Vector2 = p[0]
+		var b: Vector2 = p[2]
+		var u: Vector2 = (p[1]-a).normalized()
+		var v: Vector2 = (p[3]-b).normalized()
+		paving_quad(gutter,field,origin,[a-u*0.70,b-v*0.70,a,b],0.022)
+	gutter.surface_end()
+	add_surface(chunk,gutter)
+	var curb := ImmediateMesh.new()
+	curb.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(Color("#9a9686")))
+	var count: int = 0
+	for segment in segments:
+		if not segment.curb: continue
+		var p: Array = segment.points
+		var a: Vector2 = p[0].lerp(p[2],0.012)
+		var b: Vector2 = p[2].lerp(p[0],0.012)
+		var u: Vector2 = (p[1]-p[0]).normalized()
+		var v: Vector2 = (p[3]-p[2]).normalized()
+		paving_quad(curb,field,origin,[a,a+u*0.18,b,b+v*0.18],0.12)
+		var normal := -Vector3(u.x,0,u.y)
+		var face: Array[Vector3] = [paving_at(a,field,origin,0.012),paving_at(b,field,origin,0.012),paving_at(a,field,origin,0.12),paving_at(b,field,origin,0.12)]
+		var order: Array = [0,1,2,1,3,2] if (face[1]-face[0]).cross(face[2]-face[0]).dot(normal)<0 else [0,2,1,1,2,3]
+		for j in order:
+			curb.surface_set_normal(normal)
+			curb.surface_add_vertex(face[j])
+		count += 1
+	if count>0:
+		curb.surface_end()
+		var node := MeshInstance3D.new()
+		node.name = "MunicipalCurb"
+		node.mesh = curb
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.add_child(node)
+	chunk.set_meta("municipal_paving_segments",segments.size())
+
+static func paving_quad(mesh: ImmediateMesh,field: Heights,origin: Vector2,p: Array[Vector2],lift: float) -> void:
+	var order: Array = [0,1,2,1,3,2] if (p[1]-p[0]).cross(p[2]-p[0])>0 else [0,2,1,1,2,3]
+	for i in order:
+		mesh.surface_set_normal(Vector3.UP)
+		mesh.surface_set_uv(p[i])
+		mesh.surface_add_vertex(paving_at(p[i],field,origin,lift))
 
 static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: float,end: float,width: float) -> void:
 	if end<=start: return
