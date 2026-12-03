@@ -364,7 +364,10 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 ## Follow the final skeleton pose, including animation LOD/manual sampling.
 ## Keep the prop scale independent from the character normalization.
 func _update_native_weapon_grip() -> void:
-	if not native_rig or zombie or skeleton==null or hand_index<0 or not is_instance_valid(imported_weapon): return
+	if not native_rig or zombie or not is_instance_valid(skeleton) or hand_index<0 or not is_instance_valid(imported_weapon): return
+	# Skeleton updates can fire while a pooled actor is detached or being initialized.
+	if not is_inside_tree() or not skeleton.is_inside_tree() or not imported_weapon.is_inside_tree(): return
+	if hand_index>=skeleton.get_bone_count(): return
 	if skeleton.get_bone_name(hand_index)!=&"Middle1.L": return
 	var grip: Transform3D = global_transform.affine_inverse()*skeleton.global_transform*skeleton.get_bone_global_pose(hand_index)
 	var basis: Basis = grip.basis.orthonormalized()*Basis(NATIVE_GRIP_ROTATION.normalized())
