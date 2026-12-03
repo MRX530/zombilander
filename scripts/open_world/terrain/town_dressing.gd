@@ -231,6 +231,10 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value,cell,0x1905])
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	var patches := FastNoiseLite.new()
+	patches.seed = seed_value ^ 0x51313
+	patches.frequency = 0.19
+	patches.fractal_octaves = 3
 	var park: Dictionary = data.plaza
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
@@ -250,10 +254,10 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				if absf(relative.y)<1.85 or absf(relative.y)>5.7 or absf(relative.x)>9.4: continue
 				if absf(absf(relative.x)-7.5)<1.35 or relative.distance_to(Vector2(-4.8,5.5))<2.1: continue
 				in_bed = true
-		var cluster: float = sin(p.x*0.39)*cos(p.y*0.31)
-		if not in_bed and cluster<0.05 and rng.randf()<0.68: continue
-		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.58,1.25),"angle":rng.randf_range(0.0,TAU),"color":Color("#83906b")}
-		if result.grass.size()<MAX_GRASS: result.grass.append(record)
+		var cluster: float = smoothstep(-0.43,0.35,patches.get_noise_2d(p.x,p.y))
+		if not in_bed and rng.randf()>lerpf(0.18,0.96,cluster): continue
+		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.42,1.35),"angle":rng.randf_range(0.0,TAU),"color":Color("#647641").lerp(Color("#b4a270"),rng.randf())}
+		if result.grass.size()<MAX_GRASS-64: result.grass.append(record)
 		if result.shrubs.size()<MAX_SHRUBS and rng.randf()<(0.30 if in_bed else 0.065):
 			var shrub: Dictionary = record.duplicate()
 			shrub.scale = rng.randf_range(0.65,1.25)
@@ -263,12 +267,13 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	for route in roads.describe(cell).routes:
 		var axis: int = route.axis
 		var corridor: int = floori(float(cell.x if axis==0 else cell.y)/4.0)
-		for i in range(12):
+		for i in range(28):
 			if result.grass.size()>=MAX_GRASS: break
-			var along: float = (origin.y if axis==0 else origin.x)+2.0+float(i)*2.5+rng.randf_range(-0.6,0.6)
+			var along: float = (origin.y if axis==0 else origin.x)+1.2+float(posmod(i*9,28))*1.05+rng.randf_range(-0.22,0.22)
+			if patches.get_noise_2d(along,axis*17.0)<-0.25: continue
 			for side in [-1.0,1.0]:
 				if result.grass.size()>=MAX_GRASS: break
-				var across: float = roads.centerline(axis,corridor,along)+side*rng.randf_range(4.05,4.30)
+				var across: float = roads.centerline(axis,corridor,along)+side*rng.randf_range(4.08,4.30)
 				var p := Vector2(across,along) if axis==0 else Vector2(along,across)
 				var distances: Vector2 = roads.distances_at(p.x,p.y)
 				if minf(distances.x,distances.y)<4.0 or maxf(distances.x,distances.y)<8.0: continue
@@ -278,7 +283,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				for area in paved:
 					if area.grow(0.20).has_point(p): clear = false
 				if not clear: continue
-				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.48,0.72),"angle":rng.randf_range(0,TAU),"color":Color("#83906b"),"roadside":true})
+				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.28,0.60),"angle":rng.randf_range(0,TAU),"color":Color("#667849").lerp(Color("#ad9860"),rng.randf()),"roadside":true})
 	return result
 
 ## Walkways follow both road corridors, with segmented concrete edging.

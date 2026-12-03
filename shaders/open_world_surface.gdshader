@@ -32,11 +32,14 @@ void fragment() {
 	vec3 macro = texture(soil_detail,p/128.0).rgb;
 	// Gradual, asymmetric patches. Keep the regional vertex palette, with
 	// exposed earth and smaller strokes rather than a binary checkerboard.
-	float dry = smoothstep(0.54,0.79,macro.r + (soil.r-0.55)*0.48);
+	vec3 meso = texture(soil_detail,p/16.0+vec2(0.37,0.19)).rgb;
+	vec3 drift = texture(soil_detail,p/32.0+vec2(0.11,0.63)).rgb;
+	float cover = meso.r*0.53+drift.g*0.32+macro.r*0.15;
+	float dry = smoothstep(0.48,0.71,cover+(soil.r-0.5)*0.35);
 	vec3 grass = COLOR.rgb * vec3(0.90,1.08,0.91) * mix(0.72,1.20,soil.g);
 	vec3 land = mix(grass,dry_earth.rgb*mix(0.70,1.07,soil.r),dry*0.83);
 	land *= mix(0.87,1.08,soil.b);
-	float worn_edge = (soil.r-0.55)*0.40;
+	float worn_edge = (soil.r-0.5)*0.48+(meso.g-0.5)*0.48;
 	float paved = 1.0-smoothstep(2.96+worn_edge-aa,3.04+worn_edge+aa,distance_to_road);
 	float shoulder = (1.0-smoothstep(3.02,4.43+(macro.g-0.5)*0.65,distance_to_road))*0.73;
 	vec3 gravel = gravel_tint.rgb*mix(0.63,1.14,soil.r);
@@ -58,9 +61,9 @@ void fragment() {
 	// biomes and road masks; use softer grading to match the illustrated props.
 	float exposed = clamp(max(dry*0.95,shoulder),0.0,1.0);
 	float patch = smoothstep(0.73,0.85,macro.r)*smoothstep(0.55,0.75,soil.r);
-	float broken_shoulder = smoothstep(2.20,2.95,distance_to_road)*paved;
+	float broken_shoulder = smoothstep(2.05,2.92,distance_to_road+(meso.r-0.5)*0.65)*paved;
 	float pothole = smoothstep(0.72,0.90,patch)*smoothstep(0.42,0.70,asphalt.g)*0.85;
-	float damage = max(pothole,broken_shoulder*smoothstep(0.63,0.82,soil.r)*0.58);
+	float damage = max(pothole,broken_shoulder*smoothstep(0.51,0.76,soil.r*0.65+meso.g*0.35)*0.84);
 	float dry_roughness = mix(0.98,0.87,paved);
 	if (authored_surfaces) {
 		vec3 grass_photo = texture(grass_albedo,p/4.0).rgb;
@@ -73,9 +76,11 @@ void fragment() {
 		vec3 earth_grade = mix(earth_photo,vec3(earth_value)*vec3(1.16,1.02,0.78),0.25);
 		vec3 road_grade = mix(asphalt_photo,vec3(road_value)*vec3(0.94,0.99,1.03),0.62);
 		// Irregular damp vegetation patches and exposed dry soil at a larger scale.
-		float growth = smoothstep(0.28,0.70,macro.g*0.72+soil.g*0.28);
+		float growth = smoothstep(0.30,0.67,meso.g*0.52+drift.r*0.30+soil.g*0.18);
 		vec3 green_grade = grass_grade*mix(vec3(0.68,0.78,0.57),vec3(0.88,0.99,0.79),growth);
-		land = mix(land,mix(green_grade,earth_grade*0.87,exposed)*mix(0.83,1.04,macro.r),0.88);
+		// Mottled damp pockets and exposed mineral soil, with independent scales.
+		green_grade *= mix(vec3(0.63,0.75,0.58),vec3(1.08,1.12,0.93),growth);
+		land = mix(land,mix(green_grade,earth_grade*0.89,exposed)*mix(0.80,1.13,drift.g),0.94);
 		gravel = mix(gravel,earth_grade*0.92,0.86);
 		tarmac = mix(tarmac,road_grade*mix(0.90,1.12,macro.r),0.82);
 		tarmac *= 1.0-crack*0.46;
@@ -123,7 +128,10 @@ void fragment() {
 	tarmac *= 1.0-0.37*fractures-0.17*repair_rim;
 	float markings = max(max(center_v,center_h),max(border_v,border_h));
 	float wear = smoothstep(0.25,0.62,asphalt.r)*mix(0.45,0.91,soil.r)*(1.0-crack)*(1.0-damage)*(1.0-repair*0.94)*(1.0-fractures);
-	tarmac = mix(tarmac,paint_tint.rgb,markings*wear);
+	tarmac = mix(tarmac,paint_tint.rgb,markings*wear*(1.0-damage*0.70));
+	// Roots and moss follow cracks and ragged edges, not the entire lane.
+	float moss = max(fractures*0.70,broken_shoulder*damage)*smoothstep(0.40,0.67,meso.g*0.65+soil.g*0.35);
+	tarmac = mix(tarmac,vec3(0.18,0.23,0.11)*mix(0.75,1.24,soil.g),moss*0.82);
 	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved)*mix(1.0,0.77,wetness);
 	ROUGHNESS = mix(dry_roughness,mix(0.86,0.49,paved),wetness);
 	SPECULAR = 0.22;
