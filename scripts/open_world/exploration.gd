@@ -275,6 +275,7 @@ func _ready() -> void:
 		world_map = WorldMap.new()
 		world_map.world = world
 		world_map.hide()
+		world_map.mouse_filter = Control.MOUSE_FILTER_STOP
 		overlay.add_child(world_map)
 		world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		update_zone(spawn)
@@ -657,7 +658,7 @@ func _physics_process(delta: float) -> void:
 				var kind: int = survival.weapon_profile().kind
 				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
 	survival.needs.hurt(global_sim.incidents.heat(pos)*delta)
-	var wants_rest: bool = rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)
+	var wants_rest: bool = not modal and (rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T))
 	# Safety only affects the existing rest action. Do not search for threats
 	# at player physics rate during ordinary walking or combat.
 	var safe: bool = not wants_rest or humans.nearest_threat(world,pos).is_empty()
@@ -1256,7 +1257,7 @@ func step_interior(delta: float) -> void:
 		else:
 			survival.announce("Esta acción requiere salir del edificio.")
 	survival.survival_time += clampf(delta,0.0,0.25)
-	var resting: bool = Input.is_physical_key_pressed(KEY_T) and not mobile_controls and actual_speed<0.10 and not melee.active() and reserved_on_floors(false).is_empty() and survival.interiors.occupation.owner(interior_site)=="player" and survival.interiors.door(interior_site) in ["closed","barred"] and interior_floor!=2
+	var resting: bool = not modal and Input.is_physical_key_pressed(KEY_T) and not mobile_controls and actual_speed<0.10 and not melee.active() and reserved_on_floors(false).is_empty() and survival.interiors.occupation.owner(interior_site)=="player" and survival.interiors.door(interior_site) in ["closed","barred"] and interior_floor!=2
 	survival.needs.step(delta,actual_speed>0.10,false,resting,1.6,Conditions.weather_at(world_seed,global_sim.clock.seconds) if interior_floor==2 else 0,global_sim.clock.hour(),interior_floor!=2)
 	survival.feedback_time = maxf(0.0,survival.feedback_time-delta)
 	if health<=0.0:
@@ -1433,7 +1434,7 @@ func update_view() -> void:
 			if not owner_label.is_empty(): entrance_hint += " · "+owner_label
 			if global_sim.incidents.records.has(access): entrance_hint += " quemado"
 			elif humans.supplies.active[access].get("history","") in ["evacuated","ransacked"]: entrance_hint += " · "+SiteHistory.label(humans.supplies.active[access].history)
-	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
+	status.text = "Día %d · %02d:00" % [global_sim.clock.day(),int(global_sim.clock.hour())]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:
 	return SessionSnapshot.validate_living(payload)
@@ -1491,8 +1492,16 @@ func _clear_attack_input() -> void:
 		melee.cancel()
 		if is_instance_valid(player_visual): player_visual.cancel_strike()
 
+func clear_modal_input() -> void:
+	_clear_attack_input()
+	queued_action = ""
+	player.motion.reset()
+	player.velocity = Vector3.ZERO
+
 func _on_bag_visibility() -> void:
-	if survival_hud.bag.visible: _clear_attack_input()
+	if survival_hud.bag.visible:
+		if world_map!=null: world_map.hide()
+		clear_modal_input()
 
 func return_to_menu() -> void:
 	if get_tree().change_scene_to_file("res://scenes/main_menu.tscn")!=OK:
@@ -1524,6 +1533,28 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		desktop_fire_held = false
+	if dead or preparing or loading or focus_lost or application_paused or changing_interior or not is_instance_valid(survival_hud): return
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	match event.physical_keycode:
+		KEY_I:
+			if world_map!=null: world_map.hide()
+			survival_hud.toggle_bag()
+			clear_modal_input()
+			get_viewport().set_input_as_handled()
+		KEY_M:
+			if world_map!=null:
+				var opening: bool = not world_map.visible
+				survival_hud.bag.hide()
+				world_map.visible = opening
+				clear_modal_input()
+				if opening: world_map.refresh(world_map.position_world,survival.refuge.camps)
+				get_viewport().set_input_as_handled()
+		KEY_ESCAPE:
+			if combat_modal_open():
+				survival_hud.bag.hide()
+				if world_map!=null: world_map.hide()
+				clear_modal_input()
+				get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or changing_interior or not is_instance_valid(survival_hud): return
@@ -1535,16 +1566,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if dead or preparing or loading or focus_lost or application_paused: return
-	if not event is InputEventKey or not event.pressed or event.echo: return
+	if not event is InputEventKey or not event.pressed or event.echo or changing_interior or combat_modal_open(): return
 	match event.physical_keycode:
-		KEY_M:
-			if world_map!=null:
-				world_map.visible = not world_map.visible
-				if world_map.visible:
-					_clear_attack_input()
-					player.motion.reset()
-					world_map.refresh(world_map.position_world,survival.refuge.camps)
-		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"
 		KEY_H: queued_action = "push_furniture" if is_instance_valid(interior) else "horn"
 		KEY_G: queued_action = "leave_building" if is_instance_valid(interior) else "enter_building"

@@ -43,4 +43,4 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(panel.position.x+18,panel.position.y+31),
 		"%s  ·  Peligro %d/5" % [zone.label,zone.danger],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color("#fff0ce"))
 	draw_string(ThemeDB.fallback_font,Vector2(area.position.x,area.end.y+20),
-		"M para cerrar     ·     Verde: refugio     ·     Crema: jugador",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#e1e3c6"))
+		"M / Esc: cerrar     ·     Verde: refugio     ·     Crema: jugador",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#e1e3c6"))

@@ -35,6 +35,10 @@ var quick_bar: HBoxContainer
 var quick_buttons: Dictionary = {}
 var weapon_label: Label
 var hud_status: Label
+var bag_sections: OptionButton
+var bag_category: int = 0
+var camp_available: bool = false
+const BAG_CATEGORIES = ["Inventario y salud","Recursos y equipo","Fabricación","Refugio","Interacción","Opciones"]
 const ICONS = {
 	"rest":preload("res://assets/ui/open_world/rest.svg"),
 	"save":preload("res://assets/ui/open_world/save.svg"),
@@ -83,6 +87,7 @@ func _ready() -> void:
 	toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if mobile_mode else HORIZONTAL_ALIGNMENT_LEFT
 	toggle.custom_minimum_size = Vector2(62,56) if mobile_mode else Vector2(148,40)
 	toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	toggle.focus_mode = Control.FOCUS_NONE if not mobile_mode else Control.FOCUS_ALL
 	toggle.tooltip_text = "Mochila"
 	toggle.add_theme_constant_override("icon_max_width",24)
 	toggle.add_theme_constant_override("h_separation",8)
@@ -115,22 +120,31 @@ func _ready() -> void:
 	bag.visibility_changed.connect(func(): scroll.visible = bag.visible)
 	bag.visible = false
 	scroll.visible = false
+	bag_sections = OptionButton.new()
+	for category in BAG_CATEGORIES: bag_sections.add_item(category)
+	bag_sections.custom_minimum_size.y = 32
+	bag.add_child(bag_sections)
+	bag_sections.item_selected.connect(select_bag_category)
 	bag_label = Label.new()
 	bag_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag.add_child(bag_label)
+	bag_label.set_meta("category",0)
 	loot_item = OptionButton.new()
 	var item_names = {"food":"Comida","water":"Agua","wood":"Madera","scrap":"Chatarra","cloth":"Tela","herbs":"Hierbas","antiseptic":"Desinfectante","dirty_water":"Agua sucia","seeds":"Semillas","fuel":"Combustible"}
 	for item in item_names:
 		loot_item.add_item(item_names[item])
 		loot_item.set_item_metadata(loot_item.item_count-1,item)
 	bag.add_child(loot_item)
+	loot_item.set_meta("category",1)
 	var loot_selected = Button.new()
 	loot_selected.text = "Recoger recurso seleccionado"
 	loot_selected.custom_minimum_size.y = 40
 	loot_selected.pressed.connect(func(): action_requested.emit("loot_"+str(loot_item.get_selected_metadata())))
 	bag.add_child(loot_selected)
+	loot_selected.set_meta("category",1)
 	camp_actions = VBoxContainer.new()
 	bag.add_child(camp_actions)
+	camp_actions.set_meta("category",3)
 	var heading = Label.new()
 	heading.text = "Refugio y producción"
 	camp_actions.add_child(heading)
@@ -152,32 +166,38 @@ func _ready() -> void:
 		camp_actions.add_child(btn)
 	quality_label = Label.new()
 	bag.add_child(quality_label)
+	quality_label.set_meta("category",5)
 	quality_selector = OptionButton.new()
 	for name_value in ["Automático","Bajo","Equilibrado","Alto"]: quality_selector.add_item(name_value)
 	quality_selector.custom_minimum_size.y = 40
 	quality_selector.item_selected.connect(func(index: int) -> void: quality_requested.emit(index-1))
 	bag.add_child(quality_selector)
+	quality_selector.set_meta("category",5)
 	diagnostic_button = Button.new()
 	diagnostic_button.text = "Diagnóstico FPS (30 s)"
 	diagnostic_button.custom_minimum_size.y = 44
 	diagnostic_button.pressed.connect(func(): diagnostic_requested.emit())
 	bag.add_child(diagnostic_button)
+	diagnostic_button.set_meta("category",5)
 	diagnostic_status = Label.new()
 	diagnostic_status.hide()
 	bag.add_child(diagnostic_status)
+	diagnostic_status.set_meta("category",5)
 	diagnostic_copy = Button.new()
 	diagnostic_copy.text = "Copiar informe FPS"
 	diagnostic_copy.custom_minimum_size.y = 44
 	diagnostic_copy.hide()
 	diagnostic_copy.pressed.connect(copy_diagnostic)
 	bag.add_child(diagnostic_copy)
+	diagnostic_copy.set_meta("category",5)
 	diagnostic_report = TextEdit.new()
 	diagnostic_report.editable = false
 	diagnostic_report.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	diagnostic_report.custom_minimum_size = Vector2(280,120)
 	diagnostic_report.hide()
 	bag.add_child(diagnostic_report)
-	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Desinfectar herida","antiseptic"],["Fabricar férula","craft_splint"],["Usar férula","splint"],["Profesión: médico","profession_medic"],["Profesión: constructor","profession_builder"],["Profesión: cazador","profession_hunter"],["Fabricar desinfectante (2 hierbas, 1 agua)","craft_antiseptic"],["Comer carne cocida","cooked_meat"],["Comer carne cruda (riesgo)","raw_meat"],["Beber agua sucia (riesgo)","dirty_water"],["Cocinar carne en refugio","cook_meat"],["Preparar carbón en refugio","make_charcoal"],["Purificar agua en refugio","purify_water"],["Recoger agua de lluvia en refugio","collect_rain"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Restaurar vehículo en banco de trabajo","restore_vehicle"],["Subir / bajar vehículo","drive_vehicle"],["Claxon / H","horn"],["Abastecer vehículo","refuel_vehicle"],["Reparar vehículo","repair_vehicle"],["Entrar al edificio / G","enter_building"],["Salir del edificio / G","leave_building"],["Abrir o cerrar / J","door_toggle"],["Atrancar o quitar tranca / K","door_bar"],["Forzar puerta / L","door_force"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
+	diagnostic_report.set_meta("category",5)
+	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Desinfectar herida","antiseptic"],["Fabricar férula","craft_splint"],["Usar férula","splint"],["Profesión: médico","profession_medic"],["Profesión: constructor","profession_builder"],["Profesión: cazador","profession_hunter"],["Fabricar desinfectante (2 hierbas, 1 agua)","craft_antiseptic"],["Comer carne cocida","cooked_meat"],["Comer carne cruda (riesgo)","raw_meat"],["Beber agua sucia (riesgo)","dirty_water"],["Cocinar carne en refugio","cook_meat"],["Preparar carbón en refugio","make_charcoal"],["Purificar agua en refugio","purify_water"],["Recoger agua de lluvia en refugio","collect_rain"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Restaurar vehículo en banco de trabajo","restore_vehicle"],["Subir / bajar vehículo","drive_vehicle"],["Claxon / H","horn"],["Abastecer vehículo","refuel_vehicle"],["Reparar vehículo","repair_vehicle"],["Entrar al edificio / G","enter_building"],["Salir del edificio / G","leave_building"],["Abrir o cerrar / J","door_toggle"],["Atrancar o quitar tranca / K","door_bar"],["Forzar puerta / L","door_force"],["Guardar / F2","save"],["Cargar / F3","load"],["Volver al menú (sin guardar)","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 40
@@ -187,6 +207,8 @@ func _ready() -> void:
 			button.add_theme_constant_override("icon_max_width",28)
 		button.pressed.connect(func() -> void: action_requested.emit(action))
 		bag.add_child(button)
+		button.set_meta("category",category_for(action))
+	select_bag_category(0)
 	for item in bag.find_children("*","Button",true,false):
 		var control = item as Button
 		control.clip_text = true
@@ -194,6 +216,30 @@ func _ready() -> void:
 	if not mobile_mode: build_desktop_hud()
 	get_viewport().size_changed.connect(layout_column)
 	layout_column()
+
+func category_for(action: String) -> int:
+	if action.begins_with("craft_") or action=="make_charcoal": return 2
+	if action in ["upgrade","cook_meat","purify_water","collect_rain","restore_vehicle"]: return 3
+	if action in ["save","load","menu"]: return 5
+	if action in ["rest","food","water","bandage","antiseptic","splint","raw_meat","cooked_meat","dirty_water","profession_medic","profession_builder","profession_hunter"]: return 0
+	if action=="loot" or action.begins_with("equip_"): return 1
+	return 4
+
+func select_bag_category(index: int) -> void:
+	bag_category = clampi(index,0,BAG_CATEGORIES.size()-1)
+	for child in bag.get_children():
+		if not child.has_meta("category"): continue
+		var show_item: bool = int(child.get_meta("category"))==bag_category
+		if child==camp_actions: show_item = show_item and camp_available
+		if child in [diagnostic_status,diagnostic_copy,diagnostic_report]: show_item = show_item and not diagnostic_report.text.is_empty()
+		child.visible = show_item
+	bag_scroll.scroll_vertical = 0
+
+func update_vital_visibility() -> void:
+	if mobile_mode: return
+	for key in ["food","water","rest"]:
+		vitals[key].get_parent().visible = bag.visible or vitals[key].value<=35.0
+	vitals.noise.get_parent().visible = bag.visible or vitals.noise.value>=0.5
 
 func add_vital(key: String,caption: String,tint: Color) -> void:
 	var line = HBoxContainer.new()
@@ -233,7 +279,8 @@ func add_vital(key: String,caption: String,tint: Color) -> void:
 func refresh_noise(signal_value: Dictionary) -> void:
 	var radius: float = signal_value.get("radius",0.0)
 	vitals.noise.value = radius
-	vital_labels.noise.text = "En calma" if radius<0.5 else "%d m · %s" % [roundi(radius),NOISE_LABELS[signal_value.kind]]
+	vital_labels.noise.text = "En calma" if radius<0.5 else "%d m · %s" % [roundi(radius),NOISE_LABELS.get(signal_value.get("kind",""),"actividad")]
+	if is_instance_valid(bag): update_vital_visibility()
 
 func build_desktop_hud() -> void:
 	map_panel = VBoxContainer.new()
@@ -269,7 +316,7 @@ func build_desktop_hud() -> void:
 	for entry in [["food","1","Comer"],["water","2","Beber"],["bandage","3","Venda"],["craft_bandage","4","Fabricar venda"],["craft_bat","5","Reforzar bate"]]:
 		var action: String = entry[0]
 		var button = Button.new()
-		button.custom_minimum_size = Vector2(90,42)
+		button.custom_minimum_size = Vector2(72,34)
 		button.focus_mode = Control.FOCUS_NONE
 		button.tooltip_text = entry[2]
 		button.add_theme_font_size_override("font_size",12)
@@ -279,7 +326,9 @@ func build_desktop_hud() -> void:
 		button.pressed.connect(func(): action_requested.emit(action))
 		quick_bar.add_child(button)
 		quick_buttons[action] = button
+		if action.begins_with("craft_"): button.hide()
 	bag.visibility_changed.connect(layout_column)
+	quick_panel.minimum_size_changed.connect(func(): layout_column.call_deferred())
 
 func refresh_map(at: Vector2,facing: Vector2,presenter,camps: Dictionary,explored: Dictionary = {}) -> void:
 	if is_instance_valid(minimap) and map_panel.visible: minimap.refresh(at,facing,presenter,camps,explored)
@@ -306,11 +355,13 @@ func attach_status(status: Label) -> void:
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color",Color("#f3e8d1"))
-	status.add_theme_font_size_override("font_size",15)
+	status.add_theme_font_size_override("font_size",13)
 
 func layout_column() -> void:
 	var available: Vector2 = get_viewport_rect().size
-	hud_column.size = Vector2(minf(298.0,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
+	var width: float = 298.0 if mobile_mode else (340.0 if bag.visible else 228.0)
+	hud_column.size = Vector2(minf(width,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
+	update_vital_visibility()
 	if is_instance_valid(map_panel):
 		map_panel.visible = available.x>=740.0 and available.y>=360.0 and not bag.visible
 		map_panel.position = Vector2(available.x-180.0,12.0)
@@ -321,6 +372,9 @@ func layout_column() -> void:
 
 func toggle_bag() -> void:
 	bag.visible = not bag.visible
+	if bag.visible:
+		bag_sections.select(0)
+		select_bag_category(0)
 
 func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,inside: bool = false) -> void:
 	var n = model.needs
@@ -330,6 +384,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,
 	for key in values:
 		vitals[key].value = clampf(float(values[key]),0.0,100.0)
 		vital_labels[key].text = str(int(values[key]))
+	update_vital_visibility()
 	if is_instance_valid(quick_bar):
 		weapon_label.text = "%s · Estado %d%%" % [model.weapon_profile().label,int(model.durability[model.equipped])]
 		var food: int = inv.count("food")
@@ -345,7 +400,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,
 		quick_buttons.bandage.disabled = bandage==0
 		quick_buttons.craft_bandage.disabled = inv.count("cloth")<2
 		quick_buttons.craft_bat.disabled = inv.count("wood")<2 or inv.count("scrap")<2 or inv.count("cloth")<1 or inv.count("reinforced_bat")>0
-	var detail: String = "Busca recursos en edificios, árboles y plantas."
+	var detail: String = "" if not mobile_mode else "Busca recursos en edificios, árboles y plantas."
 	if site!="":
 		detail = "E: registrar el contenedor" if inside else "Busca la puerta · E / G: entrar"
 	if rest_bonus>0.0: detail += " | Mantén T para descansar"
@@ -359,8 +414,10 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,
 	if inv.weight()/maxf(0.1,inv.capacity)>0.85: warnings.append("Carga alta")
 	if not warnings.is_empty(): detail = " · ".join(warnings)+"\n"+detail
 	context_label.text = detail
+	context_label.visible = not detail.is_empty()
+	camp_available = model.refuge.camps.has(site)
 	if bag.visible:
-		camp_actions.visible = model.refuge.camps.has(site)
+		camp_actions.visible = camp_available and bag_category==3
 		for i in range(loot_item.item_count):
 			var key: String = loot_item.get_item_metadata(i)
 			var label: String = loot_item.get_item_text(i).split(" (")[0]
@@ -381,6 +438,7 @@ func set_quality_status(level: int,automatic: bool) -> void:
 
 func diagnostic_started() -> void:
 	diagnostic_button.disabled = true
+	diagnostic_report.clear()
 	diagnostic_copy.hide()
 	diagnostic_report.hide()
 	diagnostic_status.hide()
@@ -395,10 +453,8 @@ func diagnostic_finished(report: String) -> void:
 	diagnostic_button.disabled = false
 	diagnostic_banner.text = "Informe listo: abre la mochila"
 	diagnostic_status.text = "Informe listo para copiar."
-	diagnostic_status.show()
 	diagnostic_report.text = report
-	diagnostic_report.show()
-	diagnostic_copy.show()
+	select_bag_category(bag_category)
 
 func copy_diagnostic() -> void:
 	if diagnostic_report.text.is_empty(): return
