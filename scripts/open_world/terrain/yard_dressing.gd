@@ -1,6 +1,7 @@
 extends Node3D
 ## Deterministic, cosmetic environmental composition. No collisions, loot
 ## identities or new population entries. Shared meshes, at most six batches.
+const History = preload("res://scripts/open_world/generation/site_history.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const MeshBuilder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
@@ -52,8 +53,9 @@ func describe(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees:
 		var front: Vector2 = building.facing
 		var side = Vector2(-front.y,front.x)
 		var half: Vector2 = building.footprint*0.5
-		var depth: float = half.x if absf(front.x)>0.5 else half.y
+		var depth: float = float(building.get("door_depth",half.x if absf(front.x)>0.5 else half.y))
 		var width: float = half.y if absf(front.x)>0.5 else half.x
+		var history: String = History.describe(seed_value,building.id,building.kind)
 		# Worn access to each entrance. The mark is flat and cannot obstruct it.
 		var entry: Vector2 = building.position+front*(depth+1.10)
 		if marks.size()<MAX_MARKS and roads.distance_at(entry.x,entry.y)>3.8:
@@ -65,7 +67,13 @@ func describe(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees:
 			var p: Vector2 = building.position+front*(depth+0.85+float(i%2)*0.56)+side*sign_value*(width+0.62+float(i/2)*0.55)
 			if roads.reserved(p.x,p.y,0.2) or not clear_point(p,cell,buildings,trees,props,0.45): continue
 			var kind: String = ["cinder","trash","crate","pallet"][i] if building.kind=="house" else ["pallet","crate","trash","cinder"][i]
+			if history=="ransacked": kind = ["crate","trash","cinder","trash"][i]
+			elif history=="evacuated": kind = ["pallet","crate","tires","trash"][i]
+			elif history=="intact" and i>=2: continue
 			add_record(kind,p,rng)
+		if history in ["ransacked","evacuated"] and marks.size()<MAX_MARKS:
+			var trace: Vector2 = entry+side*sign_value*0.7
+			if clear_point(trace,cell,buildings,trees,props,0.12): marks.append({"position":trace,"axis":front,"size":Vector2(0.38,0.75),"tone":Color(0.20,0.16,0.11,0.38)})
 	# Ground stains and small remains near existing parked vehicles and bins.
 	for prop in props:
 		if not prop.kind in ["pickup","sports","truck","dumpster","barrel"]: continue

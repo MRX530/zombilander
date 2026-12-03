@@ -30,6 +30,7 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
 var interior_encounter: InteriorEncounter
 var interior: Node3D
+const SiteHistory = preload("res://scripts/open_world/generation/site_history.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const InteriorLevels = preload("res://scripts/open_world/survival/interior_levels.gd")
 var interior_floor: int = 0
@@ -1378,6 +1379,7 @@ func update_view() -> void:
 			var owner_label: String = occupation_label(access)
 			if not owner_label.is_empty(): entrance_hint += " · "+owner_label
 			if global_sim.incidents.records.has(access): entrance_hint += " quemado"
+			elif humans.supplies.active[access].get("history","") in ["evacuated","ransacked"]: entrance_hint += " · "+SiteHistory.label(humans.supplies.active[access].history)
 	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:

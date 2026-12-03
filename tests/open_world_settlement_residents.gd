@@ -1,4 +1,5 @@
 extends SceneTree
+const SiteHistory = preload("res://scripts/open_world/generation/site_history.gd")
 const Roster = preload("res://scripts/open_world/survivors/settlement_residents.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const World = preload("res://scripts/open_world/chunk_world.gd")
@@ -43,6 +44,10 @@ func run() -> void:
 	var access = Supplies.new()
 	access.active["door"] = {"position":Vector2(0,1.25),"threshold":Vector2.ZERO,"front":Vector2.DOWN,"architecture":{"door":Vector2(1.0,2.0)}}
 	check(access.entry_nearby(Vector2(0,2.8))=="door" and access.entry_nearby(Vector2(0,-0.4))=="" and access.entry_nearby(Vector2(2.5,0.5))=="","facade access rejects rear and side walls")
+	var abandoned: Dictionary = {"food":4,"water":4,"cloth":3,"antiseptic":2,"fuel":2,"scrap":3}
+	SiteHistory.initial_stock(abandoned,"ransacked","house")
+	check(abandoned.food==1 and abandoned.water==1 and abandoned.scrap==3,"ransacked site has scarce consumables")
+	check(SiteHistory.describe(194,"building:1:2:0","house")==SiteHistory.describe(194,"building:1:2:0","house"),"site history stable")
 	var remote_world = World.new(194,2,64)
 	var remote_humans = Humans.new(194,remote_world.profile)
 	var remote_cell := Vector2i(12,12)
