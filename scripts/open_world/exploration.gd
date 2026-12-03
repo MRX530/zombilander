@@ -39,6 +39,8 @@ var driving: bool = false
 var walk_shape: Shape3D
 var drive_shape: BoxShape3D
 const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
+const PhotoSurfaces = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const SurfaceTiles = preload("res://scripts/open_world/terrain/surface_library.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
@@ -121,7 +123,7 @@ func _ready() -> void:
 	pending_session = {}
 	var spawn = Vector2(16,16)
 	if restored.is_empty():
-		world = WorldModel.new(world_seed,radius,WorldModel.Profile.DEFAULT_SIZE)
+		world = WorldModel.new(world_seed,radius,WorldModel.Profile.DEFAULT_SIZE,WorldModel.Profile.TOWN_ID)
 		humans = SurvivorPopulation.new(world_seed,world.profile)
 	else:
 		world = restored.world
@@ -282,6 +284,17 @@ func _ready() -> void:
 				await get_tree().process_frame
 				human_visuals.warm_variant(variant)
 				await get_tree().process_frame
+		if world.profile!=null and world.profile.layout_id==WorldModel.Profile.TOWN_ID:
+			# The pilot uses modular surfaces, so surrounding legacy buildings
+			# can be the first to need these imported textures after departure.
+			loading_overlay.update_progress("Preparando materiales de los alrededores",91.0)
+			for tile_kind in ["roof","plaster","wood"]:
+				SurfaceTiles.tile(tile_kind)
+				await get_tree().process_frame
+			for material_kind in ["brick","plaster_worn","wood_planks","metal"]:
+				for map_name in PhotoSurfaces.MAPS:
+					PhotoSurfaces.architecture_texture(material_kind,map_name)
+					await get_tree().process_frame
 		loading_overlay.update_progress("Preparando renderizado",94.0)
 		# The opaque overlay covers the camera, but the 3D viewport still renders.
 		await RenderingServer.frame_post_draw
@@ -385,7 +398,7 @@ func sample_diagnostic() -> void:
 			"ai_wildlife":wildlife.behavior_stats(),
 			"ai_navigation":zombies.routes.route_stats(),
 			"travel_m":snappedf(diagnostic_travel,0.01),"new_chunks":presenter.queue.total_built-diagnostic_chunks_start,"new_stages":presenter.completed_stages-diagnostic_stages_start,"prediction_hits_in_capture":presenter.prediction.hits-diagnostic_prediction_hits_start,
-			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
+			"stage_peak_ms":presenter.stage_peak_usec/1000.0,"stage_peak_phase":presenter.stage_peak_phase,"stage_peak_cell":str(presenter.stage_peak_cell),"stages_completed":presenter.completed_stages,"chunks_pending":presenter.queue.pending.size(),
 			"prediction_hits":presenter.prediction.hits,"prediction_ready":presenter.prediction.ready.size(),"prediction_jobs":presenter.prediction.completed,
 			"memory_pressure":memory_pressure,"cached_chunks":presenter.cache.entries.size(),"cache_capacity":presenter.cache.capacity,
 			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
@@ -686,6 +699,7 @@ func update_zone(at: Vector2) -> void:
 		world.discovered[zone] = true
 		var definition = world.profile.zones[zone]
 		survival_hud.zone_status.text = "%s · Peligro %d/5" % [definition.label,definition.danger]
+		survival_hud.zone_status.show()
 	if not at.is_equal_approx(world_map.position_world):
 		world_map.position_world = at
 		if world_map.visible: world_map.queue_redraw()

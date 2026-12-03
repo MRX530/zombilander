@@ -1,7 +1,9 @@
 extends RefCounted
 ## Stable building descriptors. No nodes, physics or population mutation.
 const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
+const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
 var profile: Profile
+var pilot: Pilot
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
@@ -23,6 +25,8 @@ func _init(seed_value: int = 1,world_profile: Profile = null) -> void:
 	regions = BiomeField.new(seed_value)
 	roads = RoadNetwork.new(seed_value)
 	heights = HeightField.new(seed_value)
+	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+		pilot = Pilot.new(world_seed,roads,heights)
 	district_noise = BiomeField.make_field(seed_value ^ 0x689ab,0.008,2)
 
 # Road junctions act as settlement nuclei. Continuous falloff avoids uniform
@@ -36,6 +40,7 @@ func neighborhood_at(p: Vector2) -> float:
 func describe(cell: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if profile!=null and not profile.contains(cell): return result
+	if pilot!=null and Pilot.AREA.has_point(cell): return pilot.describe(cell)
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	for i in range(LOTS.size()):
 		# Independent plot stream: changes to a neighboring plot cannot shift IDs.

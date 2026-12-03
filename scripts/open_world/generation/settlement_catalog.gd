@@ -9,6 +9,7 @@ var cache: Dictionary = {}
 var lru: Array[String] = []
 var cache_hits: int = 0
 var cache_misses: int = 0
+const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
 const JUNCTION_CHUNKS: int = 4
 const JUNCTION_SCAN_RADIUS: int = 2
 const MAX_JUNCTION_CELLS: int = 25
@@ -28,6 +29,7 @@ static func nucleus_at(position: Vector2) -> Vector2i:
 ## Takes an unchanged building descriptor from Layout.describe().
 ## Raw spatial assignment; singleton parajes are filtered by memberships/describe.
 func raw_id(building: Dictionary) -> String:
+	if building.has("settlement_id"): return building.settlement_id
 	var p: Vector2 = building.position
 	if layout.neighborhood_at(p)>0.0:
 		var nucleus: Vector2i = nucleus_at(p)
@@ -87,8 +89,10 @@ func build_descriptor(id: String) -> Dictionary:
 	var sum: Vector2 = Vector2.ZERO
 	var bounds = Rect2()
 	# Canonical x/y/plot order regardless of discovery or streaming order.
-	for cx in range(center_cell.x-radius,center_cell.x+radius+1):
-		for cy in range(center_cell.y-radius,center_cell.y+radius+1):
+	var scan := Rect2i(center_cell-Vector2i.ONE*radius,Vector2i.ONE*(2*radius+1))
+	if id==Pilot.SITE_ID and layout.pilot!=null: scan = Pilot.AREA
+	for cx in range(scan.position.x,scan.end.x):
+		for cy in range(scan.position.y,scan.end.y):
 			var cell = Vector2i(cx,cy)
 			var included: bool = false
 			for building in layout.describe(cell):
@@ -99,7 +103,7 @@ func build_descriptor(id: String) -> Dictionary:
 				bounds = rect if building_ids.is_empty() else bounds.merge(rect)
 				sum += p
 				building_ids.append(building.id)
-				counts[building.kind] += 1
+				counts[building.kind] = int(counts.get(building.kind,0))+1
 				included = true
 			if included: cells.append(cell)
 	if building_ids.is_empty() or (parts[1]=="paraje" and building_ids.size()<2): return {}
@@ -114,4 +118,5 @@ func build_descriptor(id: String) -> Dictionary:
 	rng.seed = hash([world_seed,parts[1],anchor.x,anchor.y,0x5e701])
 	var name: String = "%s %s" % [kind.capitalize(),NAMES[rng.randi_range(0,NAMES.size()-1)]]
 	var anchor_position: Vector2 = Vector2(anchor)*Roads.INTERVAL+Vector2.ONE*Roads.OFFSET if parts[1]=="junction" else (Vector2(anchor)+Vector2(0.5,0.5))*Grid.CHUNK_SIZE
+	if id==Pilot.SITE_ID and layout.pilot!=null: name = "Las Palmas"
 	return {"version":DESCRIPTOR_VERSION,"id":id,"name":name,"kind":kind,"anchor":anchor,"anchor_position":anchor_position,"center":sum/float(size),"bounds":bounds,"size":size,"building_ids":building_ids,"cells":cells,"counts":counts}

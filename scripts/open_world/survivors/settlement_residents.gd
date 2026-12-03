@@ -49,7 +49,7 @@ func slots_for_cell(buildings: Array[Dictionary]) -> Array[Dictionary]:
 		var id: String = membership[b.id]
 		if id=="": continue
 		var count: int = 1
-		if not b.get("faction_presence",true): continue
+		if b.kind=="church" or not b.get("faction_presence",true): continue
 		if b.kind=="house": count = 1+posmod(hash([seed_value,b.id,0x5e02]),3)
 		elif b.kind=="warehouse": count = posmod(hash([seed_value,b.id,0x5e03]),2)
 		for i in range(count):

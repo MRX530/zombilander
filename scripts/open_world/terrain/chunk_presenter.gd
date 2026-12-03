@@ -10,6 +10,9 @@ const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const FireScar = preload("res://scripts/open_world/terrain/fire_scar.gd")
+const TownDressing = preload("res://scripts/open_world/terrain/town_dressing.gd")
+const ScaleAssembly = preload("res://scripts/open_world/scale/scale_assembly.gd")
+const SCALE = preload("res://resources/open_world/scale_v3.tres")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
@@ -56,6 +59,8 @@ var prediction = Prediction.new()
 const BuildingCluster = preload("res://scripts/open_world/terrain/building_cluster.gd")
 var staged: Dictionary = {}
 var stage_peak_usec: int = 0
+var stage_peak_phase: int = -1
+var stage_peak_cell: Vector2i
 var completed_stages: int = 0
 var last_center: Vector2i = Vector2i(2147483647,2147483647)
 var last_focus: Vector2 = Vector2.ZERO
@@ -170,7 +175,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	# decoration remains independent; no facade replacement at a boundary.
 	BuildingCluster.set_far(chunk,true)
 	for child in chunk.get_children():
-		if child.has_meta("building_id"):
+		if child.has_meta("building_id") and child is BuildingVisual:
 			child.set_detail(tier==DetailPolicy.NEAR and geometry_quality>0)
 		elif child.has_meta("roadside_prop"):
 			child.set_detail(maxi(tier,1 if geometry_quality==0 else 0))
@@ -255,6 +260,10 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
 	for descriptor in buildings: add_building(chunk,descriptor)
+	if data.town:
+		TownDressing.decorate(chunk,cell,data,field,roads)
+		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
+		return
 	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
@@ -376,12 +385,30 @@ func sync_incidents(records: Dictionary) -> void:
 					scar = FireScar.new()
 					scar.name = "FireScar"
 					child.add_child(scar)
-					scar.setup(descriptor)
+					var facade: Dictionary = descriptor
+					if descriptor.get("scale_v3",false):
+						facade = descriptor.duplicate()
+						var size: Vector3 = SCALE.dimensions(descriptor.kind,descriptor.variant)
+						facade["facing"] = Vector2.DOWN
+						facade["footprint"] = Vector2(size.x,size.z)
+					scar.setup(facade)
 					break
 			if scar!=null: scar.set_burning(not record.burned)
 			break
 
 func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
+	if descriptor.get("scale_v3",false):
+		var assembly := ScaleAssembly.new()
+		chunk.add_child(assembly)
+		assembly.setup(SCALE,descriptor.kind,descriptor.variant)
+		var at: Vector2 = descriptor.position-Vector2(descriptor.cell)*Grid.CHUNK_SIZE
+		assembly.position = Vector3(at.x,descriptor.floor_y,at.y)
+		assembly.rotation.y = descriptor.yaw
+		assembly.set_meta("building_id",descriptor.id)
+		var foundation: float = descriptor.floor_y-descriptor.foundation_y
+		var size: Vector3 = SCALE.dimensions(descriptor.kind,descriptor.variant)
+		assembly.block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.z),Color("#776c58"),true)
+		return
 	var building = BuildingVisual.new()
 	chunk.add_child(building)
 	building.setup(descriptor)
@@ -430,9 +457,15 @@ func build_staged(started: int,time_usec: int,budget: int) -> void:
 	for i in range(limit):
 		if queue.last_built>=budget: break
 		if i>0 and time_usec>0 and Time.get_ticks_usec()-started>=time_usec: break
+		var phase: int = int(staged.get("phase",-1))
+		var cell: Vector2i = staged.get("cell",queue.pending[0] if not queue.pending.is_empty() else Vector2i.ZERO)
 		var before: int = Time.get_ticks_usec()
 		if not advance_stage(): break
-		stage_peak_usec = maxi(stage_peak_usec,Time.get_ticks_usec()-before)
+		var elapsed: int = Time.get_ticks_usec()-before
+		if elapsed>stage_peak_usec:
+			stage_peak_usec = elapsed
+			stage_peak_phase = phase
+			stage_peak_cell = cell
 		completed_stages += 1
 	queue.total_built += queue.last_built
 	queue.last_usec = Time.get_ticks_usec()-started
@@ -494,11 +527,14 @@ func advance_stage() -> bool:
 		build_tree_batches(chunk,cell,staged.data.trees)
 		staged.phase = 4
 	elif staged.phase==4:
-		add_cover(chunk,cell,staged.data.cover)
+		if not world.active[cell].town: add_cover(chunk,cell,staged.data.cover)
 		staged.phase = 5
 		return true
 	elif staged.phase==5:
-		add_yard_dressing(chunk,cell,staged.buildings,staged.data.trees,staged.data.props)
+		if world.active[cell].town:
+			TownDressing.decorate(chunk,cell,world.active[cell],field,roads)
+		else:
+			add_yard_dressing(chunk,cell,staged.buildings,staged.data.trees,staged.data.props)
 		staged.phase = 6
 		return true
 	else:

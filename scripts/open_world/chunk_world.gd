@@ -32,9 +32,11 @@ var dirty: Dictionary:
 var sounds: Array[Dictionary]:
 	get: return noise.sounds
 
-func _init(seed_value: int = 1,load_radius: int = 2,finite_size: int = 0) -> void:
+func _init(seed_value: int = 1,load_radius: int = 2,finite_size: int = 0,layout_id: String = Profile.ID) -> void:
 	state = State.new(seed_value)
-	if finite_size>0: state.profile = Profile.new(seed_value,finite_size)
+	if finite_size>0:
+		state.profile = Profile.new(seed_value,finite_size)
+		state.profile.layout_id = layout_id
 	streamer = Streamer.new(load_radius)
 	noise = NoiseField.new()
 	simulation = Population.new()
@@ -80,7 +82,7 @@ func step(delta: float,context: Dictionary = {}) -> void:
 func snapshot() -> Dictionary:
 	var data := state.snapshot()
 	if profile!=null:
-		data["profile"] = Profile.ID
+		data["profile"] = profile.layout_id
 		data["size"] = profile.bounds.size.x
 		data["population_revision"] = profile.population_revision
 		data["discovered"] = discovered.keys()
@@ -90,10 +92,11 @@ func restore(data: Dictionary) -> bool:
 	var id = data.get("profile","legacy")
 	var candidate: Profile
 	var visited: Dictionary = {}
-	if id==Profile.ID:
+	if id in [Profile.ID,Profile.TOWN_ID]:
 		var size = data.get("size")
 		if not size is int or size<Profile.MIN_SIZE or size>Profile.MAX_SIZE or not data.get("seed") is int: return false
 		candidate = Profile.new(data.seed,size)
+		candidate.layout_id = id
 		var revision = data.get("population_revision",Profile.POPULATION_REVISION)
 		if not revision is int or revision<1 or revision>Profile.POPULATION_REVISION: return false
 		candidate.population_revision = revision

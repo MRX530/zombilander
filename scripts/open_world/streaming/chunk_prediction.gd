@@ -18,10 +18,14 @@ var enabled: bool = false
 
 static func prepare(seed_value: int,cell: Vector2i,profile: Profile = null) -> Dictionary:
 	var data: Dictionary = Generator.generate(seed_value,cell,profile)
+	var mesh := Builder.build(Height.new(seed_value),cell,Biome.new(seed_value),Roads.new(seed_value),profile)
+	var trees: Array[Dictionary] = []
+	var props: Array[Dictionary] = []
+	if data.town: return {"mesh":mesh,"trees":trees,"props":props,"cover":{}}
 	var buildings: Array = data.buildings
-	var trees: Array = Vegetation.new(seed_value).describe(cell,buildings)
-	var props: Array = Roadside.new(seed_value).describe(cell,buildings,trees)
-	return {"mesh":Builder.build(Height.new(seed_value),cell,Biome.new(seed_value),Roads.new(seed_value),profile),"trees":trees,"props":props,"cover":Cover.new(seed_value).describe(cell,buildings,trees,props)}
+	trees = Vegetation.new(seed_value).describe(cell,buildings)
+	props = Roadside.new(seed_value).describe(cell,buildings,trees)
+	return {"mesh":mesh,"trees":trees,"props":props,"cover":Cover.new(seed_value).describe(cell,buildings,trees,props)}
 
 func poll() -> void:
 	if worker==null or worker.is_alive(): return

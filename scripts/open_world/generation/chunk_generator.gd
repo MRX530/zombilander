@@ -3,6 +3,7 @@ const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
 const SettlementLayout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const SettlementCatalog = preload("res://scripts/open_world/generation/settlement_catalog.gd")
 const CHUNK_SIZE: float = Grid.CHUNK_SIZE
@@ -63,4 +64,6 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 			if not found: continue
 		zombies[id] = {"position":p,"target":p,"memory":0.0,"hp":60.0}
 	var settlements = SettlementCatalog.new(world_seed,layout)
-	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"zombies":zombies}
+	var town: bool = layout.pilot!=null and Pilot.AREA.has_point(cell)
+	var plaza: Dictionary = layout.pilot.public_space(cell) if town else {}
+	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"town":town,"plaza":plaza,"zombies":zombies}

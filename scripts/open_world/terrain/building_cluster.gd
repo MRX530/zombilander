@@ -3,7 +3,7 @@ static func prepare(chunk: Node3D) -> void:
 	var groups: Dictionary = {}
 	var originals: Array[Node3D] = []
 	for building in chunk.get_children():
-		if not building.has_meta("building_id"): continue
+		if not building.has_meta("building_id") or not "details" in building: continue
 		for part in building.get_children():
 			# Only query typed detail arrays with compatible node types.
 			if part is MeshInstance3D:

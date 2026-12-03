@@ -150,6 +150,11 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_scale.gd 2>&1 | tee /tmp/scale.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/scale.log; then exit 1; fi
+      - name: Test the Las Palmas pilot town
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_town.gd 2>&1 | tee /tmp/town.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/town.log; then exit 1; fi
       - name: Test continuous regional biome generation
         run: |
           set -o pipefail
@@ -329,7 +334,7 @@ jobs:
             if ($exitCode -ne 0 -or (Select-String -Path "$name.log" -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:|Failed to load script' -Quiet)) { throw "Windows Godot test failed: $name ($exitCode)" }
           }
           Run-Godot 'import' @('--headless','--path','project','--editor','--import')
-          foreach ($test in @('open_world_optimization','open_world_survivors','open_world_settlement_residents','open_world_persistence','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain','open_world_scale')) {
+          foreach ($test in @('open_world_optimization','open_world_survivors','open_world_settlement_residents','open_world_persistence','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain','open_world_scale','open_world_town')) {
             Run-Godot $test @('--headless','--path','project','--script',"res://tests/$test.gd")
           }
       - name: Native exported Windows launch smoke

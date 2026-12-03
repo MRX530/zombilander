@@ -1,7 +1,10 @@
 extends RefCounted
+const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Zone = preload("res://scripts/open_world/generation/zone_definition.gd")
 const ID: String = "finite_v2"
+const TOWN_ID: String = "finite_v3"
+var layout_id: String = ID
 const DEFAULT_SIZE: int = 64
 const POPULATION_REVISION: int = 2
 var population_revision: int = POPULATION_REVISION
@@ -41,6 +44,7 @@ func zone_coordinate(at: Vector2) -> Vector2:
 	return (offset+warp)*Vector2(ZONE_GRID)
 
 func zone_index(at: Vector2) -> int:
+	if layout_id==TOWN_ID and Pilot.AREA.has_point(Grid.cell_at(at)): return 5
 	var coord := zone_coordinate(at).floor().clamp(Vector2.ZERO,Vector2(ZONE_GRID-Vector2i.ONE))
 	return int(coord.y)*ZONE_GRID.x+int(coord.x)
 

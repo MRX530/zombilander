@@ -32,6 +32,8 @@ func update_obstacles() -> void:
 		var node: Node3D = terrain.presented[cell]
 		for tree in node.get_meta("trees",[]):
 			routes.obstacles.append(Rect2(tree.position-Vector2.ONE*0.57,Vector2.ONE*1.14))
+		for fixture in node.get_meta("town_solids",[]):
+			routes.obstacles.append(fixture.grow(0.35))
 		for prop in node.get_meta("roadside_props",[]):
 			if prop.solid:
 				var rect: Rect2 = prop.rect

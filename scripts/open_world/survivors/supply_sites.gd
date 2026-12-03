@@ -15,6 +15,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 	for cell in available:
 		if not cells.has(cell): continue
 		for building in cells[cell].buildings:
+			if building.kind=="church": continue
 			var id: String = building.id
 			var interior_kind := InteriorTypes.classify(building)
 			if not stores.has(id):
@@ -32,7 +33,7 @@ static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing
 	var footprint: Vector2 = building.footprint
 	var depth: float = footprint.x*0.5 if absf(front.x)>0.5 else footprint.y*0.5
-	return building.position+front*(depth+1.25)
+	return building.position+front*(float(building.get("door_depth",depth))+1.25)
 
 func nearest(position: Vector2,resource: String,exclude: String = "") -> String:
 	var best: String = ""
