@@ -7,6 +7,7 @@ static var shared_flowers: ArrayMesh
 static var shared_shrub: ArrayMesh
 static var shared_litter: ArrayMesh
 static var litter_material: StandardMaterial3D
+const Scene14 = preload("res://scripts/open_world/terrain/scene14_assets.gd")
 const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 static var foliage_material: ShaderMaterial
 var batches: Dictionary = {}
@@ -134,11 +135,12 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	batches["litter"] = litter_batch
 	# Sparse authored accent plants: sample existing deterministic points.
 	add_accent("wispy", "Grass_Wispy_Short",grass,12,0.90,cell)
-	add_accent("ferns", "Fern_1",grass,18,0.90,cell)
+	add_accent("ferns", "Fern_1",grass,14,1.05,cell)
 	add_accent("rocks", "Rock_Medium_1",grass,24,0.92,cell)
 
 func add_accent(key: String,asset: String,records: Array,stride: int,scale_value: float,cell: Vector2i) -> void:
-	var mesh: ArrayMesh = Nature.mesh_for(asset)
+	var mesh: ArrayMesh = Scene14.mesh_for("fern_02") if asset=="Fern_1" else null
+	if mesh==null: mesh = Nature.mesh_for(asset)
 	if mesh==null or records.is_empty(): return
 	var mm = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -151,6 +153,7 @@ func add_accent(key: String,asset: String,records: Array,stride: int,scale_value
 		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),Vector3(local.x,float(record.ground),local.y)))
 	var batch = MultiMeshInstance3D.new()
 	batch.name = key.capitalize()
+	if asset=="Fern_1" and mesh==Scene14.mesh_for("fern_02"): batch.set_meta("scene14_asset","fern_02")
 	batch.multimesh = mm
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(batch)
