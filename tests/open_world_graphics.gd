@@ -71,14 +71,21 @@ func run() -> void:
 		root.add_child(car)
 		var dims: Vector3 = VehicleMesh.SIZES[kind]
 		car.make_vehicle(kind,dims,0)
-		check(car.get_meta("vehicle_mesh_revision",0)==13 and car.render_parts.size()==2,"new complete vehicle "+kind)
-		var mesh: ArrayMesh = car.render_parts[0].mesh
-		var bounds: AABB = car.render_parts[0].transform*mesh.get_aabb()
-		bounds = bounds.merge(car.render_parts[1].transform*car.render_parts[1].mesh.get_aabb())
+		check(car.get_meta("vehicle_mesh_revision",0)==14 and car.get_meta("authored_vehicle","")==kind and not car.render_parts.is_empty(),"complete authored vehicle "+kind)
+		var bounds := AABB()
+		var found: bool = false
+		var triangles: int = 0
+		for part in car.render_parts:
+			var local: AABB = car.global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+			bounds = bounds.merge(local) if found else local
+			found = true
+			for i in range(part.mesh.get_surface_count()):
+				var count: int = part.mesh.surface_get_array_index_len(i)
+				triangles += (count if count>0 else part.mesh.surface_get_array_len(i))/3
 		check(bounds.size.is_equal_approx(dims) and absf(bounds.position.y)<0.001,"grounded exact vehicle envelope "+kind)
-		check(mesh.get_surface_count()>=7 and mesh==VehicleMesh.model(kind,0).body,"shared detailed body materials "+kind)
+		check(triangles>1000 and triangles<25000,"bounded actual authored geometry "+kind)
 		car.set_detail(2)
-		check(car.render_parts[0].visible and not car.render_parts[1].visible,"body stays visible while trim is culled")
+		for part in car.render_parts: check(part.visible,"complete vehicle visible at far LOD "+kind)
 		car.free()
 	for kind in ["barrel","dumpster","pole","sign"]:
 		var mesh: ArrayMesh = UrbanDetail.model(kind)
@@ -92,7 +99,7 @@ func run() -> void:
 			var car = Roadside.new()
 			root.add_child(car)
 			car.make_vehicle(kind,Vector3(2,2,5),3,true)
-			check(car.get_meta("vehicle_mesh_revision",0)==13 and not car.render_parts.is_empty(),"parked detailed vehicle "+kind)
+			check(car.get_meta("vehicle_mesh_revision",0)==14 and not car.render_parts.is_empty(),"parked detailed vehicle "+kind)
 			car.set_detail(2)
 			for part in car.near_details: check(not part.visible,"wreck detail culled")
 			car.free()
