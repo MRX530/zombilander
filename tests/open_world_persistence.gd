@@ -71,6 +71,14 @@ func run() -> void:
 	humans.factions.register(actor)
 	humans.active["npc"] = actor
 	humans.supplies.stores["building:-1:2:0"] = {"food":0,"water":1,"wood":0,"scrap":0,"cloth":0}
+	var site := "building:-1:2:0"
+	humans.supplies.active[site] = {"position":position_2d}
+	check(survival.interiors.operate(site,"door_bar",true),"door can be barred from the interior")
+	check(not survival.interiors.operate(site,"door_toggle",false),"barred door resists ordinary opening outside")
+	check(survival.interiors.loot(site,"pantry",["water"],"water",survival.inventory,humans.supplies)=="water","interior loot transfers existing stock")
+	check(survival.interiors.loot(site,"pantry",["water"],"water",survival.inventory,humans.supplies).is_empty(),"searched container cannot duplicate loot")
+	survival.inventory.remove("water")
+	humans.supplies.stores[site].water = 1
 	survival.refuge.camps["building:-1:2:0"] = 2
 	survival.inventory.add("scrap",2)
 	survival.needs.hp = 65.0
@@ -91,6 +99,11 @@ func run() -> void:
 	world.state.simulation_time = 19.0
 	sim.journal.record(19,"trade",cell)
 	var payload: Dictionary = Session.capture(world,humans,sim,survival,position_2d)
+	var interior_restore: Dictionary = Session.stage(payload)
+	check(not interior_restore.is_empty() and interior_restore.survival.interiors.door(site)=="barred" and interior_restore.survival.interiors.searched[site].has("pantry"),"door and searched container survive session restore")
+	var legacy_payload: Dictionary = payload.duplicate(true)
+	legacy_payload.survival.erase("interiors")
+	check(not Session.stage(legacy_payload).is_empty(),"legacy saves default to closed doors and unsearched containers")
 	var bytes: PackedByteArray = Codec.encode(payload)
 	check(Codec.decode(bytes)==payload,"binary exact roundtrip including negative cell keys")
 	var broken: PackedByteArray = bytes.duplicate()

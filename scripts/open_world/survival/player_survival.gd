@@ -150,5 +150,7 @@ func wear_weapon() -> void:
 func melee_damage() -> float:
 	return float(weapon_profile().damage)*lerpf(0.40,1.0,float(durability[equipped])/100.0)*(1.0+0.025*(level("combat")-1))
 
+var interiors = preload("res://scripts/open_world/survival/interior_state.gd").new()
+
 func snapshot() -> Dictionary:
-	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate(),"profession":profession,"transport":transport.snapshot()}
+	return {"version":1,"inventory":inventory.snapshot(),"needs":needs.snapshot(),"camps":refuge.snapshot(),"equipped":equipped,"rain_collected":rain_collected.duplicate(),"nature":nature.snapshot(),"camp_systems":campsystems.snapshot(),"survival_time":survival_time,"skills":skills.duplicate(),"durability":durability.duplicate(),"profession":profession,"transport":transport.snapshot(),"interiors":interiors.snapshot()}

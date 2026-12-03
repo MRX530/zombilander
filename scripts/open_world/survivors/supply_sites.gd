@@ -15,7 +15,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 				var bonus: int = (4 if building.kind!="house" else 0)+maxi(0,int(building.get("loot_level",1))-1)
 				stores[id] = {"food":rng.randi_range(1,4)+bonus,"water":rng.randi_range(1,4)+bonus,"wood":rng.randi_range(2,5),"scrap":rng.randi_range(1,4)+bonus,"cloth":rng.randi_range(1,3),"herbs":rng.randi_range(0,2),"antiseptic":rng.randi_range(0,1),"dirty_water":rng.randi_range(0,2),"seeds":rng.randi_range(1,3),"fuel":rng.randi_range(0,2)}
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"cell":cell}
+			active[id] = {"position":point,"cell":cell,"kind":building.kind}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing

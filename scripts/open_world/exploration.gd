@@ -24,6 +24,9 @@ var visual_fx: VisualFX
 var resource_marker: Label3D
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 var interior: Node3D
+var interior_fade: ColorRect
+var changing_interior: bool = false
+var interior_tick: float = 0.0
 var interior_site: String = ""
 var exterior_position: Vector3
 const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
@@ -221,6 +224,14 @@ func _ready() -> void:
 	status = Label.new()
 	status.position = Vector2(16,16)
 	overlay.add_child(status)
+	var transition_layer := CanvasLayer.new()
+	transition_layer.layer = 10
+	add_child(transition_layer)
+	interior_fade = ColorRect.new()
+	interior_fade.color = Color(0,0,0,0)
+	interior_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	transition_layer.add_child(interior_fade)
+	interior_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	survival_hud = SurvivalHUD.new()
 	survival_hud.mobile_mode = mobile_controls
 	survival_hud.quality_requested.connect(select_quality)
@@ -372,7 +383,7 @@ func sample_diagnostic() -> void:
 		survival_hud.diagnostic_finished(capture.finish())
 
 func _physics_process(delta: float) -> void:
-	if dead or loading or preparing or focus_lost or application_paused: return
+	if dead or loading or preparing or changing_interior or focus_lost or application_paused: return
 	if health<=0.0:
 		enter_death()
 		return
@@ -509,8 +520,11 @@ func _physics_process(delta: float) -> void:
 			else: survival.announce("Necesitas banco, espacio y 10 chatarra, 2 madera, 2 tela")
 		elif action in ["drive_vehicle","refuel_vehicle","repair_vehicle"]:
 			vehicle_action(action,pos)
+		elif action in ["door_toggle","door_force","door_bar"]:
+			operate_door(survival.gathering.nearby(humans.supplies,pos),action,false)
 		elif action=="enter_building":
-			if enter_interior(pos): return
+			transition_interior(true,pos)
+			return
 		elif action=="tame_chicken":
 			var site: String = survival.gathering.nearby(humans.supplies,pos)
 			if survival.refuge.camps.has(site) and survival.campsystems.built(site,"coop") and survival.campsystems.records[site].chickens<3 and survival.inventory.count("food")>0:
@@ -732,6 +746,36 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 			survival_hud.bag.hide()
 	sync_transport()
 
+func transition_interior(entering: bool,pos: Vector2 = Vector2.ZERO) -> void:
+	if changing_interior: return
+	changing_interior = true
+	touch.set_active(false)
+	var fade := create_tween()
+	fade.tween_property(interior_fade,"color:a",1.0,0.12)
+	await fade.finished
+	if entering:
+		enter_interior(pos)
+	else:
+		leave_interior()
+	fade = create_tween()
+	fade.tween_property(interior_fade,"color:a",0.0,0.16)
+	await fade.finished
+	changing_interior = false
+
+func operate_door(site: String,action: String,inside: bool) -> void:
+	if site.is_empty() or not humans.supplies.active.has(site):
+		survival.announce("Acércate a la puerta")
+		return
+	if not survival.interiors.operate(site,action,inside):
+		survival.announce("La puerta no puede cambiar de estado")
+		return
+	var state: String = survival.interiors.door(site)
+	if inside: interior.set_door(state)
+	if action=="door_force":
+		world.report_activity(humans.supplies.active[site].position,1,true,2)
+	var labels := {"closed":"Puerta cerrada","open":"Puerta abierta","barred":"Puerta atrancada","broken":"Puerta forzada"}
+	survival.announce(labels[state])
+
 func enter_interior(pos: Vector2) -> bool:
 	if driving:
 		survival.announce("Estaciona antes de entrar")
@@ -740,11 +784,18 @@ func enter_interior(pos: Vector2) -> bool:
 	if site=="" or not humans.nearest_threat(world,pos).is_empty():
 		survival.announce("Acércate a una entrada sin amenazas")
 		return false
+	if survival.interiors.door(site)=="barred":
+		survival.announce("Entrada atrancada. Mantén distancia o fuerza la puerta.")
+		return false
+	if survival.interiors.door(site)=="closed": survival.interiors.operate(site,"door_toggle",false)
 	exterior_position = player.position
 	interior_site = site
 	interior = Interior.new()
 	add_child(interior)
-	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z))
+	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].kind)
+	interior.set_door(survival.interiors.door(site))
+	interior.show_searched(survival.interiors.searched.get(site,{}))
+	interior_tick = 0.0
 	player.position = interior.position+Vector3(0,0.15,1.5)
 	player.reset_physics_interpolation()
 	player.motion.reset()
@@ -761,7 +812,7 @@ func enter_interior(pos: Vector2) -> bool:
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	ambience.audio.set_paused(true)
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual]: adapter.hide()
-	survival.announce("Interior: busca suministros o sal por la mochila")
+	survival.announce("E: registrar · G: salir · J: puerta · K: atrancar · L: forzar")
 	return true
 
 func leave_interior() -> void:
@@ -792,6 +843,9 @@ func step_interior(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	player.move_input(direction,false,delta)
+	if interior.to_local(player.position).z>=3.93:
+		transition_interior(false)
+		return
 	if direction.length_squared()>0.01:
 		aim = Vector2(direction.x,direction.z).normalized()
 	var actual_velocity = Vector2(player.get_real_velocity().x,player.get_real_velocity().z)
@@ -799,18 +853,47 @@ func step_interior(delta: float) -> void:
 	player.face_motion(actual_velocity,aim,false,delta)
 	player_visual.animate_explorer(actual_speed,false,delta)
 	var pos: Vector2 = humans.supplies.active[interior_site].position
+	global_sim.step(world,humans,delta)
+	interior_tick += delta
+	if interior_tick>=0.25:
+		var step: float = interior_tick
+		interior_tick = 0.0
+		var context: Dictionary = zombies.simulation_context(Vector2.INF)
+		context["focus"] = pos
+		context["hour"] = global_sim.clock.hour()
+		context["distance_lod"] = true
+		zombies.routes.begin_tick()
+		context["advanced_steer"] = zombies.routes.advance
+		humans.step(world,presenter.presented,context,step)
+		context["humans"] = humans.targets()
+		world.step(step,context)
+		for id in world.simulation.human_damage:
+			humans.hurt(id,float(world.simulation.human_damage[id]))
+	var nearby: Dictionary = interior.nearest(player.position)
 	if queued_action!="":
 		var action: String = queued_action
 		queued_action = ""
 		if action in ["leave_building","menu"]:
-			leave_interior()
-			return
-		if action=="save" or action=="load":
+			if action=="menu" or interior.near_exit(player.position):
+				if survival.interiors.door(interior_site)=="barred":
+					survival.announce("Quita la tranca o fuerza la puerta")
+				else:
+					if survival.interiors.door(interior_site)=="closed": operate_door(interior_site,"door_toggle",true)
+					transition_interior(false)
+					return
+			else: survival.announce("Acércate a la puerta")
+		elif action in ["door_toggle","door_force","door_bar"]:
+			if interior.near_exit(player.position): operate_door(interior_site,action,true)
+			else: survival.announce("Acércate a la puerta")
+		elif action=="save" or action=="load":
 			survival.announce("Sal del edificio para guardar o cargar")
 		elif action=="loot" or action.begins_with("loot_"):
-			if player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0:
-				survival.act(action,pos,humans.supplies)
-			else: survival.announce("Acércate al estante")
+			if nearby.is_empty():
+				survival.announce("Acércate a un contenedor")
+			else:
+				var item: String = survival.interiors.loot(interior_site,nearby.slot,nearby.items,action.trim_prefix("loot_") if action!="loot" else "",survival.inventory,humans.supplies)
+				interior.show_searched(survival.interiors.searched[interior_site])
+				survival.announce("Recogido: "+item if not item.is_empty() else "Sin suministros disponibles o sin espacio")
 		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water","splint","craft_splint","craft_bandage","craft_antiseptic","craft_bat","craft_axe","craft_spear","equip_bat","equip_axe","equip_spear","profession_medic","profession_builder","profession_hunter"]:
 			if survival.act(action,pos,humans.supplies):
 				var kind: int = survival.weapon_profile().kind
@@ -829,12 +912,12 @@ func step_interior(delta: float) -> void:
 	hud_clock += delta
 	if hud_clock>=0.12:
 		hud_clock = 0.0
-		touch.loot_available = player.position.distance_to(interior.position+Vector3(-1.9,0,-1.15))<=2.0
+		touch.loot_available = not nearby.is_empty()
 		touch.queue_redraw()
 		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
 		survival_hud.camp_actions.hide()
 		survival_hud.map_interior()
-		status.text = "Interior · %d FPS" % Engine.get_frames_per_second()
+		status.text = "Interior · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -996,6 +1079,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					world_map.refresh(world_map.position_world,survival.refuge.camps)
 		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"
+		KEY_G: queued_action = "leave_building" if is_instance_valid(interior) else "enter_building"
+		KEY_J: queued_action = "door_toggle"
+		KEY_K: queued_action = "door_bar"
+		KEY_L: queued_action = "door_force"
 		KEY_1: queued_action = "food"
 		KEY_2: queued_action = "water"
 		KEY_3: queued_action = "bandage"
