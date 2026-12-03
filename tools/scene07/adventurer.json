@@ -1,0 +1,18 @@
+{
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Adventurer",
+  "params": {
+    "name": "adventurer",
+    "garmentStyles": {
+      "tank_top": {
+        "pattern": "solid",
+        "color": "#535f52"
+      },
+      "cargo_shorts": {
+        "pattern": "khaki",
+        "color": "#716a53"
+      }
+    }
+  }
+}

@@ -36,6 +36,7 @@ var active_attack_clip: StringName
 var asset_path: String = ""
 var native_rig: bool = false
 var realistic_infected: bool = false
+var realistic_human: bool = false
 const INFECTED_NAMES: Array[String] = ["gent","cop","punk","convict"]
 var illustrated_player: bool = false
 var explorer_gait: bool = false
@@ -52,7 +53,7 @@ var imported_weapon: Node3D
 const NATIVE_GRIP_OFFSET = Vector3(0.01157086,0.10461412,-0.04577640)
 const NATIVE_GRIP_ROTATION = Quaternion(0.43331832,0.55688697,0.43980914,0.55558991)
 
-func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> bool:
+func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false,human_model: bool = false) -> bool:
 	zombie = is_zombie
 	var asset_name = ["walker","walker","heavy","heavy","walker","mutant","mutant"][clampi(variant_id,0,6)] if zombie else ["matt","shaun","sam","lis"][posmod(variant_id,4)]
 	var preferred = "res://assets/models/apocalypse/"+asset_name+".gltf"
@@ -62,6 +63,11 @@ func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> b
 		if ResourceLoader.exists(candidate):
 			path = candidate
 			realistic_infected = true
+	if not zombie and human_model:
+		var candidate: String = "res://assets/models/scene07_candidates/"+("explorer" if posmod(variant_id,2)==0 else "adventurer")+".glb"
+		if ResourceLoader.exists(candidate):
+			path = candidate
+			realistic_human = true
 	asset_path = path
 	native_rig = path==preferred
 	if not ResourceLoader.exists(path):
@@ -105,7 +111,7 @@ func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> b
 		hurt_clip = find_clip(["hitreact","hit_react","hurt","damage","hit"])
 		dodge_clip = find_clip(["dodge","roll"])
 		reload_clip = find_clip(["reload"])
-		death_clip = find_clip(["death","die","dead"])
+		death_clip = find_clip(["death","die","dead","fall"] if realistic_human else ["death","die","dead"])
 		weapon_clips = [find_clip(["slash","bat","swing","melee"]),find_clip(["slash","axe","chop"]),find_clip(["shoot","fire","crossbow"])]
 		if native_rig and zombie: attack_clip = find_clip(["punch","idle_attack"])
 		for clip_name in [idle_clip, walk_clip, run_clip]:
@@ -135,6 +141,11 @@ func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> b
 			if "hand" in bone_name and ("right" in bone_name or bone_name.ends_with(".r") or bone_name.ends_with("_r")) and not "finger" in bone_name:
 				hand_index = i
 				break
+		if realistic_human:
+			var socket: int = skeleton.find_bone("WeaponR")
+			if socket>=0:
+				hand_index = socket
+				skeleton.skeleton_updated.connect(_update_native_weapon_grip)
 		if native_rig and not zombie:
 			# The pack authors its held props and Slash/Stab clips for the left grip.
 			var authored_grip: int = skeleton.find_bone("Middle1.L")
@@ -161,13 +172,14 @@ func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> b
 func set_variant(index: int) -> void:
 	variant = index
 	var tints = [Color("#c6c8bb"),Color("#b1c4b1"),Color("#c8b5a1"),Color("#a9b9c7"),Color("#a3b09b"),Color("#c0b2a0"),Color("#8eaaa1"),Color("#ae9a92")]
-	var tint: Color = Color.WHITE if realistic_infected else tints[posmod(index,tints.size())]
+	var tint: Color = Color.WHITE if realistic_infected or realistic_human else tints[posmod(index,tints.size())]
 	for i in range(mesh_materials.size()):
 		mesh_materials[i].albedo_color = original_tints[i]*tint
 
 ## Open-world player only. Existing skinning, animation and grip transforms
 ## are unchanged. Do not duplicate NPC render passes or shared source materials.
 func set_illustrated_player(enabled: bool) -> void:
+	enabled = enabled and not realistic_human
 	illustrated_player = enabled
 	if ink_pass==null and enabled:
 		ink_pass = ShaderMaterial.new()
@@ -209,6 +221,8 @@ func calibrate_explorer_gait() -> void:
 func measure_gait(clip: StringName,fallback: float) -> float:
 	if clip==&"" or not animator.has_animation(clip): return fallback
 	var feet: Array[int] = [skeleton.find_bone("Foot.L"),skeleton.find_bone("Foot.R")]
+	if realistic_human:
+		feet.assign([skeleton.find_bone("LeftFoot"),skeleton.find_bone("RightFoot")])
 	if feet[0]<0 or feet[1]<0: return fallback
 	var duration: float = animator.get_animation(clip).length
 	if duration<0.1: return fallback
@@ -364,12 +378,17 @@ func animate(moving: bool, delta: float, pace: float = 1.0, committed_elapsed: f
 ## Follow the final skeleton pose, including animation LOD/manual sampling.
 ## Keep the prop scale independent from the character normalization.
 func _update_native_weapon_grip() -> void:
-	if not native_rig or zombie or not is_instance_valid(skeleton) or hand_index<0 or not is_instance_valid(imported_weapon): return
+	if (not native_rig and not realistic_human) or zombie or not is_instance_valid(skeleton) or hand_index<0 or not is_instance_valid(imported_weapon): return
 	# Skeleton updates can fire while a pooled actor is detached or being initialized.
 	if not is_inside_tree() or not skeleton.is_inside_tree() or not imported_weapon.is_inside_tree(): return
 	if hand_index>=skeleton.get_bone_count(): return
-	if skeleton.get_bone_name(hand_index)!=&"Middle1.L": return
 	var grip: Transform3D = global_transform.affine_inverse()*skeleton.global_transform*skeleton.get_bone_global_pose(hand_index)
+	if realistic_human:
+		if skeleton.get_bone_name(hand_index)!=&"WeaponR": return
+		# Ara socket +Y follows the grip; imported bat/axe/spear shaft is +Z.
+		imported_weapon.transform = Transform3D(grip.basis.orthonormalized()*Basis(Vector3.RIGHT,-PI*0.5),grip.origin)
+		return
+	if skeleton.get_bone_name(hand_index)!=&"Middle1.L": return
 	var basis: Basis = grip.basis.orthonormalized()*Basis(NATIVE_GRIP_ROTATION.normalized())
 	imported_weapon.transform = Transform3D(basis,grip*NATIVE_GRIP_OFFSET)
 
@@ -382,7 +401,7 @@ func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
 	active_attack_clip = attack_clip
 	if not zombie and style>=0 and style<weapon_clips.size() and weapon_clips[style]!=&"": active_attack_clip = weapon_clips[style]
 	if not zombie and style==3 and animator!=null:
-		var stab = find_clip(["stab"])
+		var stab = find_clip(["stab","thrust"])
 		if stab!=&"": active_attack_clip = stab
 	if animator!=null and active_attack_clip!=&"":
 		animator.stop()
@@ -454,7 +473,7 @@ func set_weapon(kind: int) -> void:
 					if extent>0.001:
 						prop.scale *= (1.75 if kind==3 else 0.82)/extent
 						# Do not recenter authored grip-origin assets on the native rig.
-						if not native_rig or skeleton==null or hand_index<0 or skeleton.get_bone_name(hand_index)!=&"Middle1.L":
+						if not realistic_human and (not native_rig or skeleton==null or hand_index<0 or skeleton.get_bone_name(hand_index)!=&"Middle1.L"):
 							prop.position = -bounds.get_center()*prop.scale+Vector3(0,0.25,0)
 				imported_weapon.position = Vector3(-0.48,0.85,0.28)
 				_update_native_weapon_grip()

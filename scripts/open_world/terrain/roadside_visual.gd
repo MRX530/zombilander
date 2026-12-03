@@ -78,28 +78,12 @@ static func alternate(name: String) -> PackedScene:
 	return packed
 
 func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = false) -> void:
-	if VehicleMesh.SIZES.has(kind):
-		var generated: Dictionary = VehicleMesh.fit(self,kind,size,variant)
-		render_parts.append(generated.body)
-		render_parts.append(generated.details)
-		near_details.append(generated.details)
-		set_meta("vehicle_mesh_revision",13)
-		if parked and kind=="sports" and variant==3:
-			realistic_visual = Realistic.fit(self,"covered_car",size)
-			if realistic_visual!=null:
-				replacement_parts.assign(render_parts)
-				set_meta("realistic_replacement","covered_car")
-				set_detail(0)
-		if parked and variant>=2 and realistic_visual==null: add_wreck_detail(size,variant)
-		return
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
-	var use_alternate: bool = parked and variant%2==1 and ALTERNATES.has(kind)
-	if use_alternate:
-		var replacement: PackedScene = alternate(ALTERNATES[kind])
-		if replacement!=null:
-			packed = replacement
-			set_meta("alternate_vehicle",ALTERNATES[kind])
-		else: use_alternate = false
+	# Use complete authored vehicle geometry instead of the open procedural shell.
+	# The original collision envelope and transport state are unchanged.
+	if packed==null:
+		block(Vector3(0,size.y*0.5,0),size,Color("#777b72"))
+		return
 	var model = Node3D.new()
 	var source = packed.instantiate() as Node3D
 	model.add_child(source)
@@ -119,9 +103,8 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 		render_parts.clear()
 		block(Vector3(0,size.y*0.5,0),size,Color("#777b72"))
 		return
-	# The new parked models may use X as length; normalize their yaw before
-	# fitting the same collision envelope. Do not touch restored vehicles.
-	if use_alternate and bounds.size.x>bounds.size.z:
+	# Normalize the authored vehicle length axis before fitting the collider.
+	if VEHICLES.has(kind) and bounds.size.x>bounds.size.z:
 		source.rotation.y += PI*0.5
 		found = false
 		for part in render_parts:
@@ -156,7 +139,16 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 					material.roughness = maxf(material.roughness,0.74)
 					muted_materials[key] = material
 				part.set_surface_override_material(i,muted_materials[key])
-	if parked and VEHICLES.has(kind) and variant>=2: add_wreck_detail(size,variant)
+	if VEHICLES.has(kind):
+		set_meta("vehicle_mesh_revision",14)
+		set_meta("authored_vehicle",kind)
+		if parked and kind=="sports" and variant==3:
+			realistic_visual = Realistic.fit(self,"covered_car",size)
+			if realistic_visual!=null:
+				replacement_parts.assign(render_parts)
+				set_meta("realistic_replacement","covered_car")
+				set_detail(0)
+		if parked and variant>=2 and realistic_visual==null: add_wreck_detail(size,variant)
 
 ## Detached parts stay at the edge of the existing parked car envelope.
 ## They are cosmetic and disappear with near LOD, no new collision bodies.

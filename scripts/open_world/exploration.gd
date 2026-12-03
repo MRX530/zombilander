@@ -202,7 +202,7 @@ func _ready() -> void:
 	if capsule_visual!=null: capsule_visual.hide()
 	player_visual = Visual.new()
 	player.add_child(player_visual)
-	player_visual.configure(false,0)
+	player_visual.configure(false,0,false,true)
 	player_visual.calibrate_explorer_gait()
 	player_visual.set_illustrated_player(true)
 	if int(survival.weapon_profile().kind)!=0: player_visual.set_weapon(int(survival.weapon_profile().kind))

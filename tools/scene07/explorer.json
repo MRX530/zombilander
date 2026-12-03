@@ -1,0 +1,19 @@
+{
+  "kind": "ara-character",
+  "version": 1,
+  "preset": "The Explorer",
+  "params": {
+    "name": "explorer",
+    "garmentStyles": {
+      "singlet": {
+        "pattern": "rib",
+        "color": "#676451"
+      },
+      "cargo_pants": {
+        "pattern": "khaki",
+        "color": "#655948"
+      }
+    },
+    "carry": "backpack"
+  }
+}
