@@ -81,6 +81,7 @@ func run() -> void:
 		check(fitted.stair_landing.is_finite(),"compact landing available")
 		check(fitted.containers.size()==3 and fitted.fixture_nodes.has("window_left"),"ground slots and facade preserved")
 		check(is_equal_approx(fitted.fixture_nodes.window_left.at.x,-float(profile.window_offset)),"facade opening offset matches")
+		check(is_equal_approx(fitted.fixture_nodes.kitchen.at.x,fitted.fixture_nodes.kitchen.shape.get_parent().position.x),"door visual and collision share local orientation")
 		fitted.free()
 	var pilot: Dictionary = Architecture.describe({"id":"pilot","kind":"house","footprint":Vector2(10,12),"height":7.1,"facing":Vector2.DOWN,"variant":4,"scale_v3":true})
 	check(Architecture.levels(pilot,true)==[-1,0,1] and Architecture.elevation(pilot,1)<pilot.wall_height,"pitched roof has no roof terrace")

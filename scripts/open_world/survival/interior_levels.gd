@@ -31,6 +31,11 @@ static func choose_landing(room) -> Vector2:
 	for offset in [Vector2(0,-1.0),Vector2(0,-1.5),Vector2(-1.0,-1.2),Vector2(1.0,-1.2),Vector2(0,-2.5),Vector2(-1.25,-2.0),Vector2(1.25,-2.0)]:
 		var point: Vector2 = entry+offset
 		if routes.free_point(point,0.42) and not routes.path(entry,point).is_empty(): return point
+	# Large or compact authored layouts may put a cabinet near the first seven samples.
+	for z in range(1,8):
+		for x in [0.0,-0.75,0.75,-1.5,1.5]:
+			var point: Vector2 = entry+Vector2(x,-float(z)*0.25)
+			if routes.free_point(point,0.42) and not routes.path(entry,point).is_empty(): return point
 	return Vector2.INF
 
 static func spawn(_room,routes,landing: Vector2,occupied: Callable) -> Vector2:

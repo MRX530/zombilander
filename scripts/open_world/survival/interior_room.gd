@@ -258,21 +258,21 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 		if kind=="house":
 			partition_z(0,rear,0.0,tint)
 			for side in [-1.0,1.0]:
-				var center: float = side*w*0.5
-				var door_w: float = 1.20
+				var center: float = side*w*0.44
+				var door_w: float = 1.35
 				var lo: float = left if side<0 else 0.0
 				var hi: float = 0.0 if side<0 else w-0.24
 				partition_x(0,lo,center-door_w*0.5,tint)
 				partition_x(0,center+door_w*0.5,hi,tint)
 				doorway(Vector3(center,0,0),door_w,"kitchen" if side<0 else "bedroom")
 			container("pantry","Despensa",Vector3(left+0.42,0,rear+0.55),Vector3(0.72,1.2,0.8),Color("#615544"),["food","water","dirty_water","seeds"])
-			container("wardrobe","Armario",Vector3(w-0.64,0,rear+0.55),Vector3(0.72,1.42,0.8),Color("#654a38"),["wood","cloth","herbs"])
+			container("wardrobe","Armario",Vector3(0.53,0,rear+0.48),Vector3(0.70,1.42,0.68),Color("#654a38"),["wood","cloth","herbs"])
 			container("cabinet","Gabinete",Vector3(left+0.43,0,0.85),Vector3(0.72,0.9,0.65),Color("#837c6e"),["antiseptic","scrap","fuel"])
-			furniture("bedSingle",Vector3(w-0.83,0.38,-0.95),Vector3(0.90,0.76,1.48),Color("#746d4d"),true)
+			furniture("bedSingle",Vector3(w-0.78,0.38,rear+0.84),Vector3(0.85,0.76,1.48),Color("#746d4d"),true)
 			furniture("kitchenSink",Vector3(left+0.4,0.46,-0.92),Vector3(0.62,0.92,0.70),Color("#80796c"),true)
 			furniture("tableCoffee",Vector3(w-0.90,0.26,0.85),Vector3(0.60,0.52,0.70),Color("#857257"),true,0.0,"coffee_table")
 			furniture("table",Vector3(left+0.58,0.38,minf(d-0.90,1.90)),Vector3(0.62,0.76,0.65),Color("#78654f"),true,0.0,"dining_table")
-			if room_depth>=6.0: furniture("chair",Vector3(left+1.28,0.44,minf(d-0.85,2.1)),Vector3(0.44,0.88,0.44),Color("#75634e"),true,0.0,"chair")
+			if room_depth>=6.0 and room_width>=6.0: furniture("chair",Vector3(left+1.28,0.44,minf(d-0.85,2.1)),Vector3(0.44,0.88,0.44),Color("#75634e"),true,0.0,"chair")
 		else:
 			var fixture_id: String = {"shop":"stockroom","pharmacy":"dispensary","hardware":"materials","clinic":"consultation"}.get(kind,"")
 			if not fixture_id.is_empty():
@@ -449,7 +449,7 @@ func doorway(at: Vector3,width: float,id: String) -> void:
 		box(at+Vector3(side*(width*0.5+0.025),0.66,0),Vector3(0.055,1.32,0.19),Color("#76634f"),false)
 	box(at+Vector3.UP*0.018,Vector3(width,0.026,0.21),Color("#746957"),false)
 	var leaf = box(at+Vector3.UP*0.66,Vector3(width-0.04,1.32,0.095),Color("#78634d"),false)
-	var actual: Vector3 = Variation.point(at,variation.plan)
+	var actual: Vector3 = Variation.point(at,variation.plan) if placing_plan else at
 	var body = StaticBody3D.new()
 	body.position = actual+Vector3.UP*0.66
 	add_child(body)
