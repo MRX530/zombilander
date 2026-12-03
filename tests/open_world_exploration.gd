@@ -3,6 +3,11 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const Cover = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
+const Exploration = preload("res://scripts/open_world/exploration.gd")
+const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const Simulation = preload("res://scripts/open_world/simulation/global_simulation.gd")
+const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
 var checks: int = 0
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
@@ -13,14 +18,18 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
+	# This test covers the legacy procedural terrain/vegetation contract.
+	# The finite Las Palmas town has its own open_world_town regression suite.
+	var legacy = WorldModel.new(194,2)
+	Exploration.pending_session = {"world":legacy,"humans":Humans.new(194),"simulation":Simulation.new(),"survival":Survival.new(),"position":Vector2(16,16)}
 	var scene = load("res://scenes/open_world_exploration.tscn").instantiate()
 	root.add_child(scene)
 	scene.set_physics_process(false)
 	var presenter = scene.presenter
 	var start = Vector2(16,16)
-	check(presenter.presented.size()==9 and presenter.presented.has(Vector2i.ZERO),"initial neighborhood")
+	var expected: int = scene.world.expected_chunks(start)
+	check(presenter.presented.size()==expected and presenter.presented.has(Vector2i.ZERO),"initial neighborhood")
 	for i in range(10): presenter.sync_at(start,2)
-	var expected: int = (scene.world.radius*2+1)*(scene.world.radius*2+1)
 	check(presenter.presented.size()==expected and presenter.presented.size()==scene.world.active.size(),"physical window matches logical window")
 	check(scene.footprint_loaded(start,0.0,Vector3(1.65,1.45,3.70)),"vehicle fits in loaded neighborhood")
 	check(not scene.footprint_loaded(Vector2(10000,10000),0.0,Vector3(1.65,1.45,3.70)),"vehicle cannot occupy unloaded terrain")

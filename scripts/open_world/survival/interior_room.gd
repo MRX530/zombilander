@@ -83,7 +83,7 @@ func setup(at: Vector3,kind: String) -> void:
 		partition_x(-0.85,2.45,3.41,walls)
 		doorway(Vector3(-1.75,0,-0.85),1.40)
 		doorway(Vector3(1.75,0,-0.85),1.40)
-		furniture("bedSingle",Vector3(1.2,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
+		furniture("bedSingle",Vector3(1.05,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
 		furniture("loungeSofa",Vector3(2.80,0.44,2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
 		furniture("tableCoffee",Vector3(1.52,0.26,2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
 		furniture("rugRectangle",Vector3(1.98,0.014,2.17),Vector3(1.65,0.022,2.18),Color("#645a48"),false)
