@@ -100,7 +100,23 @@ func run() -> void:
 	camera.look_at(Vector3(0,0.8,0))
 	var vehicle_lineup: bool = await capture_file("int13-vehicles.png")
 	for car in vehicles: car.free()
+	var realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
+	var showcase := Node3D.new()
+	root.add_child(showcase)
+	var expected: Array[Vector3] = [Vector3(1.9,1.45,4.55),Vector3(1.2,3.9,1.2),Vector3(1.65,1.1,0.95),Vector3(1.1,0.8,0.65),Vector3(0.48,0.95,0.50)]
+	var all_models: bool = true
+	for i in range(realistic.KEYS.size()):
+		var anchor := Node3D.new()
+		showcase.add_child(anchor)
+		anchor.position = Vector3((float(i)-2.0)*2.6,0,0)
+		var fitted: Node3D = realistic.fit(anchor,realistic.KEYS[i],expected[i])
+		all_models = all_models and fitted!=null
+	camera.size = 15.0
+	camera.position = Vector3(6,8,14)
+	camera.look_at(Vector3(0,0.9,0))
+	var external_lineup: bool = await capture_file("int17-realistic-assets.png")
+	showcase.free()
 	light.free()
 	camera.free()
 	world_env.free()
-	quit(0 if day and storm and indoor_day and indoor_night and pilot_house and regional_house and vehicle_lineup else 1)
+	quit(0 if day and storm and indoor_day and indoor_night and pilot_house and regional_house and vehicle_lineup and external_lineup and (all_models or OS.get_environment("REQUIRE_REALISTIC_ASSETS")!="1") else 1)

@@ -1,4 +1,5 @@
 extends SceneTree
+const Realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const Palm = preload("res://scripts/open_world/terrain/palm_mesh.gd")
 const FX = preload("res://scripts/open_world/environment/visual_fx.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
@@ -28,6 +29,23 @@ func run() -> void:
 			var mesh: ArrayMesh = Nature.mesh_for(name)
 			check(mesh!=null and mesh.get_surface_count()==1 and mesh.surface_get_material(0)!=null,"authored mesh/material "+name)
 			check(absf(mesh.get_aabb().position.y)<0.01 and mesh.get_aabb().size.y<=1.001,"grounded normalized asset "+name)
+	if OS.get_environment("REQUIRE_REALISTIC_ASSETS")=="1":
+		for key in Realistic.KEYS:
+			var fitted: Node3D = Realistic.fit(root,key,Vector3(2,2,3))
+			check(fitted!=null,"imported realistic CC0 "+key)
+			if fitted!=null:
+				check(int(fitted.get_meta("triangles"))>0 and int(fitted.get_meta("triangles"))<=Realistic.MAX_TRIANGLES,"bounded model "+key)
+				fitted.free()
+		var covered = Roadside.new()
+		root.add_child(covered)
+		covered.make_vehicle("sports",VehicleMesh.SIZES.sports,3,true)
+		check(is_instance_valid(covered.realistic_visual) and covered.get_meta("realistic_replacement","")=="covered_car","parked variant uses authored car")
+		if is_instance_valid(covered.realistic_visual):
+			covered.set_detail(0)
+			check(covered.realistic_visual.visible and not covered.render_parts[0].visible,"near replacement")
+			covered.set_detail(2)
+			check(not covered.realistic_visual.visible and covered.render_parts[0].visible,"far fallback")
+		covered.free()
 	var canopy: ArrayMesh = Illustrated.crown(712)
 	var colors: PackedColorArray = canopy.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	check(canopy.get_surface_count()==1 and colors.size()>100 and canopy.get_aabb().size.y>0.8,"sculpted colored canopy mesh")

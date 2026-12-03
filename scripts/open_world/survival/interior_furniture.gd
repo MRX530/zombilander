@@ -1,6 +1,7 @@
 extends RefCounted
 ## Native glTF models, shared PackedScenes and material resources. Fit the
 ## full imported hierarchy inside the original furniture collision envelope.
+const Realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const Detailed = preload("res://scripts/open_world/survival/furniture_detail.gd")
 const ROOT = "res://assets/models/furniture_cc0/"
 const NAMES: Array[String] = ["bedSingle","bookcaseOpen","bookcaseClosedDoors","kitchenFridge","kitchenCabinet","kitchenSink","kitchenStove","loungeSofa","tableCoffee","table","chair","desk","chairDesk","cardboardBoxClosed","cardboardBoxOpen","cabinetBedDrawer","bathroomCabinet","rugRectangle","books","computerScreen"]
@@ -21,6 +22,10 @@ static func complete() -> bool:
 	return true
 
 static func fit(parent: Node3D,key: String,size: Vector3,yaw: float = 0.0,tint: Color = Color.WHITE) -> Node3D:
+	var external: String = {"table":"wooden_table_02","chair":"painted_wooden_chair_02"}.get(key,"")
+	if not external.is_empty():
+		var authored: Node3D = Realistic.fit(parent,external,size,yaw,true)
+		if authored!=null: return authored
 	var detailed: Node3D = Detailed.fit(parent,key,size,yaw)
 	if detailed!=null: return detailed
 	var packed: PackedScene = scene(key)

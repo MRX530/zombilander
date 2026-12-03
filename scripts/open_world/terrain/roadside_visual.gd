@@ -1,4 +1,5 @@
 extends Node3D
+const Realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const VehicleMesh = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
 const UrbanDetail = preload("res://scripts/open_world/terrain/urban_detail.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -18,6 +19,9 @@ static var unit_box: BoxMesh
 static var unit_cylinder: CylinderMesh
 static var muted_materials: Dictionary = {}
 var near_details: Array[MeshInstance3D] = []
+var realistic_visual: Node3D
+var realistic_accent: Node3D
+var replacement_parts: Array[MeshInstance3D] = []
 var render_parts: Array[MeshInstance3D] = []
 
 func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
@@ -81,7 +85,12 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 		render_parts.append(generated.details)
 		near_details.append(generated.details)
 		set_meta("vehicle_mesh_revision",13)
-		if parked and variant>=2: add_wreck_detail(size,variant)
+		if parked and kind=="sports" and variant==3:
+			realistic_visual = Realistic.fit(self,"covered_car",size)
+			if realistic_visual!=null:
+				replacement_parts.assign(render_parts)
+				set_meta("realistic_replacement","covered_car")
+		if parked and variant>=2 and realistic_visual==null: add_wreck_detail(size,variant)
 		return
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
 	var use_alternate: bool = parked and variant%2==1 and ALTERNATES.has(kind)
@@ -183,6 +192,21 @@ func make_fixture(kind: String,size: Vector3) -> void:
 		add_child(detailed)
 		render_parts.append(detailed)
 		set_meta("urban_mesh_revision",13)
+		if kind=="pole":
+			# Decorative lamp model; retain the original pole collider and base.
+			realistic_visual = Realistic.fit(self,"street_lamp_01",Vector3(1.4,size.y,1.4),0.0,false,true)
+			if realistic_visual!=null:
+				replacement_parts.append(detailed)
+				set_meta("realistic_replacement","street_lamp_01")
+		elif kind=="dumpster":
+			var anchor := Node3D.new()
+			add_child(anchor)
+			anchor.position = Vector3(0,0,size.z*0.10)
+			realistic_visual = Realistic.fit(anchor,"metal_trash_can",size,0.0,false)
+			if realistic_visual!=null:
+				replacement_parts.append(detailed)
+				set_meta("realistic_replacement","metal_trash_can")
+			else: anchor.free()
 		return
 	var metal = Color("#696b61")
 	var rust = Color("#785c43")
@@ -228,5 +252,8 @@ func make_fixture(kind: String,size: Vector3) -> void:
 
 func set_detail(tier: int) -> void:
 	for detail in near_details: detail.visible = tier==0
+	if is_instance_valid(realistic_visual):
+		realistic_visual.visible = tier==0
+		for part in replacement_parts: part.visible = tier!=0 and not near_details.has(part)
 	for part in render_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if tier>=2 or near_details.has(part) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
