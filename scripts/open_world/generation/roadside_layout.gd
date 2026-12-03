@@ -15,8 +15,8 @@ func _init(world_seed: int = 1) -> void:
 
 func footprint(kind: String) -> Vector3:
 	match kind:
-		"pickup": return Vector3(2.0,1.8,4.8)
-		"sports": return Vector3(1.9,1.35,4.4)
+		"pickup": return Vector3(2.0,1.85,4.85)
+		"sports": return Vector3(1.9,1.45,4.55)
 		"truck": return Vector3(2.4,2.8,6.2)
 		"pole": return Vector3(0.36,5.4,0.36)
 		"sign": return Vector3(0.25,2.2,0.25)

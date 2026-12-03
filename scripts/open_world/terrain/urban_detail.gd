@@ -59,5 +59,5 @@ static func fit(kind: String,size: Vector3) -> MeshInstance3D:
 	var factor: Vector3 = size/bounds.size
 	if kind in ["pole","sign"]: factor = Vector3.ONE*size.y/bounds.size.y
 	node.scale = factor
-	node.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
+	node.position = -Vector3(0.0 if kind in ["pole","sign"] else bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
 	return node

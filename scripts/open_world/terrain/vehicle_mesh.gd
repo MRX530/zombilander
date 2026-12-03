@@ -39,7 +39,10 @@ static func surface(g: Dictionary,key: String) -> SurfaceTool:
 static func quad(g: Dictionary,key: String,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
 	var st: SurfaceTool = surface(g,key)
 	var n: Vector3 = (c-a).cross(b-a).normalized()
-	for p in [a,b,c,a,c,d]:
+	if n.length_squared()<0.001: return
+	var vertices: Array[Vector3] = [a,b,c]
+	if not c.is_equal_approx(d): vertices.append_array([a,c,d])
+	for p in vertices:
 		st.set_normal(n)
 		st.set_uv(Vector2(p.x+p.z,p.y))
 		st.add_vertex(p)
@@ -59,7 +62,9 @@ static func cylinder(g: Dictionary,key: String,at: Vector3,radius: float,width: 
 	surface(g,key).append_from(m,0,Transform3D(Basis(Vector3.FORWARD,PI*0.5),at))
 
 static func ring(z: float,half_width: float,low: float,high: float) -> Array[Vector3]:
-	return [Vector3(-half_width*0.82,low,z),Vector3(-half_width,low+0.07,z),Vector3(-half_width,high-0.12,z),Vector3(-half_width*0.81,high,z),Vector3(half_width*0.81,high,z),Vector3(half_width,high-0.12,z),Vector3(half_width,low+0.07,z),Vector3(half_width*0.82,low,z)]
+	var bevel: float = minf(0.12,(high-low)*0.38)
+	var base_bevel: float = minf(0.07,(high-low)*0.30)
+	return [Vector3(-half_width*0.82,low,z),Vector3(-half_width,low+base_bevel,z),Vector3(-half_width,high-bevel,z),Vector3(-half_width*0.81,high,z),Vector3(half_width*0.81,high,z),Vector3(half_width,high-bevel,z),Vector3(half_width,low+base_bevel,z),Vector3(half_width*0.82,low,z)]
 
 static func loft(g: Dictionary,key: String,rings: Array) -> void:
 	for i in range(rings.size()-1):
