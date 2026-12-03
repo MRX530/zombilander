@@ -1,5 +1,6 @@
 extends RefCounted
 ## Data-only evolution of previously loaded cells. No scene nodes or new populations.
+const Tactics = preload("res://scripts/open_world/survivors/survivor_tactics.gd")
 const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const Policy = preload("res://scripts/open_world/survivors/population_policy.gd")
@@ -116,6 +117,40 @@ func transfer(humans: Humans,world: WorldModel,people: Dictionary,actor: Diction
 	journal.record(now,"human_migration",source,{"id":actor.id,"to":destination})
 	return true
 
+## Data-only combat policy shares the local tactical decision. No geometry is
+## fabricated remotely: movement is bounded to known sectors and a single
+## adjacent crossing, with the normal transfer preserving identity.
+func react_to_danger(world: WorldModel,humans: Humans,actor: Dictionary,cell: Vector2i,zombies: Dictionary,elapsed: float) -> Vector2i:
+	var p: Vector2 = actor.position
+	var threats: Array[Vector2] = []
+	var nearest: Vector2 = Vector2.INF
+	var distance: float = 81.0
+	for z in zombies.values():
+		var d: float = p.distance_squared_to(z.position)
+		if d>81.0: continue
+		threats.append(z.position)
+		if d<=distance:
+			distance = d
+			nearest = z.position
+	if threats.is_empty(): return cell
+	var available: Callable = func(at: Vector2) -> bool:
+		var next: Vector2i = Grid.cell_at(at)
+		if next==cell: return true
+		if absi(next.x-cell.x)+absi(next.y-cell.y)!=1: return false
+		if world.active.has(next): return humans.last_cells.has(next)
+		return world.changed.has(next)
+	var decision: Dictionary = Tactics.choose(actor,nearest,threats,0.0,Callable(),available)
+	actor.task = decision.task
+	actor.goal = decision.goal
+	if decision.task=="fight":
+		# Move into melee range; the existing encounter loop resolves damage.
+		if p.distance_to(nearest)>Combat.REACH:
+			actor.position = p.move_toward(nearest,minf(1.8*elapsed,maxf(0.0,p.distance_to(nearest)-Combat.REACH)))
+	else:
+		actor.position = p.move_toward(decision.goal,3.3*elapsed)
+	if p.distance_squared_to(actor.position)>0.0001: actor.facing = p.direction_to(actor.position)
+	return Grid.cell_at(actor.position)
+
 func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,journal: Journal) -> void:
 	var people: Dictionary = humans.dormant.get(cell,{})
 	var zombies: Dictionary = world.changed[cell]
@@ -130,7 +165,8 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 		processed_people[id] = true
 		a.clock += elapsed
 		a.cooldown = maxf(0.0,float(a.cooldown)-elapsed)
-		Needs.advance(a,elapsed)
+		var autonomous: bool = humans.shelter_enabled()
+		Needs.advance(a,elapsed,autonomous)
 		Needs.consume(a)
 		if a.hp<=0.0:
 			people.erase(id)
@@ -139,26 +175,30 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			continue
 		if Policy.indoors(a):
 			var sheltered: String = a.sheltered_site
-			Needs.rest(a,elapsed)
+			Needs.rest(a,elapsed,autonomous)
 			for item in ["food","water"]:
-				if a[item]==0 and int(humans.supplies.stores.get(sheltered,{}).get(item,0))>0:
+				if a[item]==0 and (not autonomous or float(a.hunger if item=="food" else a.thirst)>=55.0) and int(humans.supplies.stores.get(sheltered,{}).get(item,0))>0:
 					humans.supplies.stores[sheltered][item] -= 1
 					a[item] += 1
 			Economy.exchange_at_home(a,sheltered,humans.supplies.stores)
 			if not Policy.can_leave(a,fposmod(8.0+float(now)*24.0/1200.0,24.0)): continue
 			a.erase("sheltered_site")
-		var autonomous: bool = humans.shelter_enabled()
 		var safe: bool = not nearby_danger(a,zombies) if autonomous else zombies.is_empty()
+		if autonomous and not safe:
+			var destination: Vector2i = react_to_danger(world,humans,a,cell,zombies,elapsed)
+			if destination!=cell:
+				if transfer(humans,world,people,a,cell,destination,now,journal): processed_people.erase(id)
+			continue
 		if a.fatigue>=65.0 and safe:
 			a.task = "rest"
-			Needs.rest(a,elapsed)
+			Needs.rest(a,elapsed,autonomous)
 		elif not autonomous:
 			a.task = "scavenge"
 		elif safe:
 			# Tactical tasks refer to live local targets, not permanent jobs.
 			# Once the threat has gone, allow normal shelter and supply decisions.
 			a.task = "patrol"
-		var resource: String = "water" if a.thirst>=a.hunger else "food"
+		var resource: String = Needs.preferred_resource(a) if autonomous else ("water" if a.thirst>=a.hunger else "food")
 		if autonomous:
 			var hour: float = fposmod(8.0+float(now)*24.0/1200.0,24.0)
 			var home_site: String = Economy.home_site(humans,a)
@@ -166,13 +206,13 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			for presented in humans.last_cells: available[presented] = true
 			Economy.exchange_at_home(a,home_site,humans.supplies.stores)
 			var delivery: Dictionary = Economy.return_plan(humans,a)
-			if not delivery.is_empty() and a.position.distance_to(a.home)>1.05 and safe:
+			if not delivery.is_empty() and a.position.distance_to(a.home)>1.05 and safe and not Needs.urgent_supply(a):
 				var dest: Vector2i = Mission.advance_remote(world,a,cell,{"goal":a.home},elapsed,available)
 				a.task = "return_home"
 				if dest!=cell:
 					if transfer(humans,world,people,a,cell,dest,now,journal): processed_people.erase(id)
 				continue
-			if Grid.cell_at(a.home)==cell and Policy.wants_shelter(a,hour) and safe:
+			if Grid.cell_at(a.home)==cell and Policy.wants_shelter(a,hour) and safe and not Needs.urgent_supply(a):
 				if not home_site.is_empty():
 					a.position = a.position.move_toward(a.home,elapsed*1.65)
 					if a.position.distance_to(a.home)<1.05:
@@ -180,6 +220,9 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 						a.task = "rest"
 					continue
 			var m: Dictionary = Mission.current(a,humans.supplies.stores)
+			if not m.is_empty() and Needs.urgent_supply(a) and m.resource!=resource:
+				a.erase("supply_mission")
+				m = {}
 			if m.is_empty() and not home_site.is_empty() and a[resource]>0:
 				var communal: String = Economy.deficit(a,humans.supplies.stores[home_site])
 				if not communal.is_empty(): resource = communal
@@ -234,7 +277,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 					z.position = z.position.move_toward(p,elapsed*1.4)
 				else:
 					a.hp = maxf(0.0,float(a.hp)-minf(elapsed,3.0)*3.0)
-					if a.courage>=0.55: z["hp"] = maxf(0.0,float(z.get("hp",60.0))-minf(elapsed,3.0)*Combat.zombie_damage(a.skill)/(Combat.WINDUP+Combat.COOLDOWN))
+					if (a.task=="fight" if humans.shelter_enabled() else a.courage>=0.55): z["hp"] = maxf(0.0,float(z.get("hp",60.0))-minf(elapsed,3.0)*Combat.zombie_damage(a.skill)/(Combat.WINDUP+Combat.COOLDOWN))
 					journal.record(now,"zombie_encounter",cell,{"human":victim,"zombie":id})
 					if a.hp<=0.0:
 						people.erase(victim)

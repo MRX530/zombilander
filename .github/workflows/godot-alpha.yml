@@ -305,6 +305,21 @@ jobs:
           mkdir -p build/evidence/int1904/graphical
           timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_npc_play.gd -- --output="$PWD/build/evidence/int1904/graphical" 2>&1 | tee build/evidence/int1904/graphical.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/graphical.log; then exit 1; fi
+      - name: Test INT19.09 seven-day finite survival economy
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1909
+          timeout 240s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_balance.gd 2>&1 | tee build/evidence/int1909/balance.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1909/balance.log; then exit 1; fi
+      - name: Test INT19.09 survival gameplay and resource consumption
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1909/graphical
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_balance_play.gd 2>&1 | tee build/evidence/int1909/play-headless.log
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_balance_play.gd -- --output="$PWD/build/evidence/int1909/graphical" 2>&1 | tee build/evidence/int1909/play-graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1909/play-{headless,graphical}.log; then exit 1; fi
       - name: Test INT19.08 HUD layout and modal keyboard controls
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

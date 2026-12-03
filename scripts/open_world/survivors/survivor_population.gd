@@ -270,9 +270,9 @@ func shelter_enabled() -> bool:
 func shelter_step(actor: Dictionary,dt: float,hour: float,reserved: Dictionary = {}) -> void:
 	actor.clock += dt
 	actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
-	Needs.advance(actor,dt)
+	Needs.advance(actor,dt,shelter_enabled())
 	Needs.consume(actor)
-	Needs.rest(actor,dt)
+	Needs.rest(actor,dt,shelter_enabled())
 	var site: String = actor.get("sheltered_site","")
 	if actor.hp<=0.0: return
 	for resource in ["food","water"]:
@@ -395,7 +395,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		var actor: Dictionary = active[id]
 		if inside.has(id):
 			actor.clock += step_dt
-			Needs.advance(actor,step_dt)
+			Needs.advance(actor,step_dt,shelter_enabled())
 			Needs.consume(actor)
 			if actor.hp<=0.0: hurt(id,1.0)
 			continue
@@ -430,7 +430,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if profiler!=null: timing = profiler.stamp()
 		actor.clock += dt
 		actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
-		Needs.advance(actor,dt)
+		Needs.advance(actor,dt,shelter_enabled())
 		if actor.hp<=0.0:
 			active.erase(id)
 			outside.erase(id)
@@ -535,6 +535,13 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 					decision = {"task":"scavenge","goal":mission.goal,"site":mission.site,"resource":mission.resource}
 				elif decision.task=="scavenge" and mission.is_empty():
 					Mission.assign(actor,decision.site,decision.resource,decision.goal)
+			# Personal shortages take priority over optional work and delivery.
+			if shelter_enabled() and threat.is_empty() and Needs.urgent_supply(actor):
+				var resource: String = Needs.preferred_resource(actor)
+				var site: String = supplies.nearest(p,resource)
+				if not site.is_empty():
+					decision = {"task":"scavenge","goal":supplies.active[site].position,"site":site,"resource":resource}
+					Mission.assign(actor,site,resource,decision.goal)
 			if stagger: scheduler.remember(id,decision)
 		else:
 			if profiler!=null: timing = profiler.mark("ai.human.cached_decision",timing)
@@ -579,7 +586,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if factions.exchange_now(actor,active[decision.partner]): jobs.trades += 1
 			if stagger: scheduler.remove(id)
 		elif actor.task=="rest" and p.distance_to(actor.goal)<1.0:
-			Needs.rest(actor,dt)
+			Needs.rest(actor,dt,shelter_enabled())
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
 			var resource: String = decision.resource
 			if supplies.take(decision.site,resource):
