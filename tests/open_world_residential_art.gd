@@ -49,6 +49,14 @@ func run() -> void:
 			check(style==Roofs.NAMES[Roofs.style_for(id)],"deterministic real-world roof variant")
 			check(child.world_detail.get_meta("residential_side_relief",false),"instantiated side relief")
 			check(child.world_detail.has_meta("residential_shade_style"),"real facade has shade geometry")
+			check(child.get_meta("scene09_eave_overhang",0.0)==0.20,"actual overhang on the world roof")
+			check(child.world_detail.get_meta("scene09_canopy_projection",0.0)>=0.48,"deep canopy geometry exists")
+			var pane_count: int = 0
+			for panel_node in child.get_children():
+				if panel_node is MeshInstance3D and panel_node.material_override is StandardMaterial3D and panel_node.material_override.albedo_color==Assembly.GLASS:
+					check(absf(panel_node.position.z-(child.dimensions.z*0.5-0.080))<0.001,"pane recessed behind original facade")
+					pane_count += 1
+			check(pane_count>=2 and pane_count==child.get_meta("scene09_recessed_windows",0),"every facade pane has a matching wall recess")
 			var painted: int = 0
 			for node in child.get_children():
 				if node is MeshInstance3D and node.material_override is ShaderMaterial: painted += 1

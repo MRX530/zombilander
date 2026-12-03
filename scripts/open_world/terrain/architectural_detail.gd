@@ -166,18 +166,24 @@ func setup(data: Dictionary,canonical: bool) -> void:
 		set_meta("landmark_sign",landmark.sign)
 	# Residential side relief is visual-only. Vents are not interactable windows.
 	if kind=="house" and profile.paired:
-		# Wall-mounted shade canopies add a different front silhouette. Their
-		# underside is above the existing door clearance; no ground supports.
+		# A deep roofed porch reads at the gameplay camera distance. All
+		# supports are cantilevered, so the door and yard remain traversable.
 		var awning_y: float = minf(h-0.12,door.y+0.32)
-		if style%3==0:
-			piece("cement",Vector3(0,awning_y,z+0.25),Vector3(door.x+0.56,0.13,0.55))
-		elif style%3==1:
-			piece("metal",Vector3(0,awning_y,z+0.25),Vector3(door.x+0.62,0.075,0.60),0.0,0.16)
-			for s in [-1.0,1.0]:
-				piece("dark",Vector3(s*(door.x*0.5+0.19),awning_y-0.08,z+0.22),Vector3(0.055,0.09,0.43))
-		else:
-			for s in [-1.0,1.0]:
-				piece("metal",Vector3(s*float(profile.window_offset),profile.window_y+profile.window_height*0.5+0.18,z+0.20),Vector3(profile.window_width+0.24,0.075,0.44),0.0,0.20)
+		var canopy_width: float = minf(w-0.45, maxf(door.x+0.65,w*(0.78 if style%3==0 else 0.56)))
+		var projection: float = [0.90,0.70,0.48][style%3]
+		var tilt: float = [0.10,0.22,0.15][style%3]
+		var finish: String = ["sage","rust","slate"][style%3]
+		piece(finish,Vector3(0,awning_y,z+projection*0.5),Vector3(canopy_width,0.095,projection),0.0,tilt)
+		piece("trim",Vector3(0,awning_y-sin(tilt)*projection*0.5-0.05,z+projection),Vector3(canopy_width+0.04,0.13,0.09))
+		for side in [-1.0,1.0]:
+			var bx: float = side*(canopy_width*0.5-0.14)
+			piece("metal",Vector3(bx,awning_y-0.13,z+projection*0.40),Vector3(0.065,0.065,projection*0.76),0.0,-0.34)
+			piece("dark",Vector3(bx,awning_y-0.27,z+0.035),Vector3(0.11,0.30,0.065))
+		# Raised sheet ribs and front gutter give a complete roof edge.
+		for i in range(1,ceili(canopy_width/0.34)):
+			var at: float = -canopy_width*0.5+i*canopy_width/ceili(canopy_width/0.34)
+			piece(finish,Vector3(at,awning_y+0.06,z+projection*0.5),Vector3(0.032,0.045,projection),0.0,tilt)
+		set_meta("scene09_canopy_projection",projection)
 		set_meta("residential_shade_style",style%3)
 		for side in [-1.0,1.0]:
 			var wx: float = side*(w*0.5+0.045)

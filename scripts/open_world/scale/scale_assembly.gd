@@ -68,7 +68,7 @@ func apply_world_finish() -> void:
 		if kind=="church" and (mesh.mesh is PrismMesh or tint==Color("#726b51")):
 			var nave: bool = mesh.mesh is PrismMesh
 			var size: Vector3 = mesh.mesh.size if nave else mesh.scale
-			var authored := ResidentialRoofs.roof(Vector3(size.z,size.y,size.x) if nave else size,3 if nave else 1)
+			var authored := ResidentialRoofs.roof(Vector3(size.z,size.y,size.x) if nave else size,3 if nave else 1,false)
 			if authored!=null:
 				authored.position = mesh.position-Vector3.UP*size.y*0.5
 				if nave: authored.rotation.y = PI*0.5
@@ -80,18 +80,20 @@ func apply_world_finish() -> void:
 		if kind=="house" and mesh.mesh is PrismMesh:
 			var size: Vector3 = mesh.mesh.size
 			var roof_style: int = ResidentialRoofs.style_for(str(get_meta("building_id","")))
-			var authored := ResidentialRoofs.roof(size,roof_style)
-			if authored==null: authored = Nature.fit("roof",size)
+			var roof_size := size+Vector3(0.40,0,0.40)
+			var authored := ResidentialRoofs.roof(roof_size,roof_style)
+			if authored==null: authored = Nature.fit("roof",roof_size)
 			if authored!=null:
 				authored.position = mesh.position-Vector3.UP*size.y*0.5
 				authored.set_meta("roof_style",ResidentialRoofs.NAMES[roof_style])
 				set_meta("residential_roof_style",ResidentialRoofs.NAMES[roof_style])
+				set_meta("scene09_eave_overhang",0.20)
 				for i in range(authored.mesh.get_surface_count() if roof_style==0 else 0):
 					var original = authored.mesh.surface_get_material(i)
 					if not original is StandardMaterial3D: continue
 					if not roof_finishes.has(original):
 						var weathered = original.duplicate() as StandardMaterial3D
-						weathered.albedo_color *= Color("#aaa197")
+						weathered.albedo_color *= Color("#928e80")
 						weathered.roughness = 0.96
 						weathered.metallic_specular = 0.10
 						roof_finishes[original] = weathered
@@ -105,6 +107,57 @@ func apply_world_finish() -> void:
 		elif mesh.scale.y<0.40: surface = "metal" if kind=="warehouse" else "plaster_worn"
 		var material = Photo.architecture(surface,tint.lightened(0.12),2.0)
 		if material!=null: mesh.material_override = material
+
+	if kind=="house" and has_meta("building_id"):
+		recess_house_windows()
+
+## Rebuild each visual front wing around its windows. Keep the original wall
+## collider and rear layer: these are recesses, not new navigable openings.
+func recess_house_windows() -> void:
+	var front_z: float = dimensions.z*0.5
+	var width: float = dimensions.x*0.23
+	var height: float = 0.86
+	var count: int = 0
+	for child in get_children():
+		var wall := child as MeshInstance3D
+		if wall==null or wall.mesh!=cube: continue
+		if absf(wall.position.z-(front_z-0.12))>0.001 or absf(wall.scale.z-0.24)>0.001 or wall.scale.x<width+0.12 or wall.scale.y<2.2: continue
+		var center: float = signf(wall.position.x)*dimensions.x*0.27
+		var low: float = wall.position.x-wall.scale.x*0.5
+		var high: float = wall.position.x+wall.scale.x*0.5
+		var left: float = center-width*0.5
+		var right: float = center+width*0.5
+		if left<=low or right>=high: continue
+		var material: Material = wall.material_override
+		var top: float = wall.scale.y
+		var levels: Array[float] = [1.55]
+		if top>4.33: levels.append(3.9)
+		window_wall_panel(low,left,0.0,top,front_z,0.24,material)
+		window_wall_panel(right,high,0.0,top,front_z,0.24,material)
+		var y: float = 0.0
+		for level in levels:
+			window_wall_panel(left,right,y,level-height*0.5,front_z,0.24,material)
+			window_wall_panel(left,right,level-height*0.5,level+height*0.5,front_z-0.095,0.145,material)
+			y = level+height*0.5
+			count += 1
+		window_wall_panel(left,right,y,top,front_z,0.24,material)
+		remove_child(wall)
+		wall.free()
+	# The dark panes sit against the back of the recess, not in front of the
+	# wall. The original facade frame is retained as the outer surround.
+	for child in get_children():
+		var pane := child as MeshInstance3D
+		if pane==null or pane.mesh!=cube or not pane.material_override is StandardMaterial3D: continue
+		if pane.material_override.albedo_color==GLASS and absf(pane.position.z-front_z-0.013)<0.001:
+			pane.position.z = front_z-0.080
+	set_meta("scene09_recessed_windows",count)
+
+func window_wall_panel(x0: float,x1: float,y0: float,y1: float,front: float,thickness: float,material: Material) -> void:
+	if x1-x0<0.001 or y1-y0<0.001: return
+	var node := add_mesh(cube,Vector3((x0+x1)*0.5,(y0+y1)*0.5,front-thickness*0.5),Color.WHITE)
+	node.scale = Vector3(x1-x0,y1-y0,thickness)
+	node.material_override = material
+	node.set_meta("scene09_wall_panel",true)
 
 func setup(spec: ScaleSpec,role: String,index: int = 0) -> void:
 	kind = role

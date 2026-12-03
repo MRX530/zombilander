@@ -52,6 +52,22 @@ static func panel(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -
 			var s: Vector3 = top_at(a,b,c,d,u)+Vector3.UP*rise[j]
 			quad(st,p,q,r,s,Vector3.UP)
 
+## Ribbed triangular cross slope. Each sheet strip is clipped to the valley,
+## with an aligned rise along the ridge and diagonal flashing.
+static func cross_panel(st: SurfaceTool,origin: Vector3,ridge: Vector3,valley: Vector3) -> void:
+	var count: int = maxi(1,ceili(origin.distance_to(ridge)/0.31))
+	var cuts: Array[float] = [0.0,0.13,0.23,0.37,0.47,1.0]
+	var rise: Array[float] = [0.0,0.0,0.035,0.035,0.0,0.0]
+	for i in range(count):
+		for j in range(cuts.size()-1):
+			var u: float = (float(i)+cuts[j])/count
+			var v: float = (float(i)+cuts[j+1])/count
+			var p: Vector3 = origin.lerp(ridge,u)+Vector3.UP*rise[j]*minf(1.0,u*count)
+			var q: Vector3 = origin.lerp(ridge,v)+Vector3.UP*rise[j+1]*minf(1.0,v*count)
+			var r: Vector3 = origin.lerp(valley,v)+Vector3.UP*rise[j+1]*minf(1.0,v*count)
+			var s: Vector3 = origin.lerp(valley,u)+Vector3.UP*rise[j]*minf(1.0,u*count)
+			quad(st,p,q,r,s,Vector3.UP)
+
 ## Folded flashing closes the meeting line of two differently cut sheets.
 ## Taper endpoints so no geometry spills outside the declared parcel.
 static func seam(st: SurfaceTool,a: Vector3,b: Vector3) -> void:
@@ -85,9 +101,9 @@ static func material_for(style: int) -> Material:
 	finishes[style] = mat
 	return mat
 
-static func roof(size: Vector3,style: int) -> MeshInstance3D:
+static func roof(size: Vector3,style: int, cross_gable: bool = true) -> MeshInstance3D:
 	if style<=0 or style>=NAMES.size(): return null
-	var key: Array = [size,style]
+	var key: Array = [size,style,cross_gable]
 	if not meshes.has(key):
 		var x: float = size.x*0.5
 		var z: float = size.z*0.5
@@ -123,9 +139,27 @@ static func roof(size: Vector3,style: int) -> MeshInstance3D:
 			var r0 := Vector3(-x,h,0)
 			var r1 := Vector3(x,h,0)
 			panel(st,a,b,r1,r0)
-			panel(st,c,d,r0,r1)
 			triangle(attic,d,a,r0,Vector3.LEFT)
 			triangle(attic,b,c,r1,Vector3.RIGHT)
+			if cross_gable:
+				# Intersect a front-facing gable with the main roof. Shared valley
+				# vertices prevent overlapping faces and leave a real T silhouette.
+				var cw: float = x*0.46
+				var center := Vector3(0,h,0)
+				var ridge := Vector3(0,h,z)
+				var l := Vector3(-cw,0,z)
+				var r := Vector3(cw,0,z)
+				panel(st,d,l,center,r0)
+				panel(st,r,c,r1,center)
+				# The clipped cross slopes meet the continuous valley flashing.
+				cross_panel(st,center,ridge,l)
+				cross_panel(st,center,ridge,r)
+				triangle(attic,l,r,ridge,Vector3.BACK)
+				seam(st,l,center)
+				seam(st,r,center)
+				seam(st,center,ridge)
+			else:
+				panel(st,c,d,r0,r1)
 			seam(st,r0,r1)
 		# Close the eave underside with a single material surface.
 		quad(st,a,d,c,b,Vector3.DOWN)
