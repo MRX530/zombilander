@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch pinned CC0 nature models
         run: python3 tools/fetch_nature.py && python3 tools/fetch_nature.py --verify-only
+      - name: Fetch and verify realistic infected assets
+        run: python3 tools/fetch_infected.py && python3 tools/fetch_infected.py --verify-only
       - name: Verify apocalypse models offline
         run: python3 tools/fetch_apocalypse.py --verify-only
       - name: Require bundled CC0 characters
@@ -106,6 +108,8 @@ jobs:
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/horde_animation.gd 2>&1 | tee /tmp/animation.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/animation.log; then exit 1; fi
       - name: Test imported rigged characters and weapons
+        env:
+          REQUIRE_INFECTED_ASSETS: "1"
         run: |
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/apocalypse_assets.gd 2>&1 | tee /tmp/apocalypse.log
@@ -286,7 +290,9 @@ jobs:
           set -euo pipefail
           python3 tools/fetch_nature.py
           python3 tools/fetch_nature.py --verify-only
-          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/
+          python3 tools/fetch_infected.py
+          python3 tools/fetch_infected.py --verify-only
+          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

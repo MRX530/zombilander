@@ -35,6 +35,8 @@ var weapon_clips: Array[StringName] = [&"", &"", &""]
 var active_attack_clip: StringName
 var asset_path: String = ""
 var native_rig: bool = false
+var realistic_infected: bool = false
+const INFECTED_NAMES: Array[String] = ["gent","cop","punk","convict"]
 var illustrated_player: bool = false
 var explorer_gait: bool = false
 var gait_speed: float = 0.0
@@ -50,11 +52,16 @@ var imported_weapon: Node3D
 const NATIVE_GRIP_OFFSET = Vector3(0.01157086,0.10461412,-0.04577640)
 const NATIVE_GRIP_ROTATION = Quaternion(0.43331832,0.55688697,0.43980914,0.55558991)
 
-func configure(is_zombie: bool,variant_id: int = 0) -> bool:
+func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false) -> bool:
 	zombie = is_zombie
 	var asset_name = ["walker","walker","heavy","heavy","walker","mutant","mutant"][clampi(variant_id,0,6)] if zombie else ["matt","shaun","sam","lis"][posmod(variant_id,4)]
 	var preferred = "res://assets/models/apocalypse/"+asset_name+".gltf"
 	var path = preferred if ResourceLoader.exists(preferred) else ("res://assets/models/zombie.glb" if zombie else "res://assets/models/survivor.glb")
+	if is_zombie and realistic:
+		var candidate: String = "res://assets/models/infected_ccby/zombie_"+INFECTED_NAMES[posmod(variant_id,4)]+".glb"
+		if ResourceLoader.exists(candidate):
+			path = candidate
+			realistic_infected = true
 	asset_path = path
 	native_rig = path==preferred
 	if not ResourceLoader.exists(path):
@@ -95,7 +102,7 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 		walk_clip = find_clip(["walk", "move", "run"])
 		run_clip = find_clip(["run","sprint"])
 		attack_clip = find_clip(["attack", "melee", "punch", "bite"])
-		hurt_clip = find_clip(["hitreact","hit_react","hurt","damage"])
+		hurt_clip = find_clip(["hitreact","hit_react","hurt","damage","hit"])
 		dodge_clip = find_clip(["dodge","roll"])
 		reload_clip = find_clip(["reload"])
 		death_clip = find_clip(["death","die","dead"])
@@ -113,6 +120,10 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 				var material = original.duplicate() as StandardMaterial3D
 				material.roughness = 0.92 if zombie else 0.82
 				material.metallic = 0.0
+				if realistic_infected:
+					material.albedo_color = Color.WHITE
+					material.vertex_color_use_as_albedo = false
+					material.metallic_specular = 0.12
 				piece.set_surface_override_material(i,material)
 				mesh_materials.append(material)
 				original_tints.append(material.albedo_color)
@@ -150,7 +161,7 @@ func configure(is_zombie: bool,variant_id: int = 0) -> bool:
 func set_variant(index: int) -> void:
 	variant = index
 	var tints = [Color("#c6c8bb"),Color("#b1c4b1"),Color("#c8b5a1"),Color("#a9b9c7"),Color("#a3b09b"),Color("#c0b2a0"),Color("#8eaaa1"),Color("#ae9a92")]
-	var tint: Color = tints[posmod(index,tints.size())]
+	var tint: Color = Color.WHITE if realistic_infected else tints[posmod(index,tints.size())]
 	for i in range(mesh_materials.size()):
 		mesh_materials[i].albedo_color = original_tints[i]*tint
 

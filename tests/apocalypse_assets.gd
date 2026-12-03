@@ -14,6 +14,20 @@ func run() -> void:
 		check(actor.configure(true,kind) and actor.native_rig,"zombie imported %d"%kind)
 		check(actor.skeleton!=null and actor.walk_clip!=&"" and actor.attack_clip!=&"" and actor.death_clip!=&"","zombie animated")
 		actor.queue_free()
+	if OS.get_environment("REQUIRE_INFECTED_ASSETS")=="1":
+		for kind in range(4):
+			var infected = Visual.new()
+			root.add_child(infected)
+			check(infected.configure(true,kind,true) and infected.realistic_infected,"realistic infected imported %d"%kind)
+			check(infected.skeleton!=null and infected.idle_clip!=&"" and infected.walk_clip!=&"" and infected.run_clip!=&"" and infected.attack_clip!=&"" and infected.hurt_clip!=&"" and infected.death_clip!=&"","complete infected rig and clips")
+			var textured: bool = false
+			for mat in infected.mesh_materials: textured = textured or mat.albedo_texture!=null
+			check(textured,"original baked texture imported")
+			infected.animate(true,0.1,1.0)
+			infected.strike(0,0.4,1.0)
+			infected.animate(false,0.1)
+			check(infected.begin_death(),"infected death animation")
+			infected.queue_free()
 	for kind in range(4):
 		var actor = Visual.new()
 		root.add_child(actor)

@@ -80,13 +80,21 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 	for id in wanted:
 		if not actors.has(id):
 			if created>=2 or actors.size()+dying.size()>=capacity: continue
+			var variant: int = posmod(hash(id),4)
 			var actor: Node3D
-			if pool.is_empty():
+			for cached in pool:
+				if int(cached.get_meta("variant",-1))==variant:
+					actor = cached
+					break
+			if actor==null:
+				if pool.size()+actors.size()+dying.size()>=capacity and not pool.is_empty():
+					var expired: Node3D = pool.pop_front()
+					expired.queue_free()
 				actor = Actor.new()
 				add_child(actor)
-				actor.setup()
+				actor.setup(variant)
 			else:
-				actor = pool.pop_back()
+				pool.erase(actor)
 				actor.initialized = false
 				actor.process_mode = Node.PROCESS_MODE_INHERIT
 				actor.visual.set_frozen(false)

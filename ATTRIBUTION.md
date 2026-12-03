@@ -21,3 +21,6 @@ CC0 1.0. Original: https://quaternius.com/packs/stylizednaturemegakit.html ; fre
 
 ### GFX05 environment expansion — Quaternius CC0 standard packs
 Stylized Nature MegaKit (CommonTree_5, Pine_5); Medieval Village MegaKit Standard (Roof_RoundTiles_6x6, Prop_Vine1, Prop_Crate, Prop_WoodenFence_Single); Zombie Apocalypse Kit March 2024 (TrashBag_1, Pallet_Broken, CinderBlock, Wheels_Stack). Original licenses and dependencies pinned to agentkaerf/FreeModels db3df04d1e4714298a09510b26fb6de6645138a2 in tools/fetch_nature.py. Original creator: https://quaternius.com/. No premium content. Runtime mesh normalization and palette adaptation only.
+
+### GFX06 — realistic infected (CC BY 4.0)
+"Animated Zombie Characters Walking Dead loop" by LasquetiSpice: https://sketchfab.com/3d-models/animated-zombie-characters-walking-dead-loop-8088449c35634de18cbf531c58544f26 ; https://creativecommons.org/licenses/by/4.0/ . Four modified variants (gent, cop, punk, convict) from zees-games/game-zombie-zone pinned at a9246bac91750db30351ee6093df7805bf96e0d6; optimized mesh, rebaked textures and rig by their project, CC0 Quaternius animation base. Zombilander adjusts scale and playback only. Full credit in assets/models/infected_ccby/CREDITS.md.

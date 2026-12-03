@@ -6,13 +6,15 @@ var initialized: bool = false
 var target_position: Vector3
 var target_rotation: float
 
-func setup() -> void:
+func setup(variant: int = 0) -> void:
 	visual = Visual.new()
 	add_child(visual)
-	visual.configure(true,0)
+	visual.configure(true,variant,true)
+	set_meta("variant",variant)
 
 func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_sq: float = 0.0) -> void:
-	var moving: bool = initialized and target_position.distance_to(at)>0.005
+	var planar_speed: float = Vector2(at.x-target_position.x,at.z-target_position.z).length()/maxf(delta,0.001) if initialized else 0.0
+	var moving: bool = planar_speed>0.10
 	target_position = at
 	if facing.length_squared()>0.001: target_rotation = atan2(-facing.x,-facing.y)
 	if not initialized:
@@ -22,7 +24,8 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 		position = at
 		rotation.y = target_rotation
 	if attacking: visual.strike(0,0.40,1.0)
-	visual.animate(moving,delta,0.8)
+	# Population speed is measured, not an arbitrary constant gait rate.
+	visual.animate(moving,delta,clampf(planar_speed/1.4,0.15,1.15))
 	visual.apply_animation_lod(distance_sq,delta,attacking)
 	initialized = true
 
