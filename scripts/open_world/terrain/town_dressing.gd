@@ -5,8 +5,12 @@ const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const Nature = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
-const PAVING = Color("#9b8d6c")
-const PARK = Color("#9d9478")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const PAVING = Color("#9c9788")
+const MAX_GRASS: int = 84
+const MAX_SHRUBS: int = 8
+const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
+static var paving_cache: Dictionary = {}
 
 static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
@@ -14,8 +18,11 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	if cell.y==0: sidewalk(chunk,field,roads,origin)
 	if not park.is_empty():
 		var center: Vector2 = park.position
-		surface(chunk,field,origin,Rect2(center-Vector2(11,7.5),Vector2(22,15)),PARK)
-		surface(chunk,field,origin,Rect2(center-Vector2(11,1.25),Vector2(22,2.5)),PAVING.lightened(0.14),0.105)
+		# Retain a connected worn promenade, with natural ground in the beds.
+		for side in [-1.0,1.0]:
+			surface(chunk,field,origin,Rect2(center+Vector2(-11,side*6.65-0.60),Vector2(22,1.2)),PAVING)
+			surface(chunk,field,origin,Rect2(center+Vector2(side*10.4-0.60,-7.25),Vector2(1.2,14.5)),PAVING)
+		surface(chunk,field,origin,Rect2(center-Vector2(11,1.25),Vector2(22,2.5)),PAVING.lightened(0.08),0.075)
 		for x_offset in [-7.5,7.5]:
 			var tree_at := center+Vector2(x_offset,-4.5)
 			var tree := Nature.fit("tree",Vector3(4.5,6.5,4.5))
@@ -73,9 +80,50 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			sign.rotation.y = descriptor.yaw
 			chunk.add_child(sign)
 
+static func paving_material(tint: Color) -> Material:
+	if paving_cache.has(tint): return paving_cache[tint]
+	var concrete: Texture2D = Photo.architecture_texture("plaster_worn","albedo")
+	if concrete==null: return MaterialLibrary.material_for(tint)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/town_pavement.gdshader")
+	mat.set_shader_parameter("tint",tint)
+	mat.set_shader_parameter("concrete",concrete)
+	mat.set_shader_parameter("wear_map",Surfaces.tile("asphalt"))
+	paving_cache[tint] = mat
+	return mat
+
+## Low, non-solid regrowth. Keep access lanes, the pavement and every existing
+## fixture clear. Records are fixed by seed and independent of the player.
+static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: Roads,seed_value: int) -> Dictionary:
+	var result: Dictionary = {"grass":[],"shrubs":[],"flowers":[]}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value,cell,0x1905])
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	var park: Dictionary = data.plaza
+	for i in range(196):
+		var p: Vector2 = origin+Vector2((float(i%14)+rng.randf_range(0.15,0.85))*32.0/14.0,(float(i/14)+rng.randf_range(0.15,0.85))*32.0/14.0)
+		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
+		if cell.x==1 and absf(p.x-48.0)<2.1: continue
+		var in_bed: bool = false
+		if not park.is_empty():
+			var relative: Vector2 = p-park.position
+			if absf(relative.x)<11.6 and absf(relative.y)<8.0:
+				if absf(relative.y)<1.85 or absf(relative.y)>5.7 or absf(relative.x)>9.4: continue
+				if absf(absf(relative.x)-7.5)<1.35 or relative.distance_to(Vector2(-4.8,5.5))<2.1: continue
+				in_bed = true
+		var cluster: float = sin(p.x*0.39)*cos(p.y*0.31)
+		if not in_bed and cluster<0.05 and rng.randf()<0.75: continue
+		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.75,1.35),"angle":rng.randf_range(0.0,TAU),"color":Color("#83906b")}
+		if result.grass.size()<MAX_GRASS: result.grass.append(record)
+		if in_bed and result.shrubs.size()<MAX_SHRUBS and rng.randf()<0.30:
+			var shrub: Dictionary = record.duplicate()
+			shrub.scale = 0.65
+			result.shrubs.append(shrub)
+	return result
+
 static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,origin: Vector2) -> void:
 	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(Color("#a8a18b")))
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paving_material(Color("#a8a18b")))
 	for offset in [-5.35,5.35]:
 		for i in range(16):
 			var x0 := origin.x+float(i)*2.0
@@ -86,6 +134,7 @@ static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,origin: Vector2) 
 			var vertices: Array[Vector2] = [Vector2(x0,y0-0.56),Vector2(x1,y1-0.56),Vector2(x0,y0+0.56),Vector2(x1,y1+0.56)]
 			for vertex in [0,1,2,1,3,2]:
 				mesh.surface_set_normal(Vector3.UP)
+				mesh.surface_set_uv(vertices[vertex])
 				mesh.surface_add_vertex(paving_at(vertices[vertex],field,origin,0.082))
 	mesh.surface_end()
 	add_surface(chunk,mesh)
@@ -96,7 +145,7 @@ static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: fl
 
 static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055) -> void:
 	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(tint))
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint))
 	var columns := maxi(1,ceili(area.size.x/2.0))
 	var rows := maxi(1,ceili(area.size.y/2.0))
 	var stride := area.size/Vector2(columns,rows)
@@ -109,6 +158,7 @@ static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tin
 			var d := paving_at(p+stride,field,origin,lift)
 			for point in [a,b,c,b,d,c]:
 				mesh.surface_set_normal(Vector3.UP)
+				mesh.surface_set_uv(Vector2(point.x,point.z)+origin)
 				mesh.surface_add_vertex(point)
 	mesh.surface_end()
 	add_surface(chunk,mesh)

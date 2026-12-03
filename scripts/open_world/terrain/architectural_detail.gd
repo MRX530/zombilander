@@ -8,11 +8,11 @@ static var cube: BoxMesh
 static var materials: Dictionary = {}
 var groups: Dictionary = {}
 var part_count: int = 0
-const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764")}
+const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764"),"damp":Color("#676d59"),"repair":Color("#948779")}
 static func material(key: String) -> Material:
 	if materials.has(key): return materials[key]
 	var tint: Color = PALETTE[key]
-	var tex: String = {"trim":"plaster_worn","wood":"wood_planks","metal":"metal","cement":"plaster_worn","brick":"brick"}.get(key,"")
+	var tex: String = {"trim":"plaster_worn","wood":"wood_planks","metal":"metal","cement":"plaster_worn","brick":"brick","damp":"plaster_worn","repair":"brick"}.get(key,"")
 	var value: StandardMaterial3D = Photo.architecture(tex,tint,1.4) if tex!="" else null
 	if value==null:
 		value = StandardMaterial3D.new()
@@ -118,6 +118,23 @@ func setup(data: Dictionary,canonical: bool) -> void:
 		sign_label.double_sided = false
 		add_child(sign_label)
 		set_meta("landmark_sign",landmark.sign)
+	# Side and rear walls need readable weathering from the isometric camera.
+	# Keep every mark shallow, outside existing openings; no solid geometry.
+	if kind in ["house","shop","warehouse"]:
+		for side in [-1.0,1.0]:
+			var wall_x: float = side*(w*0.5+0.012)
+			for i in range(4):
+				var along: float = -d*0.37+float(i)*d*0.22
+				var rise: float = 0.18+0.10*float(posmod(style+i,4))
+				piece("damp",Vector3(wall_x,rise*0.5,along),Vector3(0.018,rise,d*0.19))
+			if style%3!=0:
+				var at: float = -d*0.26 if style%2==0 else d*0.21
+				piece("metal",Vector3(wall_x+side*0.045,h*0.60,at),Vector3(0.09,0.48,0.46))
+				piece("dark",Vector3(wall_x+side*0.10,h*0.60,at),Vector3(0.02,0.25,0.28))
+				piece("metal",Vector3(wall_x+side*0.036,h*0.28,at),Vector3(0.055,h*0.54,0.055))
+			if style%3==1:
+				piece("repair",Vector3(wall_x,0.77,-d*0.22),Vector3(0.022,0.64,minf(1.25,d*0.22)))
+		set_meta("weathered_facades",true)
 	if cube==null: cube = BoxMesh.new()
 	for key in groups:
 		var mm := MultiMesh.new()

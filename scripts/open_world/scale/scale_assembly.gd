@@ -29,6 +29,10 @@ func apply_world_finish() -> void:
 		if mesh==null or not mesh.material_override is StandardMaterial3D: continue
 		var tint: Color = mesh.material_override.albedo_color
 		if tint==GLASS: continue
+		# A bounded palette of faded Caribbean exterior paints, based on the
+		# existing lot ID. Do not alter the scale prototype or dimensions.
+		if kind=="house" and has_meta("building_id") and mesh.mesh==cube and mesh.scale.y>1.6 and minf(mesh.scale.x,mesh.scale.z)<0.3:
+			tint = [Color("#c1b29a"),Color("#9caeaa"),Color("#b8a48d"),Color("#b2b6a2"),Color("#b2a29e")][posmod(hash(get_meta("building_id")),5)]
 		if kind=="house" and mesh.mesh is PrismMesh:
 			var size: Vector3 = mesh.mesh.size
 			var authored := Nature.fit("roof",size)

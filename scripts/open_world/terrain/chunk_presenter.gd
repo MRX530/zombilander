@@ -265,6 +265,8 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	for descriptor in buildings: add_building(chunk,descriptor)
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
+		add_cover(chunk,cell,TownDressing.cover_layout(cell,data,field,roads,world.world_seed))
+		add_yard_dressing(chunk,cell,buildings,[],[])
 		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		return
 	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
@@ -547,7 +549,8 @@ func advance_stage() -> bool:
 		build_tree_batches(chunk,cell,staged.data.trees)
 		staged.phase = 4
 	elif staged.phase==4:
-		if not world.active[cell].town: add_cover(chunk,cell,staged.data.cover)
+		if world.active[cell].town: add_cover(chunk,cell,TownDressing.cover_layout(cell,world.active[cell],field,roads,world.world_seed))
+		else: add_cover(chunk,cell,staged.data.cover)
 		staged.phase = 5
 		return true
 	elif staged.phase==5:
@@ -556,6 +559,10 @@ func advance_stage() -> bool:
 		else:
 			add_yard_dressing(chunk,cell,staged.buildings,staged.data.trees,staged.data.props)
 		staged.phase = 6
+		return true
+	elif staged.phase==6:
+		if world.active[cell].town: add_yard_dressing(chunk,cell,staged.buildings,[],[])
+		staged.phase = 7
 		return true
 	else:
 		# Promotion after cross-building batching.
