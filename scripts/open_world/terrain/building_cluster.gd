@@ -5,7 +5,12 @@ static func prepare(chunk: Node3D) -> void:
 	for building in chunk.get_children():
 		if not building.has_meta("building_id"): continue
 		for part in building.get_children():
-			if part in building.details or part in building.detail_batches: continue
+			# Only query typed detail arrays with compatible node types.
+			if part is MeshInstance3D:
+				if part in building.details: continue
+			elif part is MultiMeshInstance3D:
+				if part in building.detail_batches: continue
+			else: continue
 			var mesh: Mesh
 			var material: Material
 			var shadow: int
