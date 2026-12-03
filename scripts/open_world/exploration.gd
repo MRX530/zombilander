@@ -317,7 +317,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX11-contact-and-atmosphere","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX12a-distance-lod","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -378,6 +378,9 @@ func _physics_process(delta: float) -> void:
 		local -= shift
 	var pos: Vector2 = presenter.origin.to_world(local)
 	var mobile: bool = OS.has_feature("mobile")
+	# Protect the full orthographic view, even on wide Windows monitors.
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	presenter.configure_view(EXTERIOR_CAMERA_SIZE,viewport_size.x/maxf(1.0,viewport_size.y))
 	presenter.sync_at(pos,1 if mobile else 2,quality.build_usec(mobile))
 	profile_mark = capture.mark("streaming",profile_mark)
 	# Do not walk into unpresented chunks while the queue catches up.

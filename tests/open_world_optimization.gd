@@ -89,6 +89,16 @@ func run() -> void:
 	check((p-shift).length()<46.0 and origin.shifts==1,"local position bounded")
 	check(origin.chunk_local(origin.origin_cell)==Vector3.ZERO,"integer origin grid")
 	check(DetailPolicy.tier(Vector2i.ZERO,Vector2i.ZERO)==0 and DetailPolicy.tier(Vector2i(1,-1),Vector2i.ZERO)==1 and DetailPolicy.tier(Vector2i(-2,0),Vector2i.ZERO)==2,"three detail tiers")
+	# Regression: crossing the grid line must not change visible content.
+	var left = Vector2(31.95,16.0)
+	var right = Vector2(32.05,16.0)
+	for cell in [Vector2i.ZERO,Vector2i(1,0),Vector2i(0,1),Vector2i(1,1),Vector2i(0,-1),Vector2i(1,-1)]:
+		check(DetailPolicy.visual_tier(cell,left)==DetailPolicy.NEAR and DetailPolicy.visual_tier(cell,right)==DetailPolicy.NEAR,"detail stable across chunk boundary "+str(cell))
+	check(DetailPolicy.visual_tier(Vector2i(-1,-1),Vector2(-0.05,-0.05))==DetailPolicy.NEAR and DetailPolicy.visual_tier(Vector2i(-1,-1),Vector2(0.05,0.05))==DetailPolicy.NEAR,"negative-coordinate boundary stable")
+	check(DetailPolicy.visual_tier(Vector2i.ZERO,Vector2(69,16),DetailPolicy.NEAR)==DetailPolicy.NEAR,"near hysteresis holds after threshold")
+	check(DetailPolicy.visual_tier(Vector2i.ZERO,Vector2(69,16),DetailPolicy.MEDIUM)==DetailPolicy.MEDIUM,"hysteresis prevents re-entry flicker")
+	check(DetailPolicy.visual_tier(Vector2i.ZERO,Vector2(80,16),DetailPolicy.NEAR)==DetailPolicy.MEDIUM,"distant content can still simplify")
+	check(DetailPolicy.protected_radius(21.5,2.4)>DetailPolicy.protected_radius(21.5,1.7),"ultrawide camera protects larger area")
 	var world = WorldModel.new(194,1)
 	var presenter = Presenter.new()
 	root.add_child(presenter)
@@ -99,6 +109,11 @@ func run() -> void:
 	presenter.sync_at(start,2)
 	check(presenter.queue.last_built==0 and presenter.queue.total_built==built_count,"steady-state streaming skips rebuild")
 	var saved: Node3D = presenter.presented[Vector2i.ZERO]
+	presenter.sync_at(Vector2(31.9,16),2)
+	var tier_before: int = int(saved.get_meta("lod"))
+	presenter.sync_at(Vector2(32.1,16),3)
+	check(int(saved.get_meta("lod"))==tier_before and tier_before==DetailPolicy.NEAR,"actual presenter retains detail across edge")
+	presenter.sync_at(start,3)
 	var before: Node3D = presenter.presented[Vector2i(-1,0)]
 	presenter.sync_at(Vector2(48,16),3)
 	check(before.get_parent()==null and presenter.cache.entries.size()<=presenter.cache.capacity,"detached cache and bounded memory")

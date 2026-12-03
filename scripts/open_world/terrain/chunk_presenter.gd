@@ -51,6 +51,10 @@ var staged: Dictionary = {}
 var stage_peak_usec: int = 0
 var completed_stages: int = 0
 var last_center: Vector2i = Vector2i(2147483647,2147483647)
+var last_focus: Vector2 = Vector2.ZERO
+var last_detail_focus: Vector2 = Vector2(INF,INF)
+var view_range: float = DetailPolicy.MIN_VIEW_RANGE
+const LOD_MOVE_STEP: float = 0.75
 
 func setup(model: WorldModel) -> void:
 	assert(world==null)
@@ -88,10 +92,26 @@ func setup(model: WorldModel) -> void:
 		crown_mats.append(foliage)
 	crown_mats[2].cull_mode = BaseMaterial3D.CULL_DISABLED
 
+func configure_view(ortho_size: float,aspect: float) -> void:
+	var requested: float = DetailPolicy.protected_radius(ortho_size,aspect)
+	if absf(requested-view_range)>0.25:
+		view_range = requested
+		last_detail_focus = Vector2(INF,INF)
+
+func update_distance_lod(focus: Vector2,force: bool = false) -> void:
+	if not force and focus.distance_squared_to(last_detail_focus)<LOD_MOVE_STEP*LOD_MOVE_STEP: return
+	last_detail_focus = focus
+	for cell in presented:
+		var chunk: Node3D = presented[cell]
+		var previous: int = int(chunk.get_meta("lod",-1))
+		apply_lod(cell,DetailPolicy.visual_tier(cell,focus,previous,view_range))
+
 func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
+	last_focus = position_2d
 	var center: Vector2i = Grid.cell_at(position_2d)
 	var expected: int = (world.radius*2+1)*(world.radius*2+1)
 	if center==last_center and presented.size()==expected and world.active.size()==expected:
+		update_distance_lod(position_2d)
 		queue.last_built = 0
 		queue.last_usec = 0
 		return
@@ -110,8 +130,7 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	else:
 		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 			present_cell(cell,world.active[cell]))
-	for cell in presented:
-		apply_lod(cell,DetailPolicy.tier(cell,center))
+	update_distance_lod(position_2d,true)
 
 func recenter(local: Vector2) -> Vector2:
 	var shift: Vector2 = origin.recenter(local)
@@ -427,7 +446,7 @@ func advance_stage() -> bool:
 		# Promotion after cross-building batching.
 		BuildingCluster.prepare(chunk)
 		presented[cell] = chunk
-		apply_lod(cell,DetailPolicy.tier(cell,last_center))
+		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		chunk.show()
 		queue.pending.erase(cell)
 		queue.last_built += 1
