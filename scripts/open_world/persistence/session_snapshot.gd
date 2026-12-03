@@ -160,6 +160,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	simulation.remote.cursor = s.cursor
 	simulation.journal.events.assign(s.events.duplicate(true))
 	simulation.journal.total = s.event_total
+	if not simulation.expeditions.restore(s.get("expeditions",{}),world,humans.supplies): return {}
 	var survival = Survival.new()
 	if not survival.interiors.restore(p.get("interiors",{}),h.stores): return {}
 	for key in ["inventory","needs","camps"]:

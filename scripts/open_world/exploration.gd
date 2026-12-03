@@ -6,6 +6,8 @@ const Explorer = preload("res://scripts/open_world/exploration_player.gd")
 const ZombiePresenter = preload("res://scripts/open_world/population/zombie_presenter.gd")
 const ZombieCombat = preload("res://scripts/open_world/population/zombie_combat.gd")
 const SurvivorPopulation = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const ExpeditionPresenter = preload("res://scripts/open_world/survivors/expedition_presenter.gd")
+var expeditions: ExpeditionPresenter
 const SurvivorPresenter = preload("res://scripts/open_world/survivors/survivor_presenter.gd")
 const GlobalSimulation = preload("res://scripts/open_world/simulation/global_simulation.gd")
 const Survival = preload("res://scripts/open_world/survival/player_survival.gd")
@@ -188,6 +190,8 @@ func _ready() -> void:
 	human_visuals = SurvivorPresenter.new()
 	add_child(human_visuals)
 	human_visuals.setup(humans,presenter)
+	expeditions = ExpeditionPresenter.new()
+	add_child(expeditions)
 	camp_visuals = CampPresenter.new()
 	add_child(camp_visuals)
 	camp_visuals.setup(presenter)
@@ -315,6 +319,9 @@ func _process(delta: float) -> void:
 	if memory_clock>=2.0:
 		memory_clock = 0.0
 		maintain_memory()
+	if not is_instance_valid(interior):
+		var focus: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+		expeditions.sync(global_sim.expeditions,presenter,focus,global_sim.clock.debt,delta)
 	if capture.active: sample_diagnostic()
 
 func maintain_memory() -> void:
@@ -812,7 +819,7 @@ func enter_interior(pos: Vector2) -> bool:
 	camera.position = player.position+Vector3(6,9,6)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	ambience.audio.set_paused(true)
-	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual]: adapter.hide()
+	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual,expeditions]: adapter.hide()
 	survival.announce("E: registrar · G: salir · J: puerta · K: atrancar · L: forzar")
 	return true
 
@@ -828,7 +835,7 @@ func leave_interior() -> void:
 	player.motion.reset()
 	_clear_attack_input()
 	camera.size = EXTERIOR_CAMERA_SIZE
-	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals]: adapter.show()
+	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,expeditions]: adapter.show()
 	sync_transport()
 	visual_fx.contacts.show()
 	ambience.audio.set_paused(false)

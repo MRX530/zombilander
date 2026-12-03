@@ -1,4 +1,6 @@
 extends SceneTree
+const Expeditions = preload("res://scripts/open_world/simulation/road_expeditions.gd")
+const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
@@ -50,7 +52,44 @@ func finite_world() -> void:
 	payload.position = (Vector2(off_world)+Vector2(0.5,0.5))*WorldModel.CHUNK_SIZE
 	check(Session.stage(payload).is_empty(),"invalid finite spawn rejected")
 
+func road_expeditions() -> void:
+	var world = WorldModel.new(194,2,64)
+	var humans = Humans.new(194,world.profile)
+	var sim = GlobalSim.new()
+	var depot: String = "building:0:0:0"
+	var receiver: String = "building:4:0:0"
+	var scout: String = "building:0:4:0"
+	var salvage: String = "building:4:4:0"
+	var places := {depot:Vector2(19,16),receiver:Vector2(147,16),scout:Vector2(16,144),salvage:Vector2(147,144)}
+	for id in places:
+		humans.supplies.active[id] = {"position":places[id],"kind":"warehouse"}
+	humans.supplies.stores = {depot:{"water":8},receiver:{"water":1},scout:{"scrap":1,"water":7},salvage:{"scrap":8,"water":7}}
+	sim.expeditions.tick(world,humans.supplies,1,23.0,sim.journal)
+	check(sim.expeditions.trips.is_empty(),"expeditions wait for daylight")
+	sim.expeditions.tick(world,humans.supplies,25,12.0,sim.journal)
+	check(sim.expeditions.trips.size()==2 and humans.supplies.stores[depot].water==5,"one supply convoy reserves finite cargo and one salvage party departs")
+	if sim.expeditions.trips.size()!=2: return
+	var route: PackedVector2Array = sim.expeditions.trips.caravan.route
+	var roads := Roads.new(194)
+	var on_road := true
+	for i in range(1,route.size()-1):
+		if roads.distance_at(route[i].x,route[i].y)>0.15: on_road = false
+	check(on_road and route[0]==places[depot] and route[-1]==places[receiver],"route uses actual world road centerlines")
+	sim.clock.seconds = 37
+	for tick in range(26,38): sim.expeditions.tick(world,humans.supplies,tick,12.0,sim.journal)
+	var payload: Dictionary = Session.capture(world,humans,sim,Survival.new(),Vector2.ZERO)
+	var staged: Dictionary = Session.stage(Codec.decode(Codec.encode(payload)),2)
+	check(not staged.is_empty(),"mid-trip world survives a normal session save")
+	if staged.is_empty(): return
+	var resumed = staged.simulation.expeditions
+	check(resumed.snapshot()==sim.expeditions.snapshot() and resumed.sample(Expeditions.TRADE,0)==sim.expeditions.sample(Expeditions.TRADE,0),"cargo and location agree after restore")
+	for tick in range(38,230): resumed.tick(staged.world,staged.humans.supplies,tick,23.0,staged.simulation.journal)
+	var stock: Dictionary = staged.humans.supplies.stores
+	check(resumed.trips.is_empty() and stock[depot].water==5 and stock[receiver].water==4 and stock[scout].scrap==4 and stock[salvage].scrap==5,"both deliveries finish off-screen without creating resources")
+	check(staged.simulation.journal.events[-1].kind=="salvage_arrived","returned salvage appears in the journal")
+
 func run() -> void:
+	road_expeditions()
 	finite_world()
 	var world = WorldModel.new(194,1)
 	var humans = Humans.new(194)
