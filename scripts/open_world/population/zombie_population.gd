@@ -37,6 +37,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		if available.is_valid() and not bool(available.call(cell)): continue
 		var zombies: Dictionary = state.active[cell].zombies
 		for id in zombies.keys():
+			if context.get("interior_reserved",{}).has(id): continue
 			var z: Dictionary = zombies[id]
 			var p: Vector2 = z.position
 			var dt: float = step_dt

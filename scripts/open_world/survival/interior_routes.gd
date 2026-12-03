@@ -1,0 +1,70 @@
+extends RefCounted
+## Small bounded local pathfinder, rebuilt only on changes to door states.
+const STEP: float = 0.25
+const RADIUS: float = 0.30
+var grid = AStarGrid2D.new()
+var obstacles: Array[Rect2] = []
+var room_width: float = 0.0
+var signature: String = ""
+var rebuilds: int = 0
+
+func update(room) -> void:
+	var states: Array = [room.entrance_state]
+	for id in room.fixture_nodes: states.append([id,room.fixture_nodes[id].state])
+	var key: String = str(states)
+	if key==signature: return
+	signature = key
+	room_width = room.room_width
+	obstacles.assign(room.solid_footprints)
+	for id in room.fixture_nodes:
+		var fixture: Dictionary = room.fixture_nodes[id]
+		if id.begins_with("window_") or fixture.state in ["open","broken"]: continue
+		var p = Vector2(fixture.at.x,fixture.at.z)
+		obstacles.append(Rect2(p-Vector2(float(fixture.width)*0.5,0.06),Vector2(float(fixture.width),0.12)))
+	if room.entrance_state in ["closed","barred"]:
+		obstacles.append(Rect2(-0.7,3.86,1.4,0.12))
+	var half: int = floori(room_width*0.5/STEP)
+	grid.region = Rect2i(-half,-16,2*half+1,33)
+	grid.cell_size = Vector2.ONE*STEP
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for y in range(grid.region.position.y,grid.region.end.y):
+		for x in range(grid.region.position.x,grid.region.end.x):
+			var id = Vector2i(x,y)
+			grid.set_point_solid(id,not free_point(Vector2(id)*STEP,RADIUS))
+	rebuilds += 1
+
+func free_point(p: Vector2,radius: float = RADIUS) -> bool:
+	if absf(p.x)>room_width*0.5-radius or absf(p.y)>4.0-radius: return false
+	for rect in obstacles:
+		if rect.grow(radius).has_point(p): return false
+	return true
+
+func clear(a: Vector2,b: Vector2,radius: float = 0.015) -> bool:
+	var count: int = maxi(1,ceili(a.distance_to(b)/0.10))
+	for i in range(count+1):
+		if not free_point(a.lerp(b,float(i)/count),radius): return false
+	return true
+
+func closest_cell(p: Vector2) -> Vector2i:
+	var center: Vector2i = Vector2i((p/STEP).round())
+	var best: Vector2i = Vector2i(9999,9999)
+	var d: float = INF
+	for y in range(-4,5):
+		for x in range(-4,5):
+			var cell: Vector2i = center+Vector2i(x,y)
+			if not grid.region.has_point(cell) or grid.is_point_solid(cell): continue
+			var distance: float = (Vector2(cell)*STEP).distance_squared_to(p)
+			if distance<d and clear(p,Vector2(cell)*STEP,0.015):
+				best = cell
+				d = distance
+	return best
+
+func path(a: Vector2,b: Vector2) -> PackedVector2Array:
+	if clear(a,b,RADIUS): return PackedVector2Array([b])
+	var start: Vector2i = closest_cell(a)
+	var goal: Vector2i = closest_cell(b)
+	if not grid.region.has_point(start) or not grid.region.has_point(goal): return PackedVector2Array()
+	var points: PackedVector2Array = grid.get_point_path(start,goal)
+	# The start can be between grid centers. Retain it until safely reached.
+	return points

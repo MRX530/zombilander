@@ -26,6 +26,8 @@ var visual_fx: VisualFX
 var resource_marker: Label3D
 const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
+const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
+var interior_encounter: InteriorEncounter
 var interior: Node3D
 var interior_fade: ColorRect
 var changing_interior: bool = false
@@ -839,8 +841,8 @@ func enter_interior(pos: Vector2) -> bool:
 		survival.announce("Estaciona antes de entrar")
 		return false
 	var site: String = survival.gathering.nearby(humans.supplies,pos)
-	if site=="" or not humans.nearest_threat(world,pos).is_empty():
-		survival.announce("Acércate a una entrada sin amenazas")
+	if site=="":
+		survival.announce("Acércate a una entrada")
 		return false
 	if global_sim.incidents.burning(site):
 		survival.announce("El edificio está ardiendo")
@@ -857,6 +859,7 @@ func enter_interior(pos: Vector2) -> bool:
 	interior.set_door(survival.interiors.door(site))
 	interior.restore_fixtures(survival.interiors.fixtures.get(site,{}))
 	interior.show_searched(survival.interiors.searched.get(site,{}))
+	interior_encounter = InteriorEncounter.new()
 	interior_tick = 0.0
 	player.position = interior.position+Vector3(0,0.15,1.5)
 	player.reset_physics_interpolation()
@@ -879,6 +882,10 @@ func enter_interior(pos: Vector2) -> bool:
 
 func leave_interior() -> void:
 	if not is_instance_valid(interior): return
+	if interior_encounter!=null:
+		interior_encounter.release(world)
+		interior_encounter = null
+	visual_fx.freeze()
 	remove_child(interior)
 	interior.queue_free()
 	interior = null
@@ -901,6 +908,7 @@ func step_interior(delta: float) -> void:
 	touch.set_active(mobile_controls and not survival_hud.bag.visible)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
 	var direction: Vector3 = ScreenInput.world_direction(camera,axis)*survival.movement_factor()
+	if melee.active(): direction *= 0.45
 	if survival_hud.bag.visible:
 		direction = Vector3.ZERO
 		player.motion.reset()
@@ -912,9 +920,49 @@ func step_interior(delta: float) -> void:
 		aim = Vector2(direction.x,direction.z).normalized()
 	var actual_velocity = Vector2(player.get_real_velocity().x,player.get_real_velocity().z)
 	var actual_speed: float = actual_velocity.length()
-	player.face_motion(actual_velocity,aim,false,delta)
-	player_visual.animate_explorer(actual_speed,false,delta)
 	var pos: Vector2 = humans.supplies.active[interior_site].position
+	var local_player: Vector3 = interior.to_local(player.position)
+	var local_point = Vector2(local_player.x,local_player.z)
+	var contact: bool = melee.advance(delta)
+	if not melee.active() and not contact:
+		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
+		var wanted: Vector3 = ScreenInput.world_direction(camera,aim_axis) if mobile_controls else ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
+		if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z).normalized()
+	var pointer_clear: bool = get_viewport().gui_get_hovered_control()==null and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position())
+	var can_attack: bool = not survival_hud.bag.visible and (world_map==null or not world_map.visible)
+	var requested: bool = touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
+	if contact and can_attack:
+		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,melee.direction,melee.damage,melee.reach)
+		if not hit.is_empty():
+			survival.wear_weapon()
+			ambience.play_effect("hit")
+			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
+			visual_fx.burst(at,true,at-player.position)
+	if requested and can_attack and not melee.active() and not contact:
+		if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
+			desktop_fire_buffer = 0.0
+			touch.consume_fire()
+			player_visual.strike(melee.style,melee.windup,melee.duration-melee.windup)
+			ambience.play_effect("swing")
+			world.noise.report_player(pos,"melee")
+	if melee.active() or contact: aim = melee.direction
+	touch.advance(delta)
+	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
+	interior_encounter.admission_clock -= delta
+	if interior_encounter.admission_clock<=0.0:
+		interior_encounter.admission_clock = 0.65
+		if not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line).is_empty(): survival.announce("¡Un infectado ha entrado!")
+	var damage: float = interior_encounter.step(world,interior,local_point,delta)
+	if damage>0.0:
+		melee.cancel()
+		player_visual.cancel_strike()
+		player_visual.react_hit()
+		ambience.play_effect("hurt")
+		survival.needs.zombie_wound(damage)
+	player.face_motion(actual_velocity,aim,melee.active() or contact,delta)
+	player_visual.animate_explorer(actual_speed,false,delta)
+	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
+	visual_fx.step(delta)
 	update_movement_noise(pos,delta,actual_speed,false,true)
 	global_sim.step(world,humans,delta,survival.refuge.camps,interior_site)
 	interior_tick += delta
@@ -922,6 +970,7 @@ func step_interior(delta: float) -> void:
 		var step: float = interior_tick
 		interior_tick = 0.0
 		var context: Dictionary = zombies.simulation_context(Vector2.INF)
+		context["interior_reserved"] = interior_encounter.reserved
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
@@ -948,13 +997,13 @@ func step_interior(delta: float) -> void:
 			else: survival.announce("Acércate a la puerta")
 		elif action in ["door_toggle","door_force","door_bar"]:
 			if interior.near_exit(player.position):
-				if action=="door_toggle" and survival.interiors.door(interior_site)=="open" and interior.blocks_close("entrance",player.position):
+				if action=="door_toggle" and survival.interiors.door(interior_site)=="open" and (interior.blocks_close("entrance",player.position) or interior_encounter.blocks_close(interior,"entrance")):
 					survival.announce("Aparta el cuerpo del paso")
 				else: operate_door(interior_site,action,true)
 			else:
 				var fixture: String = interior.nearby_fixture(player.position,player)
 				if fixture.is_empty(): survival.announce("Acércate a una puerta o ventana")
-				elif action=="door_toggle" and not fixture.begins_with("window_") and survival.interiors.fixture(interior_site,fixture)=="open" and interior.blocks_close(fixture,player.position):
+				elif action=="door_toggle" and not fixture.begins_with("window_") and survival.interiors.fixture(interior_site,fixture)=="open" and (interior.blocks_close(fixture,player.position) or interior_encounter.blocks_close(interior,fixture)):
 					survival.announce("Aparta el cuerpo del paso")
 				elif survival.interiors.operate_fixture(interior_site,fixture,action):
 					var state: String = survival.interiors.fixture(interior_site,fixture)
@@ -1001,6 +1050,7 @@ func step_interior(delta: float) -> void:
 		var fixture_hint: String = interior.nearby_fixture(player.position,player)
 		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
+		if not interior_encounter.members.is_empty(): status.text += " · Infectados: %d"%interior_encounter.members.size()
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -1153,7 +1203,7 @@ func _input(event: InputEvent) -> void:
 		desktop_fire_held = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or is_instance_valid(interior) or not is_instance_valid(survival_hud): return
+	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or changing_interior or not is_instance_valid(survival_hud): return
 	if survival_hud.bag.visible or (world_map!=null and world_map.visible): return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 		desktop_fire_held = true

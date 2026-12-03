@@ -190,7 +190,7 @@ func job_of(actor_id: String) -> String:
 	return str(roster.assignment(actor_id).get("job",""))
 
 
-func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable()) -> Dictionary:
+func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable(),excluded: Dictionary = {}) -> Dictionary:
 	var best: Dictionary = {}
 	var distance: float = 81.0
 	var first: Vector2i = Grid.cell_at(p-Vector2.ONE*9.0)
@@ -200,6 +200,7 @@ func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable())
 			var cell = Vector2i(x,y)
 			if not world.active.has(cell): continue
 			for id in world.active[cell].zombies:
+				if excluded.has(id): continue
 				var actor: Dictionary = world.active[cell].zombies[id]
 				var d: float = p.distance_squared_to(actor.position)
 				if d<distance and (not visible.is_valid() or bool(visible.call(actor.position))):
@@ -289,7 +290,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		if realistic:
 			var facing: Vector2 = actor.get("facing",Vector2.ZERO)
 			visible = func(target: Vector2) -> bool: return HumanSenses.sees(p,target,facing,line)
-		var threat: Dictionary = nearest_threat(world,p,visible)
+		var threat: Dictionary = nearest_threat(world,p,visible,context.get("interior_reserved",{}))
 		if profiler!=null: timing = profiler.mark("ai.human.zombie_search",timing)
 		var enemy: Dictionary = factions.nearest_enemy(actor,active,entity_index.query(p,9.0),visible)
 		if profiler!=null: profiler.mark("ai.human.enemy_search",timing)
