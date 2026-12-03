@@ -1,4 +1,5 @@
 extends RefCounted
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Incidents = preload("res://scripts/open_world/simulation/building_incidents.gd")
 const Expeditions = preload("res://scripts/open_world/simulation/road_expeditions.gd")
 const Clock = preload("res://scripts/open_world/simulation/world_clock.gd")
@@ -21,11 +22,22 @@ func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},o
 		if world.profile!=null and world.profile.population_revision>=3 and tick%12==1:
 			var bounds: Rect2i = world.profile.bounds
 			var index: int = tick/12
-			var cell := bounds.position+Vector2i(posmod(hash([world.world_seed,index,0x143a]),bounds.size.x),posmod(hash([world.world_seed,index,0x143b]),bounds.size.y))
+			var cell: Vector2i = autonomous_cell(bounds,world.world_seed,index)
 			humans.seed_remote(world,cell)
 		remote.tick(world,humans,tick,journal,budget)
 		incidents.tick(world,humans.supplies,tick,journal,camps,occupied)
 		expeditions.tick(world,humans.supplies,tick,fposmod(8.0+float(tick)*24.0/1200.0,24.0),journal)
+
+## Serpentine permutation covers the entire finite map once per cycle.
+## Adjacent sectors initialize together rather than isolated random islands.
+static func autonomous_cell(bounds: Rect2i,seed_value: int,index: int) -> Vector2i:
+	var count: int = bounds.get_area()
+	var offset: int = posmod(hash([seed_value,0x15ab]),count)
+	var slot: int = posmod(index+offset,count)
+	var row: int = slot/bounds.size.x
+	var column: int = slot%bounds.size.x
+	if row%2==1: column = bounds.size.x-1-column
+	return bounds.position+Vector2i(column,row)
 
 func snapshot() -> Dictionary:
 	return {"version":1,"seconds":clock.seconds,"debt":clock.debt,"cursor":remote.cursor,"events":journal.events.duplicate(true),"event_total":journal.total,"expeditions":expeditions.snapshot(),"incidents":incidents.snapshot()}

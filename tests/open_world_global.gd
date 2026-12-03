@@ -1,4 +1,5 @@
 extends SceneTree
+const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
@@ -89,5 +90,30 @@ func run() -> void:
 	global_sim.step(world,humans,1.0)
 	check(global_sim.remote.last_processed<=2 and global_sim.remote.last_scanned<=8,"bounded scheduling")
 	check(global_sim.snapshot().seconds==global_sim.clock.seconds,"global snapshot")
+	var finite = WorldModel.new(194,0,12)
+	var order: Dictionary = {}
+	for i in range(finite.profile.bounds.get_area()):
+		var next: Vector2i = GlobalSimulation.autonomous_cell(finite.profile.bounds,194,i)
+		check(finite.permits(next) and not order.has(next),"autonomous finite permutation")
+		order[next] = true
+	for x in range(3):
+		finite.load_cell(Vector2i(x,0))
+		finite.active[Vector2i(x,0)].zombies.clear()
+		finite.unload_cell(Vector2i(x,0))
+	var traveler: Dictionary = Traits.create(194,"traveler",Vector2(16,16),Vector2(16,16),"team")
+	var stock: Dictionary = {"building:2:0:0":{"food":3,"water":2}}
+	Mission.assign(traveler,"building:2:0:0","water",Vector2(80,16))
+	check(Mission.valid_record(traveler.supply_mission,stock),"persistent valid objective")
+	check(Mission.next_cell(finite,Vector2i.ZERO,Vector2i(2,0))==Vector2i.RIGHT,"multi-cell route")
+	var at: Vector2i = Vector2i.ZERO
+	for i in range(50):
+		at = Mission.advance_remote(finite,traveler,at,traveler.supply_mission,1.0)
+	check(at==Vector2i(2,0) and traveler.position.distance_to(Vector2(80,16))<1.0,"actual movement across remote cells")
+	var prior: int = traveler.water
+	check(Mission.complete(traveler,stock) and stock["building:2:0:0"].water==1 and traveler.water==prior+1 and not traveler.has("supply_mission"),"mission conserves stock and identity")
+	check(not Mission.complete(traveler,stock),"no repeated collection")
+	var quiet = GlobalSimulation.new()
+	quiet.expeditions.tick(finite,Humans.new(194,finite.profile).supplies,100,12.0,quiet.journal)
+	check(quiet.expeditions.trips.is_empty(),"new worlds do not spawn anonymous caravans")
 	print("Open world global: %d checks, %d failures" % [checks,failures])
 	quit(0 if failures==0 else 1)

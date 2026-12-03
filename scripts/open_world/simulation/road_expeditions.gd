@@ -18,6 +18,9 @@ var next_departure: int = 0
 func tick(world: World,stock: Sites,now: int,hour: float,journal: Journal) -> void:
 	for kind in trips.keys():
 		progress_trip(kind,stock,now,journal)
+	# Older trips finish, but new autonomous worlds use actual survivor IDs
+	# instead of the old anonymous two-person presentation groups.
+	if world.profile!=null and world.profile.population_revision>=3: return
 	if now<next_departure: return
 	next_departure = now+DEPARTURE_INTERVAL
 	remember_sites(world,stock)

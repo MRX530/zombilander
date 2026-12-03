@@ -1,5 +1,6 @@
 extends RefCounted
 ## Data-only evolution of previously loaded cells. No scene nodes or new populations.
+const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const Policy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
@@ -94,12 +95,42 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 		else:
 			a.task = "scavenge"
 		var resource: String = "water" if a.thirst>=a.hunger else "food"
+		var autonomous: bool = humans.shelter_enabled()
+		if autonomous:
+			var hour: float = fposmod(8.0+float(now)*24.0/1200.0,24.0)
+			var home_site: String = ""
+			if Grid.cell_at(a.home)==cell and Policy.wants_shelter(a,hour) and zombies.is_empty():
+				for building in world.generate(cell).buildings:
+					if building.kind!="church" and a.home.distance_to(preload("res://scripts/open_world/survivors/supply_sites.gd").entrance(building))<=1.4:
+						home_site = building.id
+						break
+				if not home_site.is_empty():
+					a.position = a.position.move_toward(a.home,elapsed*1.65)
+					if a.position.distance_to(a.home)<1.05:
+						a["sheltered_site"] = home_site
+						a.task = "rest"
+					continue
+			var m: Dictionary = Mission.current(a,humans.supplies.stores)
+			if m.is_empty() and a[resource]==0 and stock_id(humans,cell,resource)=="" and zombies.is_empty():
+				m = Mission.plan_remote(world,humans,a,cell,resource)
+				if not m.is_empty(): journal.record(now,"supply_mission",cell,{"id":id,"site":m.site,"resource":resource})
+			if not m.is_empty() and zombies.is_empty():
+				var destination: Vector2i = Mission.advance_remote(world,a,cell,m,elapsed)
+				if destination!=cell:
+					if not humans.dormant.has(destination): humans.dormant[destination] = {}
+					humans.dormant[destination][id] = a
+					people.erase(id)
+					processed_people.erase(id)
+					journal.record(now,"human_migration",cell,{"id":id,"to":destination})
+				elif Mission.complete(a,humans.supplies.stores):
+					journal.record(now,"supply_mission_completed",cell,{"id":id,"site":m.site,"resource":m.resource})
+				continue
 		if a[resource]==0:
 			var site: String = stock_id(humans,cell,resource)
 			if site!="":
 				humans.supplies.stores[site][resource] -= 1
 				a[resource] += 1
-			else:
+			elif not autonomous:
 				var target: Vector2i = neighbor(world,humans,cell,id,now,resource)
 				if target!=cell and elapsed>=1.0:
 					if not humans.dormant.has(target): humans.dormant[target] = {}

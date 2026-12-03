@@ -1,5 +1,6 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
+const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
 const PopulationPolicy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 const Strategy = preload("res://scripts/open_world/factions/collective_strategy.gd")
@@ -493,6 +494,12 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			if cooperative and threat.is_empty() and str(assignment.get("job",actor.role))=="medic" and float(actor.cooldown)<=0.0:
 				var assistance: Dictionary = cooperation.patient(actor,active,entity_index,factions.diplomacy)
 				if not assistance.is_empty() and (float(actor.hunger)<90.0 and float(actor.thirst)<90.0): decision = assistance
+			if shelter_enabled() and threat.is_empty() and not PopulationPolicy.wants_shelter(actor,float(context.get("hour",12.0))):
+				var mission: Dictionary = Mission.current(actor,supplies.stores)
+				if not mission.is_empty() and supplies.active.has(mission.site) and decision.task not in ["rest","return_home","fight","flee","assist"]:
+					decision = {"task":"scavenge","goal":mission.goal,"site":mission.site,"resource":mission.resource}
+				elif decision.task=="scavenge" and mission.is_empty():
+					Mission.assign(actor,decision.site,decision.resource,decision.goal)
 			if stagger: scheduler.remember(id,decision)
 		else:
 			if profiler!=null: timing = profiler.mark("ai.human.cached_decision",timing)
@@ -540,7 +547,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			Needs.rest(actor,dt)
 		elif actor.task=="scavenge" and p.distance_to(actor.goal)<1.0:
 			var resource: String = decision.resource
-			if supplies.take(decision.site,resource): actor[resource] += 1
+			if supplies.take(decision.site,resource):
+				actor[resource] += 1
+				if actor.get("supply_mission",{}).get("site","")==decision.site and actor.supply_mission.resource==resource: actor.erase("supply_mission")
 			if stagger: scheduler.invalidate(id)
 		elif actor.task=="fight" and not bool(threat.get("remembered",false)) and p.distance_to(threat_position)<=Combat.REACH and (not line.is_valid() or bool(line.call(p,threat_position))):
 			if pending_strikes.has(id):

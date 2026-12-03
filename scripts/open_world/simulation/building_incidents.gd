@@ -26,9 +26,18 @@ func tick(world: World,stock: Sites,now: int,journal: Journal,camps: Dictionary,
 	if Weather.weather_at(world.world_seed,now)>=2: return
 	var selected := ""
 	var ranking: int = 0
-	for site in stock.active:
+	var candidates: Dictionary = stock.active
+	if world.profile!=null and world.profile.population_revision>=3:
+		candidates = {}
+		var known: Array[Vector2i] = world.state.known_cells
+		for i in range(mini(8,known.size())):
+			var cell: Vector2i = known[posmod(hash([world.world_seed,now,i,0x155f]),known.size())]
+			for building in world.generate(cell).buildings:
+				if building.kind in ["shop","warehouse"] and stock.stores.has(building.id):
+					candidates[building.id] = {"cell":cell,"kind":building.kind,"position":Sites.entrance(building)}
+	for site in candidates:
 		if site==occupied or camps.has(site) or records.has(site): continue
-		var entry: Dictionary = stock.active[site]
+		var entry: Dictionary = candidates[site]
 		if entry.get("kind","") not in ["shop","warehouse"]: continue
 		var goods: Dictionary = stock.stores[site]
 		if int(goods.get("food",0))+int(goods.get("wood",0))+int(goods.get("cloth",0))<3: continue
@@ -37,7 +46,7 @@ func tick(world: World,stock: Sites,now: int,journal: Journal,camps: Dictionary,
 			selected = site
 			ranking = rank
 	if selected.is_empty(): return
-	var source: Dictionary = stock.active[selected]
+	var source: Dictionary = candidates[selected]
 	active_site = selected
 	records[selected] = {"cell":source.cell,"entrance":source.position,"started":now,"burned":false}
 	journal.record(now,"building_fire",source.cell,{"site":selected})
