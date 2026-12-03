@@ -29,7 +29,7 @@ func run() -> void:
 	game.audio_feedback.ambience(true,3,1.0)
 	check(game.audio_feedback.rain.volume_db> -35.0,"storm audio")
 	game.set_paused(true)
-	check(game.audio_feedback.wind.stream_paused,"pause freezes audio")
+	check(game.audio_feedback.paused and (game.audio_feedback.wind.stream_paused if game.audio_feedback.playback_enabled else not game.audio_feedback.wind.playing),"pause freezes audio; headless does not mix sound")
 	var audio_cursor: int = game.audio_feedback.cursor
 	game.audio_feedback.play_effect("hit")
 	check(game.audio_feedback.cursor==audio_cursor,"no new one-shots while paused")

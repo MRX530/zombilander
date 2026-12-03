@@ -360,6 +360,15 @@ func warm_stream_assets(graphical: bool) -> void:
 		anchor.free()
 
 func _exit_tree() -> void:
+	# Inactive floors are detached Nodes, not RefCounted resources. The scene
+	# tree only destroys attached children; explicitly dispose of cached floors
+	# on quit/reload, without mutating the abandoned world or its saved stock.
+	for entry in floor_cache.values():
+		var room: Node3D = entry.room
+		if is_instance_valid(room) and room.get_parent()==null: room.free()
+	floor_cache.clear()
+	interior_encounter = null
+	interior = null
 	var view: Viewport = get_viewport()
 	if is_instance_valid(view):
 		view.scaling_3d_scale = previous_scale

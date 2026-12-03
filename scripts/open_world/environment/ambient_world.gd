@@ -156,6 +156,7 @@ func step_inside(delta: float,room: Node3D,player: Vector3,travel: float,hour: f
 	weather = Conditions.weather_at(seed_value,seconds)
 	var exposure: float = 0.0
 	for id in ["window_left","window_right"]:
+		if not room.fixture_nodes.has(id): continue
 		var state: String = room.fixture_nodes[id].state
 		exposure += float(state in ["open","broken"])*0.5
 	if room.entrance_state in ["open","broken"]: exposure = maxf(exposure,0.35)
@@ -169,6 +170,7 @@ func step_inside(delta: float,room: Node3D,player: Vector3,travel: float,hour: f
 	if inside_event_clock<=0.0:
 		inside_event_clock = rng.randf_range(5.0,11.0)
 		var id: String = "window_left" if rng.randf()<0.5 else "window_right"
-		var point: Vector3 = room.fixture_nodes[id].at
+		var entry: Vector2 = room.entry_point()
+		var point: Vector3 = room.fixture_nodes.get(id,{}).get("at",Vector3(entry.x,0,entry.y))
 		var cue: String = "indoor_drip" if weather>=2 else ("creak" if room.room_kind=="house" else "indoor_rattle")
 		audio.play_at(cue,room.to_global(point+Vector3.UP*0.65),-25.0)

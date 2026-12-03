@@ -11,8 +11,11 @@ var rain: AudioStreamPlayer
 var drone: AudioStreamPlayer
 var rng = RandomNumberGenerator.new()
 var paused: bool = false
+# Headless simulation exercises routing and state without a physical audio device.
+var playback_enabled: bool = true
 
 func _ready() -> void:
+	playback_enabled = DisplayServer.get_name()!="headless"
 	streams["swing"] = make_sound(0.13,180.0,75.0,0.50)
 	streams["hit"] = make_sound(0.09,110.0,55.0,0.70)
 	streams["hurt"] = make_sound(0.15,210.0,90.0,0.45)
@@ -67,7 +70,7 @@ func play_effect(kind: String) -> void:
 	cursor = (cursor+1)%voices.size()
 	voice.stream = streams[kind]
 	voice.pitch_scale = rng.randf_range(0.92,1.08)
-	voice.play()
+	if playback_enabled: voice.play()
 
 func play_at(kind: String,pos: Vector3,volume: float = -12.0) -> void:
 	if paused or not streams.has(kind) or spatial.is_empty(): return
@@ -77,14 +80,14 @@ func play_at(kind: String,pos: Vector3,volume: float = -12.0) -> void:
 	voice.volume_db = volume
 	voice.stream = streams[kind]
 	voice.pitch_scale = rng.randf_range(0.9,1.1)
-	voice.play()
+	if playback_enabled: voice.play()
 
 func loop_voice(stream: AudioStreamWAV,db: float) -> AudioStreamPlayer:
 	var voice = AudioStreamPlayer.new()
 	voice.stream = stream
 	voice.volume_db = db
 	add_child(voice)
-	voice.play()
+	if playback_enabled: voice.play()
 	return voice
 
 func make_ambience(kind: int) -> AudioStreamWAV:
@@ -164,3 +167,18 @@ func make_nature(kind: int) -> AudioStreamWAV:
 	stream.mix_rate = RATE
 	stream.data = data
 	return stream
+
+## Release voices and their stream references on both scene changes and quit.
+func _exit_tree() -> void:
+	paused = true
+	for voice in voices:
+		voice.stop()
+		voice.stream = null
+	for voice in spatial:
+		voice.stop()
+		voice.stream = null
+	for voice in [wind,rain,drone]:
+		if is_instance_valid(voice):
+			voice.stop()
+			voice.stream = null
+	streams.clear()
