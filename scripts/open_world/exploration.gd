@@ -932,6 +932,7 @@ func step_interior(delta: float) -> void:
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
 	var nearby: Dictionary = interior.nearest(player.position)
+	interior.highlight(nearby)
 	if queued_action!="":
 		var action: String = queued_action
 		queued_action = ""

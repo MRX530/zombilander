@@ -30,3 +30,6 @@ ambientCG (Lennart Demes and contributors): Grass004, Ground037, Asphalt012, htt
 
 ### GFX08 — vehicles and architecture (CC0)
 Kenney Car Kit 3.1 (truck, sedan, delivery, detached door, bumper and tire), https://kenney.nl/assets/car-kit ; CC0 https://creativecommons.org/publicdomain/zero/1.0/ . Original license and models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6; checksum verification in tools/fetch_vehicles.py. Additional ambientCG CC0 architectural materials (Planks039, Plaster003, Bricks097, Metal063) sourced as 1K JPG copies from the same pinned repository; hashes in tools/fetch_surface_materials.py. All free; runtime grading and normalization only.
+
+### INT01 — Kenney Furniture Kit 2.1 (CC0)
+https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomain/zero/1.0/ . 20 models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6, original license retained in assets/models/furniture_cc0. Runtime fit and color grading only.
