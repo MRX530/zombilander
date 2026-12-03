@@ -1,0 +1,49 @@
+name: Vendor exact locally tested scene 14
+on:
+  push:
+    branches: ['art/scene14-asset-lab']
+    paths: ['.github/workflows/scene14-vendor.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: art/scene14-asset-lab
+      - uses: actions/download-artifact@v4
+        with:
+          name: scene14-cc0-candidates
+          run-id: 47194897472
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: /tmp/scene14
+      - name: Verify exact assets and apply locally tested patch
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cd /tmp/scene14
+          echo 'efb2343b01c03100eb0d3763d87bcd399c78638e822d71749a316628ec2d8c21  manifest.json' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p assets/models/scene14_cc0
+          cp -a /tmp/scene14/. assets/models/scene14_cc0/
+          python3 tools/fetch_scene14.py --verify-only
+          base64 -d tools/scene14-tested.patch.b64 | gzip -d > /tmp/scene14-tested.patch
+          git apply --check /tmp/scene14-tested.patch
+          git apply /tmp/scene14-tested.patch
+          cat <<'HASHES' | sha256sum -c -
+          bbfd7703473232f6d327a483b978a6076a8dbbb77c0a7ebbdaea947250c2072a  scripts/open_world/terrain/scene14_assets.gd
+          309ba08ffc5bdb632b13d138c73c6c25687aa724d512b6e28069c10a1d656f5e  scripts/open_world/terrain/scenery_assets.gd
+          0c8cdd576ed464cc822d9bb658c01363607d33d4f086a80e82252455ec345c6c  scripts/open_world/terrain/ground_cover_visual.gd
+          f8c824ef6f4df2d37d72a68b6dfcf511b3dd1b2c6fa8e4522d20417024772cb2  scripts/open_world/terrain/roadside_visual.gd
+          71bc41bb2e698f37e54ab3d9918a52e74f2ad17123e6adc3404800237b998875  shaders/open_world_leaf_tint.gdshader
+          fe8ca22c4905451ca831027f285cb71630f23408e6816e359a0844759e3d93e9  tests/scene14_assets.gd
+          b57015454ed9a437b8ff218f48019d6a719f07970f30ab8da379cd90f331c5dc  assets/models/scene14_cc0/CREDITS.md
+          HASHES
+          git add assets/models/scene14_cc0 scripts/open_world/terrain/scene14_assets.gd scripts/open_world/terrain/scenery_assets.gd scripts/open_world/terrain/ground_cover_visual.gd scripts/open_world/terrain/roadside_visual.gd shaders/open_world_leaf_tint.gdshader tests/scene14_assets.gd
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Scene 14: integrate verified photographic CC0 assets and broader tree geometry'
+          git push origin HEAD:refs/heads/art/scene14-asset-lab
