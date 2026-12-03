@@ -67,16 +67,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			var curb: float = roads.centerline(1,0,door.x)+signf(door.y-roads.centerline(1,0,door.x))*5.5
 			if absf(curb-door.y)>0.35:
 				path(chunk,field,origin,door.x,minf(curb,door.y),maxf(curb,door.y),1.15)
-		if descriptor.kind in ["shop","church"]:
-			var front: Vector2 = descriptor.facing
-			var ground_position: Vector2 = descriptor.position+front*(float(descriptor.door_depth)+0.08)
-			var sign := Label3D.new()
-			sign.text = "COLMADO LAS PALMAS" if descriptor.kind=="shop" else "IGLESIA LAS PALMAS"
-			sign.font_size = 36
-			sign.pixel_size = 0.009
-			sign.position = Vector3(ground_position.x-origin.x,float(descriptor.floor_y)+2.80,ground_position.y-origin.y)
-			sign.rotation.y = descriptor.yaw
-			chunk.add_child(sign)
+
 
 	for area in ResidentialYards.patios(cell,data,roads):
 		surface(chunk,field,origin,area,Color("#928a78"),0.058)

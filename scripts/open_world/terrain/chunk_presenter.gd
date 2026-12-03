@@ -414,7 +414,7 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 		var size: Vector3 = SCALE.dimensions(descriptor.kind,descriptor.variant)
 		assembly.block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.z),Color("#776c58"),true)
 		assembly.apply_world_finish()
-		if descriptor.kind in ["house","shop","warehouse"]:
+		if descriptor.kind in ["house","shop","warehouse","church","clinic","school"]:
 			var detail = ArchitectureDetail.new()
 			assembly.add_child(detail)
 			detail.setup(descriptor,true)

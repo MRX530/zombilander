@@ -173,15 +173,6 @@ func setup(data: Dictionary) -> void:
 			window(front,depth,sign_value*width*0.27,1.42,width*0.25,1.36,variant==1)
 		facade(front,depth+0.22,0,h-0.33,width*0.90,0.50,0.18,Color("#70654a"))
 		facade(front,depth+0.40,0,h-0.76,width*0.90,0.10,0.65,Color("#525a4e"))
-		var label = Label3D.new()
-		label.text = ["COLMADO","FARMACIA","FERRETERÍA"][variant]
-		label.font_size = 64
-		label.pixel_size = 0.006
-		label.modulate = Color("#e4d8b5")
-		label.outline_size = 0
-		label.position = Vector3(front.x*(depth+0.34),h-0.33,front.y*(depth+0.34))
-		label.rotation.y = atan2(front.x,front.y)
-		add_child(label)
 	else:
 		for sign_value in [-1.0,1.0]:
 			window(front,depth,sign_value*width*0.29,1.52,0.86,0.90,style%2==0)

@@ -50,6 +50,20 @@ func apply_world_finish() -> void:
 			if paint!=null:
 				mesh.material_override = paint
 				continue
+		# Reuse folded metal roof geometry for the church, including its tower
+		# cap. Only visuals change; retain the original structural colliders.
+		if kind=="church" and (mesh.mesh is PrismMesh or tint==Color("#726b51")):
+			var nave: bool = mesh.mesh is PrismMesh
+			var size: Vector3 = mesh.mesh.size if nave else mesh.scale
+			var authored := ResidentialRoofs.roof(Vector3(size.z,size.y,size.x) if nave else size,3 if nave else 1)
+			if authored!=null:
+				authored.position = mesh.position-Vector3.UP*size.y*0.5
+				if nave: authored.rotation.y = PI*0.5
+				authored.set_meta("public_roof",true)
+				add_child(authored)
+				remove_child(mesh)
+				mesh.free()
+				continue
 		if kind=="house" and mesh.mesh is PrismMesh:
 			var size: Vector3 = mesh.mesh.size
 			var roof_style: int = ResidentialRoofs.style_for(str(get_meta("building_id","")))

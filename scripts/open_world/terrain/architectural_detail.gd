@@ -1,6 +1,7 @@
 extends Node3D
 ## Shared facade kit. All pieces grouped into a bounded set of MultiMeshes;
 ## decorative relief does not alter parcel or collision geometry.
+const Public = preload("res://scripts/open_world/terrain/public_facades.gd")
 const Sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
@@ -8,11 +9,11 @@ static var cube: BoxMesh
 static var materials: Dictionary = {}
 var groups: Dictionary = {}
 var part_count: int = 0
-const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764"),"damp":Color("#676d59"),"repair":Color("#948779")}
+const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764"),"damp":Color("#676d59"),"repair":Color("#948779"),"ochre":Color("#aa8456"),"sage":Color("#648d7a"),"rust":Color("#9b6852"),"slate":Color("#687b80"),"stone":Color("#b4a995")}
 static func material(key: String) -> Material:
 	if materials.has(key): return materials[key]
 	var tint: Color = PALETTE[key]
-	var tex: String = {"trim":"plaster_worn","wood":"wood_planks","metal":"metal","cement":"plaster_worn","brick":"brick","damp":"plaster_worn","repair":"brick"}.get(key,"")
+	var tex: String = {"trim":"plaster_worn","wood":"wood_planks","metal":"metal","cement":"plaster_worn","brick":"brick","damp":"plaster_worn","repair":"brick","ochre":"metal","sage":"metal","rust":"metal","slate":"metal","stone":"plaster_worn"}.get(key,"")
 	var value: StandardMaterial3D = Photo.architecture(tex,tint,1.4) if tex!="" else null
 	if value==null:
 		value = StandardMaterial3D.new()
@@ -21,10 +22,11 @@ static func material(key: String) -> Material:
 	materials[key] = value
 	return value
 
-func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0,pitch: float = 0.0) -> void:
+func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0,pitch: float = 0.0,roll: float = 0.0) -> void:
 	if part_count>=150: return
 	if not groups.has(key): groups[key] = []
-	var basis: Basis = Basis(Vector3.UP,yaw).scaled(size) if pitch==0.0 else Basis(Vector3.RIGHT,pitch)*Basis.from_scale(size)
+	var basis: Basis = Basis(Vector3.UP,yaw)*Basis.from_scale(size) if pitch==0.0 else Basis(Vector3.RIGHT,pitch)*Basis.from_scale(size)
+	if roll!=0.0: basis = Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,roll)*Basis.from_scale(size)
 	groups[key].append(Transform3D(basis,at))
 	part_count += 1
 
@@ -40,6 +42,39 @@ func opening(x: float,y: float,z: float,w: float,h: float,grille: bool) -> void:
 		for i in range(1,5):
 			piece("metal",Vector3(x-w*0.5+w*float(i)/5.0,y,z+0.085),Vector3(0.022,h,0.028))
 
+func sign_text(value: String,at: Vector3,width: float,height: float) -> void:
+	var label := Label3D.new()
+	label.text = value
+	label.position = at
+	label.font_size = 48
+	label.pixel_size = minf(height/48.0,width/(maxi(1,value.length())*29.0))
+	label.modulate = Color("#eee4cb")
+	label.outline_size = 1
+	label.double_sided = false
+	add_child(label)
+	set_meta("landmark_sign",value)
+
+func arch_ring(at: Vector3,radius: float,thickness: float,yaw: float) -> void:
+	# A segmented voussoir ring, each stone following the arch tangent.
+	for i in range(12):
+		var angle: float = (i+0.5)*PI/12.0
+		var center := Vector3(cos(angle),sin(angle),0)*(radius+thickness*0.5)
+		piece("stone",at+center.rotated(Vector3.UP,yaw),Vector3((radius+thickness*0.5)*PI/12.0*0.98,thickness,0.11),yaw,0.0,angle+PI*0.5)
+
+func arch_window(at: Vector3,width: float,straight: float,yaw: float) -> void:
+	var depth := Vector3(0,0,0.06).rotated(Vector3.UP,yaw)
+	piece("dark",at+Vector3.UP*straight*0.5,Vector3(width,straight,0.065),yaw)
+	for s in [-1.0,1.0]:
+		var x := Vector3(s*(width*0.5+0.065),straight*0.5,0).rotated(Vector3.UP,yaw)
+		piece("stone",at+x+depth,Vector3(0.13,straight,0.10),yaw)
+	piece("glass",at+Vector3.UP*straight*0.5+depth,Vector3(width-0.12,straight-0.08,0.05),yaw)
+	for i in range(6):
+		var x: float = (i+0.5)*width/6.0-width*0.5
+		var rise: float = sqrt(maxf(0.0,width*width*0.25-x*x))
+		piece("dark",at+Vector3(x,straight+rise*0.5,0).rotated(Vector3.UP,yaw),Vector3(width/6.0+0.003,rise,0.07),yaw)
+	arch_ring(at+Vector3.UP*straight,width*0.5,0.13,yaw)
+	piece("metal",at+Vector3.UP*straight*0.5+depth*1.5,Vector3(0.045,straight,0.05),yaw)
+
 func setup(data: Dictionary,canonical: bool) -> void:
 	var profile: Dictionary = Architecture.describe(data)
 	var w: float = profile.width
@@ -48,6 +83,10 @@ func setup(data: Dictionary,canonical: bool) -> void:
 	var kind: String = data.kind
 	var style: int = posmod(hash(data.id),6)
 	if not canonical: rotation.y = profile.yaw
+	if kind in ["church","school"]:
+		Public.decorate(self,data,profile)
+		finish_batches()
+		return
 	var z: float = d*0.5+0.045
 	var door: Vector2 = profile.door
 	# No visual obstruction across the entrance. Frame, hinges, threshold.
@@ -57,6 +96,11 @@ func setup(data: Dictionary,canonical: bool) -> void:
 			piece("metal",Vector3(s*(door.x*0.5+0.015),y,z+0.06),Vector3(0.07,0.14,0.035))
 	piece("trim",Vector3(0,door.y+0.055,z),Vector3(door.x+0.22,0.11,0.12))
 	piece("cement",Vector3(0,0.035,z+0.06),Vector3(door.x+0.25,0.07,0.25))
+	if kind in ["shop","warehouse","clinic"]:
+		Public.decorate(self,data,profile)
+		set_meta("weathered_facades",true)
+		finish_batches()
+		return
 	if profile.paired:
 		for s in [-1.0,1.0]:
 			opening(s*float(profile.window_offset),profile.window_y,z,profile.window_width,profile.window_height,style%2==0)
@@ -164,6 +208,9 @@ func setup(data: Dictionary,canonical: bool) -> void:
 			if style%3==1:
 				piece("repair",Vector3(wall_x,0.77,-d*0.22),Vector3(0.022,0.64,minf(1.25,d*0.22)))
 		set_meta("weathered_facades",true)
+	finish_batches()
+
+func finish_batches() -> void:
 	if cube==null: cube = BoxMesh.new()
 	for key in groups:
 		var mm := MultiMesh.new()
