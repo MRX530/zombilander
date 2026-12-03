@@ -45,6 +45,10 @@ var gait_running: bool = false
 var gait_walk_reference: float = 2.0
 var gait_run_reference: float = 4.0
 var gait_calibrated: bool = false
+var world_gait: bool = false
+var cloth_indices: Array[int] = []
+static var gait_cache: Dictionary = {}
+const CLOTH_TINTS = [Color.WHITE,Color("#a6b5a3"),Color("#b4a08c"),Color("#91a1b4")]
 static var ink_pass: ShaderMaterial
 var animation_debt: float = 0.0
 var imported_weapon: Node3D
@@ -131,6 +135,12 @@ func configure(is_zombie: bool,variant_id: int = 0,realistic: bool = false,human
 					material.vertex_color_use_as_albedo = false
 					material.metallic_specular = 0.12
 				piece.set_surface_override_material(i,material)
+				if realistic_human:
+					var label: String = original.resource_name.to_lower()
+					for word in ["cargo", "singlet", "tank top", "backpack", "pouches"]:
+						if label.contains(word):
+							cloth_indices.append(mesh_materials.size())
+							break
 				mesh_materials.append(material)
 				original_tints.append(material.albedo_color)
 	var bones = model.find_children("*","Skeleton3D",true,false)
@@ -174,7 +184,14 @@ func set_variant(index: int) -> void:
 	var tints = [Color("#c6c8bb"),Color("#b1c4b1"),Color("#c8b5a1"),Color("#a9b9c7"),Color("#a3b09b"),Color("#c0b2a0"),Color("#8eaaa1"),Color("#ae9a92")]
 	var tint: Color = Color.WHITE if realistic_infected or realistic_human else tints[posmod(index,tints.size())]
 	for i in range(mesh_materials.size()):
-		mesh_materials[i].albedo_color = original_tints[i]*tint
+		var clothing: Color = CLOTH_TINTS[posmod(index,4)] if realistic_human and cloth_indices.has(i) else tint
+		mesh_materials[i].albedo_color = original_tints[i]*clothing
+
+## Shared open-world NPC asset selection; horde models remain unchanged.
+func configure_world_human(index: int) -> bool:
+	if not configure(false,index,false,true): return false
+	calibrate_explorer_gait()
+	return true
 
 ## Open-world player only. Existing skinning, animation and grip transforms
 ## are unchanged. Do not duplicate NPC render passes or shared source materials.
@@ -209,8 +226,16 @@ func calibrate_explorer_gait() -> void:
 	if gait_calibrated: return
 	gait_calibrated = true
 	if animator==null or skeleton==null: return
-	gait_walk_reference = measure_gait(walk_clip,2.0)
-	gait_run_reference = measure_gait(run_clip,4.0)
+	# All instances of an imported asset share the same normalized rig.
+	# Cache only measured scalar references, never mutable skeleton state.
+	if gait_cache.has(asset_path):
+		var cached: Vector2 = gait_cache[asset_path]
+		gait_walk_reference = cached.x
+		gait_run_reference = cached.y
+	else:
+		gait_walk_reference = measure_gait(walk_clip,2.0)
+		gait_run_reference = measure_gait(run_clip,4.0)
+		gait_cache[asset_path] = Vector2(gait_walk_reference,gait_run_reference)
 	if idle_clip!=&"":
 		animator.stop()
 		animator.speed_scale = 1.0
@@ -247,6 +272,16 @@ func animate_explorer(actual_speed: float,sprinting: bool,delta: float,committed
 	gait_speed = maxf(0.0,actual_speed)
 	# Hysteresis keeps a sprint at a stable clip while accelerating/braking.
 	gait_running = sprinting and gait_speed>(2.5 if gait_running else 3.35) or (gait_running and gait_speed>3.5)
+	animate(gait_speed>0.10,delta,clampf(gait_speed/3.2,0.1,1.8),committed_elapsed)
+
+## Actual planar movement in metres per second, not an arbitrary gait rate.
+## Small dead zone and hysteresis avoid idle/walk/run flicker near thresholds.
+func animate_world_actor(actual_speed: float,delta: float,committed_elapsed: float = -1.0) -> void:
+	world_gait = true
+	explorer_gait = true
+	gait_speed = clampf(actual_speed,0.0,6.5)
+	var threshold: float = 2.2 if zombie else 2.7
+	gait_running = gait_speed>(threshold-0.35 if gait_running else threshold)
 	animate(gait_speed>0.10,delta,clampf(gait_speed/3.2,0.1,1.8),committed_elapsed)
 
 func react_hit() -> void:
@@ -330,6 +365,11 @@ func animate(moving: bool, delta: float, pace: float = 1.0, committed_elapsed: f
 	if explorer_gait and moving and attack_timer<=0.0 and animator!=null and animator.current_animation in [walk_clip,run_clip]:
 		var phase: float = animator.current_animation_position/maxf(0.001,animator.current_animation_length)
 		roll = sin(phase*TAU)*blend*(0.027 if gait_running else 0.014)
+	# Authored NPC clips already contain body lean and sway; excessive
+	# whole-body rotation moves the planted feet off the ground.
+	if world_gait:
+		lean *= 0.30
+		roll *= 0.30
 	var twist = 0.0
 	if zombie:
 		if enemy_kind==1: lean += 0.16*blend

@@ -100,7 +100,7 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		body.set_meta("last_hp",float(actor.hp))
 		if population.attacks.has(id): visual.strike(0,Combat.WINDUP,0.40)
 		var planar_speed: float = Vector2(at.x-previous.x,at.z-previous.z).length()/maxf(delta,0.001)
-		visual.animate(moving,delta,clampf(planar_speed/1.8,0.35,1.8))
+		visual.animate_world_actor(planar_speed if moving else 0.0,delta)
 		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))
 
 func create_actor(variant: int) -> Node3D:
@@ -109,7 +109,7 @@ func create_actor(variant: int) -> Node3D:
 	add_child(body)
 	var visual := Visual.new()
 	body.add_child(visual)
-	visual.configure(false,variant)
+	visual.configure_world_human(variant)
 	var activity := Label3D.new()
 	activity.position.y = 2.05
 	activity.billboard = BaseMaterial3D.BILLBOARD_ENABLED

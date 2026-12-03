@@ -15,7 +15,9 @@ func sync(model: Model,terrain: Terrain,focus: Vector2,fraction: float,delta: fl
 			lead = model.sample(kind,fraction)
 			show_group = focus.distance_squared_to(lead.position)<=DISPLAY_RANGE*DISPLAY_RANGE and terrain.presented.has(Grid.cell_at(lead.position))
 		if not show_group:
-			for member in groups.get(kind,[]): member.hide()
+			for member in groups.get(kind,[]):
+				member.hide()
+				member.remove_meta("previous_world")
 			continue
 		if not groups.has(kind): groups[kind] = make_group(kind)
 		var group: Array = groups[kind]
@@ -28,7 +30,11 @@ func sync(model: Model,terrain: Terrain,focus: Vector2,fraction: float,delta: fl
 			node.position = Vector3(local.x,terrain.field.height_at(at.x,at.y),local.y)
 			node.rotation.y = atan2(-pose.heading.x,-pose.heading.y)
 			var actor: Visual = node.get_child(0)
-			actor.animate(true,delta,0.91)
+			var previous: Vector2 = node.get_meta("previous_world",at)
+			var speed: float = previous.distance_to(at)/maxf(delta,0.001)
+			node.set_meta("previous_world",at)
+			actor.animate_world_actor(speed,delta)
+			actor.apply_animation_lod(focus.distance_squared_to(at),delta)
 			node.show()
 			if i==0:
 				var label: Label3D = node.get_node("TravelNotice")
@@ -48,12 +54,15 @@ func make_group(kind: String) -> Array:
 		add_child(body)
 		var actor := Visual.new()
 		body.add_child(actor)
-		actor.configure(false,0 if kind==Model.TRADE and i==0 else i+1)
+		actor.configure_world_human(0 if kind==Model.TRADE and i==0 else i+1)
 		var cargo := MeshInstance3D.new()
 		cargo.mesh = sack
 		cargo.position = Vector3(0,1.16,0.24)
 		cargo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(cargo)
+		# The realistic rig already carries authored equipment. Avoid a cube
+		# intersecting its backpack or body; cargo counts remain in the label.
+		cargo.visible = not actor.realistic_human
 		if i==0:
 			var label := Label3D.new()
 			label.name = "TravelNotice"

@@ -13,6 +13,7 @@ func setup(variant: int = 0) -> void:
 	visual = Visual.new()
 	add_child(visual)
 	visual.configure(true,variant,true)
+	visual.calibrate_explorer_gait()
 	set_meta("variant",variant)
 
 func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_sq: float = 0.0,committed: bool = false,windup_left: float = -1.0,cooldown_left: float = -1.0) -> void:
@@ -38,7 +39,7 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 	if elapsed<0.0 and windup_left>=0.0 and visual.attack_timer>0.0: visual.cancel_strike()
 	if committed or attacking: rotation.y = target_rotation
 	# Population speed is measured, not an arbitrary constant gait rate.
-	visual.animate(moving,delta,clampf(planar_speed/1.4,0.15,1.15),elapsed)
+	visual.animate_world_actor(planar_speed if moving else 0.0,delta,elapsed)
 	visual.apply_animation_lod(distance_sq,delta,attacking or committed)
 	initialized = true
 

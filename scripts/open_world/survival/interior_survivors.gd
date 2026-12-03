@@ -40,7 +40,7 @@ func attach(humans,room,id: String,at: Vector2,resident: bool) -> String:
 	body.position = Vector3(at.x,0,at.y)
 	var visual := Visual.new()
 	body.add_child(visual)
-	visual.configure(false,posmod(hash(best),4))
+	visual.configure_world_human(posmod(hash(best),4))
 	var label := Label3D.new()
 	label.position.y = 1.95
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -220,5 +220,5 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		var facing: Vector2 = member.facing
 		body.rotation.y = rotate_toward(body.rotation.y,atan2(-facing.x,-facing.y),delta*6.0)
 		member.label.text = {"defend":"Defendiéndose","retreat":"Retirándose","search":"Buscando suministros","shelter":"En su refugio"}.get(member.mode,"Superviviente")
-		member.visual.animate(moving,delta,1.0)
+		member.visual.animate_world_actor(at.distance_to(p)/maxf(delta,0.001) if moving else 0.0,delta)
 		member.visual.apply_animation_lod(player.distance_squared_to(at),delta,attacking)
