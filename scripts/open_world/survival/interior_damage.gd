@@ -28,8 +28,8 @@ func live_rect(id: String) -> Rect2:
 func clear_position(room,id: String,offset: Vector2i,actors: Array[Vector2],proposed: Dictionary = {}) -> bool:
 	if absi(offset.x)>MAX_OFFSET or absi(offset.y)>MAX_OFFSET: return false
 	var rect: Rect2 = rect_at(props[id],offset)
-	if rect.position.x < -room.room_width*0.5+0.12 or rect.end.x > room.room_width*0.5-0.12 or rect.position.y < -3.84 or rect.end.y > 3.80: return false
-	if rect.intersects(Rect2(-0.95,2.75,1.9,1.25)): return false
+	if rect.position.x < -room.room_width*0.5+0.12 or rect.end.x > room.room_width*0.5-0.12 or rect.position.y < -room.room_depth*0.5+0.16 or rect.end.y > room.room_depth*0.5-0.20: return false
+	if rect.intersects(Rect2(-room.entrance_width*0.5-0.25,room.room_depth*0.5-1.25,room.entrance_width+0.50,1.25)): return false
 	if room.stair_landing.is_finite() and rect.grow(0.42).has_point(room.stair_landing): return false
 	for fixture_id in room.fixture_nodes:
 		if fixture_id.begins_with("window_"): continue
@@ -133,7 +133,7 @@ func target(room,origin: Vector2,direction: Vector2,reach: float,include_windows
 			if absf(point.x-at.x)>float(entry.width)*0.5 or absf(point.y-at.z)>0.065: continue
 			if entry.state in ["closed","barred"]:
 				return id if include_windows and id.begins_with("window_") else ""
-		if room.entrance_state in ["closed","barred"] and Rect2(-0.7,3.86,1.4,0.12).has_point(point): return ""
+		if room.entrance_state in ["closed","barred"] and room.entrance_rect().has_point(point): return ""
 		for obstacle in fixed:
 			if obstacle.has_point(point): return ""
 		for id in props:

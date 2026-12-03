@@ -27,8 +27,10 @@ static func choose_landing(room) -> Vector2:
 	routes.update(room)
 	# Front central corridor is intentionally kept free. Alternatives avoid
 	# furniture layouts and never create a stair through a solid partition.
-	for point in [ENTRY,Vector2(0,1.85),Vector2(-1.0,2.15),Vector2(1.0,2.15),Vector2(0,0.85),Vector2(-1.25,1.2),Vector2(1.25,1.2)]:
-		if routes.free_point(point,0.42) and not routes.path(Vector2(0,3.35),point).is_empty(): return point
+	var entry: Vector2 = room.entry_point()
+	for offset in [Vector2(0,-1.0),Vector2(0,-1.5),Vector2(-1.0,-1.2),Vector2(1.0,-1.2),Vector2(0,-2.5),Vector2(-1.25,-2.0),Vector2(1.25,-2.0)]:
+		var point: Vector2 = entry+offset
+		if routes.free_point(point,0.42) and not routes.path(entry,point).is_empty(): return point
 	return Vector2.INF
 
 static func spawn(_room,routes,landing: Vector2,occupied: Callable) -> Vector2:

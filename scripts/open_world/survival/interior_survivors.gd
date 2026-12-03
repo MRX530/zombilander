@@ -12,7 +12,8 @@ var clock: float = 0.0
 
 func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or room.entrance_state not in ["open","broken"]: return ""
-	if player.distance_to(ENTRY)<0.85 or encounter.occupied(ENTRY,0.85) or occupied(ENTRY,0.85): return ""
+	var entry: Vector2 = room.entry_point()
+	if player.distance_to(entry)<0.85 or encounter.occupied(entry,0.85) or occupied(entry,0.85): return ""
 	var best: String = ""
 	var distance: float = 1.85
 	for id in humans.active:
@@ -29,7 +30,7 @@ func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,
 		best = id
 		distance = d
 	if best.is_empty(): return ""
-	return attach(humans,room,best,ENTRY,false)
+	return attach(humans,room,best,entry,false)
 
 func attach(humans,room,id: String,at: Vector2,resident: bool) -> String:
 	if members.size()>=LIMIT or reserved.has(id) or not humans.active.has(id): return ""
@@ -68,7 +69,7 @@ func materialize_residents(humans,room,encounter,site: String,entrance: Vector2,
 			var rect: Rect2 = zone.rect
 			for sample in [Vector2(0.5,0.5),Vector2(0.25,0.25),Vector2(0.75,0.75),Vector2(0.25,0.75),Vector2(0.75,0.25)]:
 				var at: Vector2 = rect.position+rect.size*sample
-				if not encounter.routes.free_point(at) or at.distance_to(player)<1.25 or at.distance_to(ENTRY)<0.9 or occupied(at,0.85): continue
+				if not encounter.routes.free_point(at) or at.distance_to(player)<1.25 or at.distance_to(room.entry_point())<0.9 or occupied(at,0.85): continue
 				if not attach(humans,room,id,at,true).is_empty(): found = true
 				if found: break
 			if found: break
@@ -150,7 +151,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 			member.mode = desired
 			member.plan_clock = 0.0
 			member.windup = 0.0
-		var goal: Vector2 = ENTRY
+		var goal: Vector2 = room.entry_point()
 		var target: Vector2 = Vector2.INF
 		if not threat.is_empty(): target = encounter.members[threat].position
 		if member.mode=="shelter":
@@ -161,7 +162,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		elif member.mode=="search":
 			if member.plan_clock<=0.0:
 				var choice: Dictionary = supply_goal(room,encounter,member)
-				member.goal = choice.get("goal",ENTRY)
+				member.goal = choice.get("goal",room.entry_point())
 				member.slot = choice.get("slot","")
 				if member.slot.is_empty():
 					member.mode = "retreat"
@@ -171,7 +172,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 				if humans.supplies.take(site,member.resource): actor[member.resource] += 1
 				member.looted = true
 				member.mode = "retreat"
-				goal = ENTRY
+				goal = room.entry_point()
 				member.plan_clock = 0.0
 		var can_strike: bool = target.is_finite() and p.distance_to(target)<=HumanCombat.REACH and encounter.routes.clear(p,target)
 		var attacking: bool = false
@@ -211,7 +212,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		elif target.is_finite() and p.distance_squared_to(target)>0.001:
 			member.facing = (target-p).normalized()
 		var at: Vector2 = member.position
-		if member.mode=="retreat" and at.distance_to(ENTRY)<0.26 and room.entrance_state in ["open","broken"] and not can_strike:
+		if member.mode=="retreat" and at.distance_to(room.entry_point())<0.26 and room.entrance_state in ["open","broken"] and not can_strike:
 			release_one(humans,id)
 			continue
 		var body: Node3D = member.node

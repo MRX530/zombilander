@@ -24,7 +24,8 @@ var path_clock: float = 0.0
 
 func admit(world,room,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or not room.entrance_state in ["open","broken"]: return ""
-	if player.distance_to(ENTRY)<0.85 or occupied(ENTRY,0.85) or survivors.occupied(ENTRY,0.85): return ""
+	var entry: Vector2 = room.entry_point()
+	if player.distance_to(entry)<0.85 or occupied(entry,0.85) or survivors.occupied(entry,0.85): return ""
 	var best: Dictionary = {}
 	var first: Vector2i = Grid.cell_at(entrance-Vector2.ONE*ADMISSION_RANGE)
 	var last: Vector2i = Grid.cell_at(entrance+Vector2.ONE*ADMISSION_RANGE)
@@ -46,8 +47,8 @@ func admit(world,room,entrance: Vector2,player: Vector2,line: Callable,excluded:
 	room.add_child(actor)
 	actor.setup(posmod(hash(id),4))
 	actor.visual.set_variant(4+posmod(hash(id),4))
-	actor.position = Vector3(ENTRY.x,0,ENTRY.y)
-	members[id] = {"cell":best.cell,"node":actor,"position":ENTRY,"facing":Vector2.UP,"windup":0.0,"cooldown":0.55,"path":PackedVector2Array(),"cursor":0,"last_seen":ENTRY,"memory":2.0,"mode":"pursue","search_cursor":0,"search_bias":posmod(hash(id),7),"search_goal":ENTRY,"wait":0.0,"attack_target":"","last_player":false}
+	actor.position = Vector3(entry.x,0,entry.y)
+	members[id] = {"cell":best.cell,"node":actor,"position":entry,"facing":Vector2.UP,"windup":0.0,"cooldown":0.55,"path":PackedVector2Array(),"cursor":0,"last_seen":entry,"memory":2.0,"mode":"pursue","search_cursor":0,"search_bias":posmod(hash(id),7),"search_goal":entry,"wait":0.0,"attack_target":"","last_player":false}
 	reserved[id] = true
 	var original: Dictionary = world.active[best.cell].zombies[id]
 	original.windup = 0.0

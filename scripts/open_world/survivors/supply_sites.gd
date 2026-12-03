@@ -1,5 +1,6 @@
 extends RefCounted
 ## Finite per-building stores; stable IDs, no automatic refill.
+const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
 const SPECIALTY_STOCK := {
 	"pharmacy":{"antiseptic":2,"herbs":2},
@@ -27,7 +28,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 					var levels: Dictionary = SPECIALTY_STOCK.get(interior_kind,{})
 					for item in levels: stores[id][item] += levels[item]
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"architecture":Architecture.describe(building)}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing

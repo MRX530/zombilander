@@ -15,6 +15,10 @@ var decor_count: int = 0
 var authored_count: int = 0
 var room_kind: String = ""
 var room_width: float = 0.0
+var room_depth: float = 8.0
+var entrance_width: float = 1.4
+var entrance_height: float = 1.64
+var architecture: Dictionary = {}
 var selected_slot: String = ""
 var zones: Array[Dictionary] = []
 var solid_footprints: Array[Rect2] = []
@@ -198,6 +202,139 @@ func setup_level(at: Vector3,kind: String,site: String,seed_value: int,level: in
 	atmosphere.setup(width,kind,site+":"+str(level),seed_value,solid_footprints)
 	install_stairs()
 
+func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,level: int,profile: Dictionary,stairs: bool) -> void:
+	# Work in metres with unscaled collision shapes and a real human capsule.
+	position = at
+	room_kind = kind
+	floor_id = level
+	architecture = profile.duplicate()
+	room_width = profile.width
+	room_depth = profile.depth
+	entrance_width = profile.door.x
+	entrance_height = profile.door.y
+	variation = Variation.describe(seed_value,site)
+	var w: float = room_width*0.5
+	var d: float = room_depth*0.5
+	var tint: Color = Variation.tint(Color("#a89c83") if level>=0 else Color("#6e6a60"),variation.palette)
+	var slab = box(Vector3(0,-0.15,0),Vector3(room_width,0.30,room_depth),tint,true)
+	var material = Photo.architecture("wood_planks" if kind=="house" and level in [0,1] else "plaster_worn",tint.lightened(0.15),2.5)
+	if material!=null: slab.material_override = material
+	# Wall volumes are inside the same exterior footprint; low front/side
+	# sections are deliberate camera cutaways, not scaled-down actor geometry.
+	var back = box(Vector3(0,0.75,-d+0.12),Vector3(room_width,1.50,0.24),tint,true)
+	if material!=null: back.material_override = material
+	for sign_value in [-1.0,1.0]:
+		box(Vector3(sign_value*(w-0.12),0.60,0),Vector3(0.24,1.20,room_depth),tint,true)
+		if level==0:
+			var wing: float = (room_width-entrance_width)*0.5
+			box(Vector3(sign_value*(entrance_width+wing)*0.5,0.35,d-0.12),Vector3(wing,0.70,0.24),tint,true)
+		else:
+			if sign_value<0: box(Vector3(0,0.55,d-0.12),Vector3(room_width,1.10,0.24),tint,true)
+	door_mesh = box(Vector3(0,entrance_height*0.5,d-0.12),Vector3(entrance_width,entrance_height,0.12),Color("#595b4c"),false)
+	var threshold := StaticBody3D.new()
+	add_child(threshold)
+	threshold.position = door_mesh.position
+	door_shape = collider(threshold,Vector3(entrance_width,entrance_height,0.12))
+	entrance_bar = box(Vector3(0,0.90,d-0.23),Vector3(entrance_width-0.06,0.15,0.09),Color("#8e694b"),false)
+	entrance_bar.hide()
+	for i in range(3):
+		var plank = box(Vector3(0,0.40+float(i)*0.34,d-0.25),Vector3(entrance_width+0.06,0.13,0.10),Color("#79583c"),false)
+		plank.rotation.z = 0.08 if i%2==0 else -0.07
+		plank.hide()
+		reinforcement.append(plank)
+	set_door("closed")
+	if level!=0: door_mesh.hide()
+	# Match the main front facade window pair (offsets and opening sizes).
+	if (level==0 and profile.paired) or (level==1 and profile.upper_windows):
+		for sign_value in [-1.0,1.0]:
+			architectural_window("window_left" if sign_value<0 else "window_right",Vector3(sign_value*float(profile.window_offset),float(profile.window_y) if level==0 else 1.35,d-0.25),Vector2(profile.window_width,profile.window_height))
+	var left: float = -w+0.24
+	var span: float = room_width-0.48
+	var rear: float = -d+0.24
+	var length: float = room_depth-0.48
+	if level==0:
+		zone("Entrada y circulación",Rect2(left,0,span,d-0.24),tint)
+		zone("Estancias" if kind=="house" else "Almacenamiento",Rect2(left,rear,span,d-0.24),tint.darkened(0.10))
+		if kind=="house":
+			partition_z(0,rear,0.0,tint)
+			for side in [-1.0,1.0]:
+				var center: float = side*w*0.5
+				var door_w: float = 1.20
+				var lo: float = left if side<0 else 0.0
+				var hi: float = 0.0 if side<0 else w-0.24
+				partition_x(0,lo,center-door_w*0.5,tint)
+				partition_x(0,center+door_w*0.5,hi,tint)
+				doorway(Vector3(center,0,0),door_w,"kitchen" if side<0 else "bedroom")
+			container("pantry","Despensa",Vector3(left+0.42,0,rear+0.55),Vector3(0.72,1.2,0.8),Color("#615544"),["food","water","dirty_water","seeds"])
+			container("wardrobe","Armario",Vector3(w-0.64,0,rear+0.55),Vector3(0.72,1.42,0.8),Color("#654a38"),["wood","cloth","herbs"])
+			container("cabinet","Gabinete",Vector3(left+0.43,0,0.85),Vector3(0.72,0.9,0.65),Color("#837c6e"),["antiseptic","scrap","fuel"])
+			furniture("bedSingle",Vector3(w-0.83,0.38,-0.95),Vector3(0.90,0.76,1.48),Color("#746d4d"),true)
+			furniture("kitchenSink",Vector3(left+0.4,0.46,-0.92),Vector3(0.62,0.92,0.70),Color("#80796c"),true)
+			furniture("tableCoffee",Vector3(w-0.90,0.26,0.85),Vector3(0.60,0.52,0.70),Color("#857257"),true,0.0,"coffee_table")
+			furniture("table",Vector3(left+0.58,0.38,minf(d-0.90,1.90)),Vector3(0.62,0.76,0.65),Color("#78654f"),true,0.0,"dining_table")
+			if room_depth>=6.0: furniture("chair",Vector3(left+1.28,0.44,minf(d-0.85,2.1)),Vector3(0.44,0.88,0.44),Color("#75634e"),true,0.0,"chair")
+		else:
+			var fixture_id: String = {"shop":"stockroom","pharmacy":"dispensary","hardware":"materials","clinic":"consultation"}.get(kind,"")
+			if not fixture_id.is_empty():
+				partition_x(0,left,-0.80,tint)
+				partition_x(0,0.80,w-0.24,tint)
+				doorway(Vector3(0,0,0),1.60,fixture_id)
+			var specs: Array = {
+				"shop":[["cooler","Nevera",["water","dirty_water","food"]],["shelves","Estantes",["cloth","herbs","antiseptic","seeds"]],["stockroom","Almacén",["wood","scrap","fuel"]]],
+				"pharmacy":[["counter","Vitrina",["food","cloth","seeds"]],["medicine","Medicamentos",["antiseptic","herbs"]],["cold_storage","Nevera",["water","dirty_water","wood","scrap","fuel"]]],
+				"hardware":[["fasteners","Herramientas",["scrap","cloth"]],["materials","Materiales",["wood","seeds"]],["chemicals","Suministros",["fuel","water","dirty_water","food","herbs","antiseptic"]]],
+				"clinic":[["triage","Carro de curas",["cloth","water","dirty_water"]],["medical_locker","Armario clínico",["antiseptic","herbs"]],["staff_room","Personal",["food","wood","scrap","seeds","fuel"]]],
+				"warehouse":[["crate","Caja de suministros",["food","water","dirty_water"]],["pallets","Palés",["wood","cloth","scrap","seeds"]],["dispatch","Expedición",["fuel","herbs","antiseptic"]]]
+			}.get(kind,[])
+			var spots: Array[Vector2] = [Vector2(left+0.55,0.95),Vector2(left+0.65,rear+0.75),Vector2(w-0.80,rear+0.75)]
+			for i in range(specs.size()):
+				var spec: Array = specs[i]
+				container(spec[0],spec[1],Vector3(spots[i].x,0,spots[i].y),Vector3(0.80,1.15,1.02),Color("#807b67"),spec[2])
+			furniture("desk",Vector3(w-0.9,0.48,0.90),Vector3(0.8,0.96,0.8),Color("#846f55"),true)
+			furniture("bookcaseOpen",Vector3(w-0.65,0.62,minf(d-1.0,2.35)),Vector3(0.62,1.24,0.70),Color("#8a845e"),true,0.0,"display_shelf")
+			if room_width>=7.0: furniture("cardboardBoxClosed",Vector3(left+1.6,0.28,1.65),Vector3(0.55,0.56,0.55),Color("#88724e"),true,0.0,"loose_box")
+	elif level==-1:
+		zone("Depósito subterráneo",Rect2(left,rear,span,length),tint)
+		container("basement_stock","Reserva del sótano",Vector3(w-0.80,0,rear+0.75),Vector3(1.05,0.85,1.0),Color("#706047"),["wood","scrap","fuel","dirty_water"])
+		furniture("cardboardBoxClosed",Vector3(left+0.72,0.28,0),Vector3(0.62,0.56,0.62),Color("#88724e"),true,0.0,"basement_box")
+		furniture("bookcaseOpen",Vector3(left+0.58,0.75,rear+1.0),Vector3(0.72,1.50,1.45),Color("#676258"),true)
+	elif level==1:
+		zone("Habitación superior",Rect2(left,rear,span,d-0.24),tint)
+		zone("Distribuidor",Rect2(left,0,span,d-0.24),tint.darkened(0.08))
+		partition_x(0,left,-0.80,tint)
+		partition_x(0,0.80,w-0.24,tint)
+		doorway(Vector3(0,0,0),1.60,"upper_door")
+		container("upper_locker","Armario superior",Vector3(w-0.75,0,rear+0.75),Vector3(0.92,1.45,1.0),Color("#746a58"),["cloth","food","water","antiseptic"])
+		furniture("bedSingle",Vector3(left+0.65,0.38,rear+1.0),Vector3(1.0,0.76,1.65),Color("#756c58"),true)
+		furniture("chair",Vector3(w-0.85,0.44,1.0),Vector3(0.44,0.88,0.44),Color("#73634f"),true,0.0,"upper_chair")
+	else:
+		zone("Azotea",Rect2(left,rear,span,length),tint)
+		box(Vector3(left+1.0,0.62,rear+1.0),Vector3(1.45,1.24,1.25),Color("#5f6966"),true)
+		container("roof_cache","Caja de mantenimiento",Vector3(w-0.8,0,rear+0.75),Vector3(1.0,0.7,0.8),Color("#817c66"),["scrap","cloth","wood"])
+	damage.seal(self)
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
+	atmosphere.setup(room_width,kind,site+":"+str(level),seed_value,solid_footprints,room_depth)
+	if stairs: install_stairs()
+
+func architectural_window(id: String,at: Vector3,extent: Vector2) -> void:
+	var first: int = get_child_count()
+	make_window(id,at)
+	for i in range(first,get_child_count()):
+		var node := get_child(i) as MeshInstance3D
+		if node==null: continue
+		var offset: Vector3 = node.position-at
+		# Mirror the existing rear-facing visual into the facade-facing cutaway.
+		node.position = at+Vector3(offset.x*extent.x/1.17,offset.y if node.position.y<0.1 else offset.y*extent.y/0.45,-offset.z)
+		if node.position.y>=0.1: node.scale = Vector3(extent.x/1.17,extent.y/0.45,1)
+	fixture_nodes[id].width = extent.x
+
+func entry_point() -> Vector2:
+	return Vector2(0,room_depth*0.5-0.65)
+
+func entrance_rect() -> Rect2:
+	return Rect2(-entrance_width*0.5,room_depth*0.5-0.18,entrance_width,0.12)
+
 func install_stairs() -> void:
 	stair_landing = Levels.choose_landing(self)
 	if not stair_landing.is_finite(): return
@@ -223,6 +360,15 @@ func near_stairs(at: Vector3) -> bool:
 func refresh_atmosphere(hour: float,weather: int,quality: int) -> void:
 	if atmosphere.quality!=quality: atmosphere.set_quality(quality)
 	atmosphere.refresh(hour,weather,fixture_nodes)
+	if not architecture.is_empty() and floor_id in [0,1]:
+		for i in range(atmosphere.windows.size()):
+			var id: String = "window_left" if i==0 else "window_right"
+			var light: SpotLight3D = atmosphere.windows[i]
+			if not fixture_nodes.has(id): light.light_energy = 0.0
+			else:
+				var at: Vector3 = fixture_nodes[id].at
+				light.position = at+Vector3(0,1.75,-0.30)
+				light.look_at(to_global(Vector3(at.x*0.65,0.05,0)))
 	if floor_id==-1:
 		atmosphere.fill.light_energy = 0.32
 		for light in atmosphere.windows: light.light_energy = 0.0
@@ -383,8 +529,8 @@ func nearby_fixture(at: Vector3,actor: CollisionObject3D = null) -> String:
 
 func blocks_close(id: String,at: Vector3) -> bool:
 	var local: Vector3 = to_local(at)
-	var point: Vector3 = Vector3(0,0,3.92) if id=="entrance" else fixture_nodes[id].at
-	var width: float = 1.4 if id=="entrance" else float(fixture_nodes[id].width)
+	var point: Vector3 = Vector3(0,0,room_depth*0.5-0.08) if id=="entrance" else fixture_nodes[id].at
+	var width: float = entrance_width if id=="entrance" else float(fixture_nodes[id].width)
 	return absf(local.x-point.x)<width*0.5+0.34 and absf(local.z-point.z)<0.42
 
 func zone(title: String,rect: Rect2,tint: Color) -> void:
@@ -463,7 +609,7 @@ func nearest(at: Vector3,actor: CollisionObject3D = null) -> Dictionary:
 	return best
 
 func near_exit(at: Vector3) -> bool:
-	return floor_id==0 and to_local(at).distance_to(ENTRY)<1.55
+	return floor_id==0 and to_local(at).distance_to(Vector3(0,0,room_depth*0.5-0.55))<1.55
 
 func highlight(nearby: Dictionary) -> void:
 	var slot: String = nearby.get("slot","")
@@ -484,7 +630,7 @@ func set_door(state: String) -> void:
 	if state!="barred": show_reinforcement(0)
 	door_mesh.visible = state!="broken"
 	door_mesh.rotation.y = PI*0.5 if state=="open" else 0.0
-	door_mesh.position = Vector3(-0.64 if state=="open" else 0.0,0.82,3.28 if state=="open" else 3.92)
+	door_mesh.position = Vector3(-entrance_width*0.46 if state=="open" else 0.0,entrance_height*0.5,room_depth*0.5-0.08-entrance_width*0.46 if state=="open" else room_depth*0.5-0.08)
 	door_shape.set_deferred("disabled",state in ["open","broken"])
 
 func box(at: Vector3,size: Vector3,tint: Color,solid: bool) -> MeshInstance3D:

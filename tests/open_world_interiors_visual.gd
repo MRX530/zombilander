@@ -6,6 +6,7 @@ const Variation = preload("res://scripts/open_world/survival/interior_variation.
 const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Levels = preload("res://scripts/open_world/survival/interior_levels.gd")
+const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -65,6 +66,24 @@ func run() -> void:
 			check(not floor.near_exit(floor.to_global(Vector3(0,0.15,3.45))),"no exterior exit above/below ground")
 			check(floor.containers.size()==1 and State.SLOTS.has(floor.containers[0].slot),"stable shared building stock slot")
 		floor.free()
+	for facing in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
+		var descriptor: Dictionary = {"id":"compact","kind":"house","footprint":Vector2(5,6),"height":3.0,"facing":facing,"variant":0}
+		var profile: Dictionary = Architecture.describe(descriptor)
+		check(is_equal_approx(profile.width,6.0 if absf(facing.x)>0.5 else 5.0),"facade width follows orientation")
+		check(not Architecture.levels(profile,false).has(1),"low building cannot have upper storey")
+		var fitted = Interior.new()
+		root.add_child(fitted)
+		fitted.setup_architecture(Vector3(0,60,0),"house","compact",194,0,profile,true)
+		var fitted_routes = Routes.new()
+		fitted_routes.update(fitted)
+		check(is_equal_approx(fitted.room_width,profile.width) and is_equal_approx(fitted.room_depth,profile.depth),"actual footprint in metres")
+		check(fitted_routes.free_point(fitted.entry_point()),"clear real entry")
+		check(fitted.stair_landing.is_finite(),"compact landing available")
+		check(fitted.containers.size()==3 and fitted.fixture_nodes.has("window_left"),"ground slots and facade preserved")
+		check(is_equal_approx(fitted.fixture_nodes.window_left.at.x,-float(profile.window_offset)),"facade opening offset matches")
+		fitted.free()
+	var pilot: Dictionary = Architecture.describe({"id":"pilot","kind":"house","footprint":Vector2(10,12),"height":7.1,"facing":Vector2.DOWN,"variant":4,"scale_v3":true})
+	check(Architecture.levels(pilot,true)==[-1,0,1] and Architecture.elevation(pilot,1)<pilot.wall_height,"pitched roof has no roof terrace")
 	var plans: Dictionary = {}
 	for i in range(100):
 		var site: String = "building_%d"%i

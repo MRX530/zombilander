@@ -10,7 +10,7 @@ var quality: int = 1
 static var stain_texture: ImageTexture
 static var crack_texture: ImageTexture
 
-func setup(width: float,kind: String,site: String,seed_value: int,footprints: Array[Rect2]) -> void:
+func setup(width: float,kind: String,site: String,seed_value: int,footprints: Array[Rect2],depth: float = 8.0) -> void:
 	name = "InteriorAtmosphere"
 	fill = OmniLight3D.new()
 	fill.name = "SoftInteriorFill"
@@ -35,8 +35,8 @@ func setup(width: float,kind: String,site: String,seed_value: int,footprints: Ar
 	var damp: Array[Transform3D] = []
 	for i in range(90):
 		if stains.size()+cracks.size()>=MAX_MARKS: break
-		var p := Vector2(rng.randf_range(-width*0.5+0.35,width*0.5-0.35),rng.randf_range(-3.5,3.35))
-		if absf(p.x)<0.9 and p.y>2.5: continue
+		var p := Vector2(rng.randf_range(-width*0.5+0.35,width*0.5-0.35),rng.randf_range(-depth*0.5+0.50,depth*0.5-0.65))
+		if absf(p.x)<0.9 and p.y>depth*0.5-1.5: continue
 		var occupied: bool = false
 		for rect in footprints:
 			if rect.grow(0.12).has_point(p):
@@ -52,7 +52,7 @@ func setup(width: float,kind: String,site: String,seed_value: int,footprints: Ar
 		else: stains.append(transform)
 	for i in range(8):
 		var x: float = lerpf(-width*0.5+0.55,width*0.5-0.55,(float(i)+0.5)/8.0)
-		var center := Vector3(x,0.28,-3.902)
+		var center := Vector3(x,0.28,-depth*0.5+0.25)
 		var size: float = rng.randf_range(0.42,0.70)
 		damp.append(Transform3D(Basis().scaled(Vector3(size,0.44,1.0)),center))
 	marks.append(batch("FloorWear",stains,false,Color(0.24,0.20,0.13,0.48)))

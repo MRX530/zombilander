@@ -29,6 +29,7 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
 var interior_encounter: InteriorEncounter
 var interior: Node3D
+const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
 const InteriorLevels = preload("res://scripts/open_world/survival/interior_levels.gd")
 var interior_floor: int = 0
 var building_levels: Array[int] = []
@@ -868,16 +869,19 @@ func enter_interior(pos: Vector2) -> bool:
 	exterior_position = player.position
 	interior_site = site
 	interior_floor = 0
-	building_levels = InteriorLevels.available(humans.supplies.active[site].interior_kind,site,world_seed)
+	var site_data: Dictionary = humans.supplies.active[site]
+	var old_levels: Array[int] = InteriorLevels.available(site_data.interior_kind,site,world_seed)
+	building_levels = Architecture.levels(site_data.architecture,old_levels.has(-1))
 	floor_cache.clear()
 	var first: Dictionary = build_interior_floor(0)
 	interior = first.room
 	interior_encounter = first.encounter
 	floor_cache[0] = first
-	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,site,humans.supplies.active[site].position,Vector2(0,1.5),survival.interiors.occupation)
+	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,site,humans.supplies.active[site].position,interior.entry_point()+Vector2(0,-1.10),survival.interiors.occupation)
 	interior_tick = 0.0
 	indoor_step_clock = 0.0
-	player.position = interior.position+Vector3(0,0.15,1.5)
+	var entry: Vector2 = interior.entry_point()+Vector2(0,-1.10)
+	player.position = interior.to_global(Vector3(entry.x,0.15,entry.y))
 	player.reset_physics_interpolation()
 	player.motion.reset()
 	player.velocity = Vector3.ZERO
@@ -888,7 +892,7 @@ func enter_interior(pos: Vector2) -> bool:
 	resource_marker.hide()
 	visual_fx.contacts.hide()
 	visual_fx.freeze()
-	camera.size = 10.0
+	camera.size = clampf(maxf(interior.room_width,interior.room_depth)*1.30,8.5,15.0)
 	camera.position = player.position+Vector3(6,9,6)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	interior_fog_before = environment.fog_enabled
@@ -904,7 +908,9 @@ func enter_interior(pos: Vector2) -> bool:
 func build_interior_floor(level: int) -> Dictionary:
 	var room = Interior.new()
 	add_child(room)
-	room.setup_level(Vector3(exterior_position.x,60.0+float(level)*InteriorLevels.HEIGHT,exterior_position.z),humans.supplies.active[interior_site].interior_kind,interior_site,world_seed,level)
+	var site_data: Dictionary = humans.supplies.active[interior_site]
+	var profile: Dictionary = site_data.architecture
+	room.setup_architecture(Vector3(exterior_position.x,60.0+Architecture.elevation(profile,level),exterior_position.z),site_data.interior_kind,interior_site,world_seed,level,profile,building_levels.size()>1)
 	if level==0:
 		room.set_door(survival.interiors.door(interior_site))
 		room.show_reinforcement(survival.interiors.occupation.strength(interior_site))
@@ -980,6 +986,7 @@ func switch_floor(direction: int) -> void:
 		player_visual.cancel_strike()
 		_clear_attack_input()
 		visual_fx.freeze()
+		camera.size = clampf(maxf(interior.room_width,interior.room_depth)*1.30,8.5,15.0)
 		camera.position = player.position+Vector3(6,9,6)
 		camera.look_at(player.position+Vector3(0,0.5,0))
 		refresh_interior_light()
@@ -1038,7 +1045,7 @@ func step_interior(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	player.move_input(direction,false,delta)
-	if interior_floor==0 and interior.to_local(player.position).z>=3.93:
+	if interior_floor==0 and interior.to_local(player.position).z>=interior.room_depth*0.5-0.07:
 		transition_interior(false)
 		return
 	if direction.length_squared()>0.01:
@@ -1245,7 +1252,7 @@ func reinforce_interior_refuge(pos: Vector2) -> void:
 	interior.set_door("barred")
 	interior.show_reinforcement(survival.interiors.occupation.strength(interior_site))
 	world.noise.report_player(pos,"build")
-	interior_encounter.hear_at(Vector2(0,3.45),5.0)
+	interior_encounter.hear_at(interior.entry_point(),5.0)
 	survival.gain("crafting",2)
 	survival.announce("Barricada reforzada · resistencia 3/3")
 

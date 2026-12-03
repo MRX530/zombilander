@@ -5,6 +5,7 @@ const RADIUS: float = 0.30
 var grid = AStarGrid2D.new()
 var obstacles: Array[Rect2] = []
 var room_width: float = 0.0
+var room_depth: float = 8.0
 var signature: String = ""
 var rebuilds: int = 0
 
@@ -15,6 +16,7 @@ func update(room) -> void:
 	if key==signature: return
 	signature = key
 	room_width = room.room_width
+	room_depth = room.room_depth
 	obstacles.assign(room.solid_footprints)
 	for id in room.fixture_nodes:
 		var fixture: Dictionary = room.fixture_nodes[id]
@@ -22,9 +24,10 @@ func update(room) -> void:
 		var p = Vector2(fixture.at.x,fixture.at.z)
 		obstacles.append(Rect2(p-Vector2(float(fixture.width)*0.5,0.06),Vector2(float(fixture.width),0.12)))
 	if room.entrance_state in ["closed","barred"]:
-		obstacles.append(Rect2(-0.7,3.86,1.4,0.12))
+		obstacles.append(room.entrance_rect())
 	var half: int = floori(room_width*0.5/STEP)
-	grid.region = Rect2i(-half,-16,2*half+1,33)
+	var deep: int = floori(room_depth*0.5/STEP)
+	grid.region = Rect2i(-half,-deep,2*half+1,2*deep+1)
 	grid.cell_size = Vector2.ONE*STEP
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
@@ -35,7 +38,7 @@ func update(room) -> void:
 	rebuilds += 1
 
 func free_point(p: Vector2,radius: float = RADIUS) -> bool:
-	if absf(p.x)>room_width*0.5-radius or absf(p.y)>4.0-radius: return false
+	if absf(p.x)>room_width*0.5-radius or absf(p.y)>room_depth*0.5-radius: return false
 	for rect in obstacles:
 		if rect.grow(radius).has_point(p): return false
 	return true
