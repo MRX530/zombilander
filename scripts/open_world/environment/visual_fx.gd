@@ -17,9 +17,9 @@ func setup() -> void:
 	for y in range(64):
 		for x in range(64):
 			var r: float = Vector2((x+0.5)/32.0-1.0,(y+0.5)/32.0-1.0).length()
-			var core: float = 1.0-smoothstep(0.16,0.49,r)
-			var penumbra: float = 1.0-smoothstep(0.28,1.0,r)
-			image.set_pixel(x,y,Color(0.045,0.055,0.045,0.40*core+0.23*penumbra))
+			var core: float = 1.0-smoothstep(0.10,0.40,r)
+			var penumbra: float = 1.0-smoothstep(0.18,1.0,r)
+			image.set_pixel(x,y,Color(0.035,0.045,0.058,0.48*core+0.27*penumbra))
 	image.generate_mipmaps()
 	var shadow = StandardMaterial3D.new()
 	shadow.albedo_texture = ImageTexture.create_from_image(image)

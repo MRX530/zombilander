@@ -234,7 +234,7 @@ func _ready() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
 	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 0.92
+	env.adjustment_saturation = 0.82
 	env.fog_enabled = true
 	env.fog_density = 0.003
 	env.fog_light_color = Color("#91a7b5")
@@ -394,6 +394,7 @@ func apply_quality() -> void:
 	player_visual.set_illustrated_player(presenter.geometry_quality>Quality.Level.LOW)
 	sun.shadow_enabled = quality.level>Quality.Level.LOW
 	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
+	Conditions.configure_shadows(sun,quality.level==Quality.Level.HIGH)
 	if is_instance_valid(interior): interior.atmosphere.set_quality(quality.level)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
@@ -1098,6 +1099,10 @@ func refresh_interior_light() -> void:
 	environment.ambient_light_energy = lerpf(0.32,0.62,day)
 	if interior.floor_id==-1: environment.ambient_light_energy = 0.28
 	environment.background_color = Color("#202629").lerp(Color("#41494a"),Conditions.daylight(hour))
+	# Indoor readability is independent from the outdoor grade.
+	environment.adjustment_brightness = 1.0
+	environment.adjustment_contrast = 1.05
+	environment.adjustment_saturation = 0.90
 	interior.refresh_atmosphere(hour,weather,quality.level)
 
 func step_interior(delta: float) -> void:
@@ -1380,17 +1385,8 @@ func update_view() -> void:
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	if hud_clock<0.12 and not status.text.is_empty(): return
 	var hour: float = global_sim.clock.hour()
-	var daylight: float = Conditions.daylight(hour)
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
-	var attenuation: float = [1.0,0.82,0.60,0.42][weather]
-	sun.rotation_degrees = Conditions.sun_rotation(hour)
-	sun.light_energy = lerpf(0.12,1.42,daylight)*attenuation
-	sun.light_color = Conditions.sun_color(hour,weather)
-	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
-	environment.ambient_light_energy = lerpf(0.27,0.39,daylight)*lerpf(0.92,1.0,attenuation)
-	environment.background_color = Conditions.sky(hour,weather)
-	environment.fog_light_color = environment.background_color
-	environment.fog_density = Conditions.fog_density(hour,weather)
+	Conditions.apply_exterior(environment,sun,hour,weather)
 	TerrainVisual.biome_material().set_shader_parameter("wetness",Conditions.wetness(weather))
 	hud_clock = 0.0
 	presenter.sync_incidents(global_sim.incidents.records)
