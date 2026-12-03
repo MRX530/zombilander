@@ -120,19 +120,20 @@ func setup(data: Dictionary) -> void:
 	shell.material_override = wood_material(tint.darkened(0.06)) if data.kind=="house" and style%2==1 else wall_material(tint)
 	# Gables and flat concrete roofs remain within the original solid footprint.
 	if data.kind=="house" and style%3!=0:
-		if roof_mesh==null: roof_mesh = PrismMesh.new()
-		var roof = MeshInstance3D.new()
-		roof.mesh = roof_mesh
-		roof.scale = Vector3(size.x+0.25,0.95,size.y+0.25)
-		roof.position = Vector3(0,h+0.475,0)
-		roof.material_override = roof_material(Color("#86594a") if style%2==0 else Color("#606a64"))
 		var authored_roof = Scenery.fit("roof",Vector3(size.x+0.30,1.35,size.y+0.30))
 		if authored_roof!=null:
-			roof.free()
 			authored_roof.position.y = h-0.04
 			weather_roof(authored_roof,style)
 			add_child(authored_roof)
-		else: add_child(roof)
+		else:
+			# Do not bake or allocate a procedural roof that will be discarded.
+			if roof_mesh==null: roof_mesh = PrismMesh.new()
+			var roof = MeshInstance3D.new()
+			roof.mesh = roof_mesh
+			roof.scale = Vector3(size.x+0.25,0.95,size.y+0.25)
+			roof.position = Vector3(0,h+0.475,0)
+			roof.material_override = roof_material(Color("#86594a") if style%2==0 else Color("#606a64"))
+			add_child(roof)
 		# Fascia and chimney add a readable roof silhouette without changing
 		# the original footprint or entrance. No additional physics bodies.
 		for sign_value in [-1.0,1.0]:

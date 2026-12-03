@@ -209,6 +209,12 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_factions.gd 2>&1 | tee /tmp/factions-world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/factions-world.log; then exit 1; fi
+      - name: Test INT19.02 physical sector crossings with staged streaming
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1902
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tools/int1902_walk.gd -- --staged --output="$PWD/build/evidence/int1902" 2>&1 | tee build/evidence/int1902/headless.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1902/headless.log; then exit 1; fi
       - name: Test INT19.01 full map scheduler and save roundtrip
         run: |
           set -o pipefail

@@ -476,9 +476,20 @@ func build_staged(started: int,time_usec: int,budget: int) -> void:
 			stage_peak_phase = phase
 			stage_peak_cell = cell
 		completed_stages += 1
+	prepare_next_pending()
 	queue.total_built += queue.last_built
 	queue.last_usec = Time.get_ticks_usec()-started
 	queue.peak_usec = maxi(queue.peak_usec,queue.last_usec)
+
+## Overlap the worker's pure data preparation with main-thread scene assembly.
+## The head of the queue always wins; speculative data cannot evict demand.
+func prepare_next_pending() -> void:
+	if prediction.worker!=null or prediction.ready.size()>=Prediction.LIMIT: return
+	for cell in queue.pending:
+		if not staged.is_empty() and staged.cell==cell: continue
+		if not world.active.has(cell) or presented.has(cell) or cache.entries.has(cell) or prediction.ready.has(cell): continue
+		prediction.request(world.world_seed,cell,world.profile)
+		return
 
 func advance_stage() -> bool:
 	if staged.is_empty():

@@ -54,6 +54,10 @@ var drive_shape: BoxShape3D
 const TerrainVisual = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const PhotoSurfaces = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const SurfaceTiles = preload("res://scripts/open_world/terrain/surface_library.gd")
+const StreamScenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const StreamVehicles = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
+const StreamUrban = preload("res://scripts/open_world/terrain/urban_detail.gd")
+const StreamRealistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const Wildlife = preload("res://scripts/open_world/wildlife/wildlife.gd")
 var wildlife: Wildlife
 const Quality = preload("res://scripts/open_world/terrain/quality_profile.gd")
@@ -304,17 +308,9 @@ func _ready() -> void:
 				await get_tree().process_frame
 				human_visuals.warm_variant(variant)
 				await get_tree().process_frame
-		if world.profile!=null and world.profile.layout_id==WorldModel.Profile.TOWN_ID:
-			# The pilot uses modular surfaces, so surrounding legacy buildings
-			# can be the first to need these imported textures after departure.
-			loading_overlay.update_progress("Preparando materiales de los alrededores",91.0)
-			for tile_kind in ["roof","plaster","wood"]:
-				SurfaceTiles.tile(tile_kind)
-				await get_tree().process_frame
-			for material_kind in ["brick","plaster_worn","wood_planks","metal"]:
-				for map_name in PhotoSurfaces.MAPS:
-					PhotoSurfaces.architecture_texture(material_kind,map_name)
-					await get_tree().process_frame
+		loading_overlay.update_progress("Preparando recursos del mapa",91.0)
+	await warm_stream_assets(graphical)
+	if graphical:
 		loading_overlay.update_progress("Preparando renderizado",94.0)
 		# The opaque overlay covers the camera, but the 3D viewport still renders.
 		await RenderingServer.frame_post_draw
@@ -327,6 +323,41 @@ func _ready() -> void:
 	preparing = false
 	touch.set_active(mobile_controls and health>0.0)
 	if health<=0.0: enter_death()
+
+## Warm only the existing shared exterior library, before accepting movement.
+## Headless integration uses the same warmup; graphical loads yield for UI.
+func warm_stream_assets(graphical: bool) -> void:
+	for kind in ["brick","plaster_worn","wood_planks","metal"]:
+		for map_name in PhotoSurfaces.MAPS:
+			PhotoSurfaces.architecture_texture(kind,map_name)
+			if graphical: await get_tree().process_frame
+	for kind in StreamScenery.PATHS:
+		StreamScenery.mesh_for(kind)
+		if graphical: await get_tree().process_frame
+	# Only create the CPU-generated fallbacks if the corresponding source is absent.
+	if StreamScenery.mesh_for("roof")==null:
+		SurfaceTiles.tile("roof")
+		if graphical: await get_tree().process_frame
+	for pair in [["plaster_worn","plaster"],["wood_planks","wood"]]:
+		if PhotoSurfaces.architecture_texture(pair[0],"albedo")==null:
+			SurfaceTiles.tile(pair[1])
+			if graphical: await get_tree().process_frame
+	if not OS.has_feature("mobile"):
+		for kind in StreamVehicles.SIZES:
+			for variant in range(4):
+				StreamVehicles.model(kind,variant)
+				if graphical: await get_tree().process_frame
+		for kind in ["dumpster","barrel","sign","pole"]:
+			StreamUrban.model(kind)
+			if graphical: await get_tree().process_frame
+		var anchor := Node3D.new()
+		anchor.hide()
+		add_child(anchor)
+		for kind in ["covered_car","street_lamp_01","metal_trash_can"]:
+			var model: Node3D = StreamRealistic.fit(anchor,kind,Vector3.ONE)
+			if model!=null: model.free()
+			if graphical: await get_tree().process_frame
+		anchor.free()
 
 func _exit_tree() -> void:
 	var view: Viewport = get_viewport()
