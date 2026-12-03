@@ -13,3 +13,11 @@ Mientras el jugador está dentro, el reloj y la simulación remota continúan. S
 - **Corregido en código.** Interiores de casa y colmado, interacciones de puerta, mobiliario y vista sin techo, transición con fundido y persistencia.
 - **Comprobado en Windows sin ventana.** La suite de persistencia pasó 47 comprobaciones, seis nuevas para tranca, transferencia, existencias agotadas, restauración y compatibilidad. La integración de Mundo Abierto terminó sin fallos. Ambas suites ya forman parte de CI.
 - **Abierto.** Recorrido humano completo de entrada, saqueo, salida, guardado y carga. Sin cifras nuevas de FPS o tiempos de módulo, con las capturas en pausa. Los infectados de exterior investigan la puerta mediante el sistema de ruido. El encuentro con infectados dentro de habitaciones y la oclusión visual por habitación quedan fuera de estos dos arquetipos iniciales.
+
+## Ampliación a seis interiores
+
+La segunda entrega incorpora farmacia, ferretería, almacén y clínica. Cada uno tiene tres contenedores, mobiliario propio y una distribución diferente. La farmacia tiene un dispensario tras el mostrador, la ferretería tiene una zona de estiba y cajones de herramientas, el almacén tiene palés y despacho, y la clínica separa recepción y curas. El HUD identifica el tipo al acercarse a la entrada. G y E siguen siendo los controles de acceso y saqueo.
+
+La especialidad se deriva del identificador existente y, cuando corresponde, del distrito de la clínica. Las huellas exteriores y los IDs se conservan. En el mundo finito, las bonificaciones de suministros se asignan al descubrir por primera vez un comercio especializado. Si el edificio ya tiene existencias guardadas, usa esas existencias. El registro antiguo de cajas del almacén sigue siendo válido.
+
+La integración ampliada comprueba la clasificación del distrito y que cada uno de los seis interiores cubre todo el inventario del sitio sin solapamientos entre contenedores. Sigue pendiente un recorrido humano de las seis distribuciones. Las capturas gráficas siguen en pausa.

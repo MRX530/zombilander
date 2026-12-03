@@ -99,6 +99,7 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 		})
 		if zone!=null:
 			result[-1]["loot_level"] = zone.loot
+			result[-1]["zone_id"] = zone.id
 			result[-1]["settlement_priority"] = zone.settlement_priority
 			result[-1]["faction_presence"] = zone.factions
 	return result

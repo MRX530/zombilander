@@ -22,6 +22,7 @@ var ambience: Ambient
 const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
 var visual_fx: VisualFX
 var resource_marker: Label3D
+const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 var interior: Node3D
 var interior_fade: ColorRect
@@ -792,7 +793,7 @@ func enter_interior(pos: Vector2) -> bool:
 	interior_site = site
 	interior = Interior.new()
 	add_child(interior)
-	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].kind)
+	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind)
 	interior.set_door(survival.interiors.door(site))
 	interior.show_searched(survival.interiors.searched.get(site,{}))
 	interior_tick = 0.0
@@ -917,7 +918,8 @@ func step_interior(delta: float) -> void:
 		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
 		survival_hud.camp_actions.hide()
 		survival_hud.map_interior()
-		status.text = "Interior · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
+		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
+		status.text = room_name+" · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -972,7 +974,10 @@ func update_view() -> void:
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
 	var map_position: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
-	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
+	var entrance_hint := ""
+	if not site.is_empty():
+		entrance_hint = " · G: "+InteriorTypes.LABELS[humans.supplies.active[site].interior_kind]
+	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:
 	return SessionSnapshot.validate_living(payload)

@@ -1,4 +1,8 @@
 extends SceneTree
+const Room = preload("res://scripts/open_world/survival/interior_room.gd")
+const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
+const InteriorState = preload("res://scripts/open_world/survival/interior_state.gd")
+const Gathering = preload("res://scripts/open_world/survival/resource_gathering.gd")
 const Touch = preload("res://scripts/open_world/exploration_touch.gd")
 const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
@@ -9,7 +13,25 @@ func check(ok: bool,message: String) -> void:
 		push_error("FAIL: "+message)
 func _initialize() -> void:
 	call_deferred("run")
+func verify_interiors() -> void:
+	check(InteriorTypes.classify({"id":"building:0:0:0","kind":"shop","zone_id":"clinica"})=="pharmacy","clinic district shop is identifiable as pharmacy")
+	check(InteriorTypes.classify({"id":"building:0:0:1","kind":"warehouse","zone_id":"clinica"})=="clinic","clinic district warehouse gains clinic interior")
+	for kind in InteriorTypes.LABELS:
+		var room := Room.new()
+		root.add_child(room)
+		room.setup(Vector3.ZERO,kind)
+		var items: Array = []
+		for entry in room.containers:
+			check(entry.slot in InteriorState.SLOTS,"container slot can be saved: "+entry.slot)
+			items.append_array(entry.items)
+		items.sort()
+		var expected: Array = Gathering.ITEMS.duplicate()
+		expected.sort()
+		check(room.containers.size()==3 and items==expected,"complete inventory partitions: "+kind)
+		room.queue_free()
+
 func run() -> void:
+	verify_interiors()
 	check(ProjectSettings.get_setting("application/run/main_scene")=="res://scenes/main_menu.tscn","launcher default")
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)

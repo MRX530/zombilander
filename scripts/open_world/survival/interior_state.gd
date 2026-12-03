@@ -2,7 +2,7 @@ extends RefCounted
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const STATES: Array[String] = ["closed","open","barred","broken"]
-const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate"]
+const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate","counter","medicine","cold_storage","fasteners","materials","chemicals","pallets","dispatch","triage","medical_locker","staff_room"]
 var doors: Dictionary = {}
 var searched: Dictionary = {}
 
