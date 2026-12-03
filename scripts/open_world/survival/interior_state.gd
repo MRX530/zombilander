@@ -5,6 +5,32 @@ const STATES: Array[String] = ["closed","open","barred","broken"]
 const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate","counter","medicine","cold_storage","fasteners","materials","chemicals","pallets","dispatch","triage","medical_locker","staff_room"]
 var doors: Dictionary = {}
 var searched: Dictionary = {}
+# New optional field; old saves have no fixture overrides.
+const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","materials","staff","consultation","window_left","window_right"]
+var fixtures: Dictionary = {}
+
+func fixture(site: String,id: String) -> String:
+	return fixtures.get(site,{}).get(id,"closed" if id.begins_with("window_") else "open")
+
+func operate_fixture(site: String,id: String,action: String) -> bool:
+	if site.is_empty() or not FIXTURES.has(id): return false
+	var state: String = fixture(site,id)
+	if state=="broken": return false
+	var next: String = state
+	match action:
+		"door_toggle":
+			if state=="barred": return false
+			next = "closed" if state=="open" else "open"
+		"door_bar":
+			if state=="open": return false
+			next = "closed" if state=="barred" else "barred"
+		"door_force":
+			if state=="open": return false
+			next = "broken"
+		_: return false
+	if not fixtures.has(site): fixtures[site] = {}
+	fixtures[site][id] = next
+	return true
 
 func door(site: String) -> String:
 	return doors.get(site,"closed")
@@ -37,7 +63,7 @@ func loot(site: String,slot: String,items: Array,specific: String,inventory: Inv
 	return ""
 
 func snapshot() -> Dictionary:
-	return {"doors":doors.duplicate(),"searched":searched.duplicate(true)}
+	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true)}
 
 func restore(data,stores: Dictionary) -> bool:
 	if not data is Dictionary: return false
@@ -50,6 +76,13 @@ func restore(data,stores: Dictionary) -> bool:
 		if not stores.has(site) or not saved_search[site] is Dictionary: return false
 		for slot in saved_search[site]:
 			if slot not in SLOTS or saved_search[site][slot]!=true: return false
+	var saved_fixtures = data.get("fixtures",{})
+	if not saved_fixtures is Dictionary: return false
+	for site in saved_fixtures:
+		if not stores.has(site) or not saved_fixtures[site] is Dictionary: return false
+		for id in saved_fixtures[site]:
+			if id not in FIXTURES or saved_fixtures[site][id] not in STATES: return false
+	fixtures = saved_fixtures.duplicate(true)
 	doors = saved_doors.duplicate()
 	searched = saved_search.duplicate(true)
 	return true

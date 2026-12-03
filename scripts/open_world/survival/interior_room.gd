@@ -19,6 +19,9 @@ static var flat_materials: Dictionary = {}
 var containers: Array[Dictionary] = []
 var door_mesh: MeshInstance3D
 var door_shape: CollisionShape3D
+var fixture_nodes: Dictionary = {}
+var entrance_bar: MeshInstance3D
+var entrance_state: String = "closed"
 
 func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,override_plan: int = -1) -> void:
 	position = at
@@ -63,12 +66,14 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 	var wing := (width-1.4)*0.5
 	for side in [-1.0,1.0]:
 		box(Vector3(side*(0.7+wing*0.5),0.42,4),Vector3(wing,0.84,0.18),walls,true)
-		box(Vector3(side*(width*0.5-1.05),0.86,-3.89),Vector3(1.25,0.48,0.04),Color("#5d8a92"),false)
+		make_window("window_left" if side<0 else "window_right",Vector3(side*(width*0.5-1.05),0.86,-3.85))
 	door_mesh = box(Vector3(0,0.82,3.92),Vector3(1.4,1.64,0.12),Color("#525746"),false)
 	var threshold := StaticBody3D.new()
 	threshold.position = door_mesh.position
 	add_child(threshold)
 	door_shape = collider(threshold,Vector3(1.4,1.64,0.12))
+	entrance_bar = box(Vector3(0,0.90,3.82),Vector3(1.34,0.15,0.09),Color("#8e694b"),false)
+	entrance_bar.hide()
 	# Mirror interior partitions and furnishings, never the fixed entry or
 	# camera-facing cutaway walls. Alternative arrangements stay inside zones.
 	placing_plan = true
@@ -79,6 +84,7 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 		zone("Depósito",Rect2(-4.4,-3.9,8.8,1.75),Color("#877a66"))
 		partition_x(-2.15,-4.41,0.65,walls)
 		partition_x(-2.15,2.1,4.41,walls)
+		doorway(Vector3(1.375,0,-2.15),1.45,"stockroom")
 		furniture("bookcaseOpen",Vector3(3.7,0.62,2.2 if variation.plan>=2 else 1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
 		container("cooler","Nevera",Vector3(-3.65,0,-1.20),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
 		container("shelves","Estantes",Vector3(-0.30,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
@@ -93,8 +99,8 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 		partition_x(-0.85,-3.41,-2.45,walls)
 		partition_x(-0.85,-1.05,1.05,walls)
 		partition_x(-0.85,2.45,3.41,walls)
-		doorway(Vector3(-1.75,0,-0.85),1.40)
-		doorway(Vector3(1.75,0,-0.85),1.40)
+		doorway(Vector3(-1.75,0,-0.85),1.40,"kitchen")
+		doorway(Vector3(1.75,0,-0.85),1.40,"bedroom")
 		furniture("bedSingle",Vector3(1.05,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
 		furniture("loungeSofa",Vector3(2.80,0.44,2.65 if variation.plan>=2 else 2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
 		furniture("tableCoffee",Vector3(1.52,0.26,2.9 if variation.plan>=2 else 2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
@@ -129,7 +135,7 @@ func pharmacy(walls: Color) -> void:
 	zone("Dispensario",Rect2(-4.4,-3.9,8.8,3.05),Color("#839b91"))
 	partition_x(-0.85,-4.41,1.40,walls)
 	partition_x(-0.85,3.0,4.41,walls)
-	doorway(Vector3(2.2,0,-0.85),1.60)
+	doorway(Vector3(2.2,0,-0.85),1.60,"dispensary")
 	container("counter","Vitrina",Vector3(-3.42,0,2.25 if variation.plan>=2 else 1.15),Vector3(0.72,1.0,1.8),Color("#87aaa2"),["food","cloth","seeds"])
 	container("medicine","Estante de medicamentos",Vector3(-2.65,0,-3.44),Vector3(2.3,1.55,0.58),Color("#c4d0ba"),["antiseptic","herbs"])
 	container("cold_storage","Nevera de farmacia",Vector3(3.61,0,-2.32),Vector3(0.95,1.50,0.95),Color("#83a299"),["water","dirty_water","wood","scrap","fuel"])
@@ -139,7 +145,7 @@ func hardware() -> void:
 	zone("Depósito de materiales",Rect2(-4.4,-3.9,8.8,1.75),Color("#786b58"))
 	partition_x(-2.15,-4.41,-3.0,Color("#9c8965"))
 	partition_x(-2.15,-1.4,4.41,Color("#9c8965"))
-	doorway(Vector3(-2.2,0,-2.15),1.6)
+	doorway(Vector3(-2.2,0,-2.15),1.6,"materials")
 	furniture("bookcaseOpen",Vector3(-0.78,0.55,0.3 if variation.plan>=2 else -0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5)
 	box(Vector3(1.55,0.62,-2.73),Vector3(1.35,1.24,0.47),Color("#b09362"),true)
 	container("fasteners","Cajones de herramientas",Vector3(-3.68,0,-0.75),Vector3(0.82,1.12,2.3),Color("#817c6d"),["scrap","cloth"])
@@ -167,8 +173,8 @@ func clinic(walls: Color) -> void:
 	partition_x(-0.5,-4.41,-3.0,walls)
 	partition_x(-0.5,-1.5,1.0,walls)
 	partition_x(-0.5,2.5,4.41,walls)
-	doorway(Vector3(-2.25,0,-0.5),1.5)
-	doorway(Vector3(1.75,0,-0.5),1.5)
+	doorway(Vector3(-2.25,0,-0.5),1.5,"staff")
+	doorway(Vector3(1.75,0,-0.5),1.5,"consultation")
 	furniture("bedSingle",Vector3(2.7,0.4,-1.5),Vector3(1.02,0.8,1.9),Color("#d3d4bd"),true)
 	furniture("desk",Vector3(-2.8,0.5,2.25 if variation.plan>=2 else 1.15),Vector3(2.1,1.0,0.62),Color("#76968c"),true)
 	furniture("computerScreen",Vector3(-3.18,1.18,2.25 if variation.plan>=2 else 1.15),Vector3(0.40,0.36,0.19),Color("#414b48"),false)
@@ -191,11 +197,88 @@ func partition_z(x: float,front: float,back: float,tint: Color) -> void:
 	if mat!=null: wall.material_override = mat
 	box(Vector3(x,1.33,(front+back)*0.5),Vector3(0.19,0.045,back-front),Color("#777367"),false)
 
-func doorway(at: Vector3,width: float) -> void:
+func doorway(at: Vector3,width: float,id: String) -> void:
 	# Open jambs/threshold; no invisible collision across the opening.
 	for side in [-1.0,1.0]:
 		box(at+Vector3(side*(width*0.5+0.025),0.66,0),Vector3(0.055,1.32,0.19),Color("#76634f"),false)
 	box(at+Vector3.UP*0.018,Vector3(width,0.026,0.21),Color("#746957"),false)
+	var leaf = box(at+Vector3.UP*0.66,Vector3(width-0.04,1.32,0.095),Color("#78634d"),false)
+	var actual: Vector3 = Variation.point(at,variation.plan)
+	var body = StaticBody3D.new()
+	body.position = actual+Vector3.UP*0.66
+	add_child(body)
+	var shape = collider(body,Vector3(width-0.04,1.32,0.095))
+	var bar = box(at+Vector3(0,0.76,0.09),Vector3(width-0.06,0.13,0.075),Color("#91704f"),false)
+	fixture_nodes[id] = {"at":actual,"width":width,"leaf":leaf,"shape":shape,"bar":bar,"title":fixture_title(id),"state":"open"}
+	set_fixture(id,"open")
+
+func fixture_title(id: String) -> String:
+	return {"kitchen":"Puerta de cocina","bedroom":"Puerta de dormitorio","stockroom":"Puerta de depósito","dispensary":"Puerta de dispensario","materials":"Puerta de depósito","staff":"Puerta de personal","consultation":"Puerta de consultorio","window_left":"Ventana izquierda","window_right":"Ventana derecha"}.get(id,"Puerta")
+
+func make_window(id: String,at: Vector3) -> void:
+	# The perimeter remains solid: this stage models the window state,
+	# not a traversal opening to the separately loaded exterior.
+	box(at,Vector3(1.36,0.62,0.055),Color("#655d4d"),false)
+	var pane = box(at+Vector3(0,0,0.038),Vector3(1.17,0.45,0.027),Color("#5d8a92"),false)
+	box(at+Vector3(0,0,0.065),Vector3(0.05,0.50,0.034),Color("#756856"),false)
+	var dark = box(at+Vector3(0,0,-0.004),Vector3(1.19,0.48,0.045),Color("#2f3732"),false)
+	dark.position.z = at.z+0.033
+	# Open/broken shows the dark recess; intact glass sits in front.
+	pane.position.z = at.z+0.065
+	var bar = box(at+Vector3(0,0,0.10),Vector3(1.27,0.19,0.055),Color("#987350"),false)
+	var fragments: Array[MeshInstance3D] = []
+	for side in [-1.0,1.0]:
+		var shard = box(at+Vector3(side*0.43,-0.12,0.09),Vector3(0.23,0.14,0.025),Color("#749398"),false)
+		shard.rotation.z = side*0.42
+		fragments.append(shard)
+	fixture_nodes[id] = {"at":Vector3(at.x,0,at.z),"width":1.25,"leaf":pane,"bar":bar,"fragments":fragments,"title":fixture_title(id),"state":"closed"}
+	set_fixture(id,"closed")
+
+func set_fixture(id: String,state: String) -> void:
+	if not fixture_nodes.has(id): return
+	var entry: Dictionary = fixture_nodes[id]
+	entry.state = state
+	entry.bar.visible = state=="barred"
+	if id.begins_with("window_"):
+		entry.leaf.visible = state in ["closed","barred"]
+		for shard in entry.fragments: shard.visible = state=="broken"
+		return
+	var leaf: MeshInstance3D = entry.leaf
+	var at: Vector3 = entry.at
+	var half: float = (float(entry.width)-0.04)*0.5
+	leaf.visible = state!="broken"
+	leaf.rotation.y = PI*0.5 if state=="open" else 0.0
+	leaf.position = at+Vector3(half if state=="open" else 0.0,0.66,-half if state=="open" else 0.0)
+	entry.shape.set_deferred("disabled",state in ["open","broken"])
+
+func restore_fixtures(states: Dictionary) -> void:
+	for id in fixture_nodes: set_fixture(id,states.get(id,"closed" if id.begins_with("window_") else "open"))
+
+func nearby_fixture(at: Vector3,actor: CollisionObject3D = null) -> String:
+	var local: Vector3 = to_local(at)
+	var best: String = ""
+	var distance: float = 1.25
+	for id in fixture_nodes:
+		var entry: Dictionary = fixture_nodes[id]
+		var p: Vector3 = entry.at
+		var target = Vector3(clampf(local.x,p.x-float(entry.width)*0.5,p.x+float(entry.width)*0.5),0.65,p.z)
+		var d: float = Vector2(local.x,local.z).distance_to(Vector2(target.x,target.z))
+		if d>=distance: continue
+		# A fixture can be targeted from either side of its own door, but
+		# other furniture and partitions obstruct the interaction.
+		var query = PhysicsRayQueryParameters3D.create(to_global(Vector3(local.x,0.65,local.z)),to_global(target))
+		if actor!=null: query.exclude = [actor.get_rid()]
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty() and (not entry.has("shape") or hit.collider!=entry.shape.get_parent()): continue
+		best = id
+		distance = d
+	return best
+
+func blocks_close(id: String,at: Vector3) -> bool:
+	var local: Vector3 = to_local(at)
+	var point: Vector3 = Vector3(0,0,3.92) if id=="entrance" else fixture_nodes[id].at
+	var width: float = 1.4 if id=="entrance" else float(fixture_nodes[id].width)
+	return absf(local.x-point.x)<width*0.5+0.34 and absf(local.z-point.z)<0.42
 
 func zone(title: String,rect: Rect2,tint: Color) -> void:
 	zones.append({"title":title,"rect":rect})
@@ -285,9 +368,11 @@ func show_searched(slots: Dictionary) -> void:
 		entry.label.text = entry.title+(" · revisado" if slots.has(entry.slot) else "")
 
 func set_door(state: String) -> void:
+	entrance_state = state
+	entrance_bar.visible = state=="barred"
 	door_mesh.visible = state!="broken"
 	door_mesh.rotation.y = PI*0.5 if state=="open" else 0.0
-	door_mesh.position.x = -0.64 if state=="open" else 0.0
+	door_mesh.position = Vector3(-0.64 if state=="open" else 0.0,0.82,3.28 if state=="open" else 3.92)
 	door_shape.set_deferred("disabled",state in ["open","broken"])
 
 func box(at: Vector3,size: Vector3,tint: Color,solid: bool) -> MeshInstance3D:

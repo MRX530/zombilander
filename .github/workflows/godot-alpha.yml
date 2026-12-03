@@ -295,6 +295,7 @@ jobs:
             scenes/
             scripts/
             shaders/
+            resources/
             assets/
             tools/
             tests/

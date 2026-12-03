@@ -13,6 +13,16 @@ func _initialize() -> void:
 func run() -> void:
 	if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
 		check(Furniture.complete(),"all twenty original furniture models imported")
+	var state = State.new()
+	check(state.fixture("site","bedroom")=="open","old saves default open interior door")
+	check(state.operate_fixture("site","bedroom","door_toggle") and state.fixture("site","bedroom")=="closed","close interior door")
+	check(state.operate_fixture("site","bedroom","door_bar") and not state.operate_fixture("site","bedroom","door_toggle"),"barred door cannot toggle")
+	check(state.operate_fixture("site","bedroom","door_force") and not state.operate_fixture("site","bedroom","door_toggle"),"broken door stays broken")
+	check(state.operate_fixture("site","window_left","door_force"),"window damage persists")
+	var restored = State.new()
+	check(restored.restore(state.snapshot(),{"site":{}}) and restored.fixture("site","bedroom")=="broken" and restored.fixture("site","window_left")=="broken","fixture save roundtrip")
+	check(restored.restore({"doors":{},"searched":{}},{"site":{}}) and restored.fixture("site","bedroom")=="open","legacy save compatible")
+	check(not restored.restore({"fixtures":{"site":{"unknown":"broken"}}},{"site":{}}),"invalid fixture rejected")
 	var plans: Dictionary = {}
 	for i in range(100):
 		var site: String = "building_%d"%i
@@ -42,6 +52,17 @@ func run() -> void:
 			check(room.door_shape.disabled,"door still opens")
 			await physics_frame
 			check_access(room)
+			check(room.fixture_nodes.has("window_left") and room.fixture_nodes.has("window_right"),"window states present")
+			room.set_fixture("window_left","broken")
+			check(not room.fixture_nodes.window_left.leaf.visible and room.fixture_nodes.window_left.fragments[0].visible,"window fragments appear")
+			for id in room.fixture_nodes:
+				if id.begins_with("window_"): continue
+				room.set_fixture(id,"closed")
+				await physics_frame
+				check(not room.fixture_nodes[id].shape.disabled,"closed interior door solid "+id)
+				room.set_fixture(id,"broken")
+				await physics_frame
+				check(room.fixture_nodes[id].shape.disabled and not room.fixture_nodes[id].leaf.visible,"broken door cleared "+id)
 			var signature: Dictionary = {}
 			for entry in room.containers: signature[entry.slot] = {"position":entry.at,"items":entry.items}
 			if plan==0: baseline = signature

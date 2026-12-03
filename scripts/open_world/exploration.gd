@@ -855,6 +855,7 @@ func enter_interior(pos: Vector2) -> bool:
 	add_child(interior)
 	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind,site,world_seed)
 	interior.set_door(survival.interiors.door(site))
+	interior.restore_fixtures(survival.interiors.fixtures.get(site,{}))
 	interior.show_searched(survival.interiors.searched.get(site,{}))
 	interior_tick = 0.0
 	player.position = interior.position+Vector3(0,0.15,1.5)
@@ -946,8 +947,22 @@ func step_interior(delta: float) -> void:
 					return
 			else: survival.announce("Acércate a la puerta")
 		elif action in ["door_toggle","door_force","door_bar"]:
-			if interior.near_exit(player.position): operate_door(interior_site,action,true)
-			else: survival.announce("Acércate a la puerta")
+			if interior.near_exit(player.position):
+				if action=="door_toggle" and survival.interiors.door(interior_site)=="open" and interior.blocks_close("entrance",player.position):
+					survival.announce("Aparta el cuerpo del paso")
+				else: operate_door(interior_site,action,true)
+			else:
+				var fixture: String = interior.nearby_fixture(player.position,player)
+				if fixture.is_empty(): survival.announce("Acércate a una puerta o ventana")
+				elif action=="door_toggle" and not fixture.begins_with("window_") and survival.interiors.fixture(interior_site,fixture)=="open" and interior.blocks_close(fixture,player.position):
+					survival.announce("Aparta el cuerpo del paso")
+				elif survival.interiors.operate_fixture(interior_site,fixture,action):
+					var state: String = survival.interiors.fixture(interior_site,fixture)
+					interior.set_fixture(fixture,state)
+					world.noise.report_player(pos,"door_force" if action=="door_force" else "door")
+					ambience.play_effect("house" if action=="door_force" else "creak")
+					survival.announce(interior.fixture_title(fixture)+": "+{"closed":"cerrada","open":"abierta","barred":"atrancada","broken":"rota"}[state])
+				else: survival.announce("No se puede operar en su estado actual")
 		elif action=="save" or action=="load":
 			survival.announce("Sal del edificio para guardar o cargar")
 		elif action=="loot" or action.begins_with("loot_"):
@@ -983,7 +998,9 @@ func step_interior(delta: float) -> void:
 		survival_hud.map_interior()
 		survival_hud.refresh_noise(world.noise.player_signal())
 		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
-		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
+		var fixture_hint: String = interior.nearby_fixture(player.position,player)
+		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
+		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
