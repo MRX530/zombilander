@@ -9,6 +9,7 @@ const SeaWall = preload("res://scripts/open_world/terrain/sea_wall.gd")
 const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
+const FireScar = preload("res://scripts/open_world/terrain/fire_scar.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
@@ -360,6 +361,25 @@ func build_tree_batches(chunk: Node3D,cell: Vector2i,trees: Array) -> void:
 		var lobe_transforms: Array[Transform3D] = []
 		lobe_transforms.assign(lobes[variant])
 		tree_batch(chunk,crown_mesh,crown_mats[variant],lobe_transforms,"tree_lobes_batch",imported)
+
+func sync_incidents(records: Dictionary) -> void:
+	for site in records:
+		var record: Dictionary = records[site]
+		var chunk: Node3D = presented.get(record.cell)
+		if chunk==null: continue
+		for child in chunk.get_children():
+			if child.get_meta("building_id","")!=site: continue
+			var scar: Node3D = child.get_node_or_null("FireScar")
+			if scar==null:
+				for descriptor in world.active[record.cell].buildings:
+					if descriptor.id!=site: continue
+					scar = FireScar.new()
+					scar.name = "FireScar"
+					child.add_child(scar)
+					scar.setup(descriptor)
+					break
+			if scar!=null: scar.set_burning(not record.burned)
+			break
 
 func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	var building = BuildingVisual.new()

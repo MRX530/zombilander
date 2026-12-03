@@ -1,4 +1,6 @@
 extends SceneTree
+const Incidents = preload("res://scripts/open_world/simulation/building_incidents.gd")
+const Weather = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 const Expeditions = preload("res://scripts/open_world/simulation/road_expeditions.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
@@ -88,7 +90,53 @@ func road_expeditions() -> void:
 	check(resumed.trips.is_empty() and stock[depot].water==5 and stock[receiver].water==4 and stock[scout].scrap==4 and stock[salvage].scrap==5,"both deliveries finish off-screen without creating resources")
 	check(staged.simulation.journal.events[-1].kind=="salvage_arrived","returned salvage appears in the journal")
 
+func persistent_fire() -> void:
+	var world = WorldModel.new(194,2)
+	var humans = Humans.new(194)
+	var simulation = GlobalSim.new()
+	var cell := Vector2i.ZERO
+	var selected := ""
+	for x in range(-3,4):
+		for y in range(-3,4):
+			if not selected.is_empty(): break
+			cell = Vector2i(x,y)
+			for building in world.generate(cell).buildings:
+				if building.kind not in ["shop","warehouse"]: continue
+				selected = building.id
+				break
+	check(not selected.is_empty(),"found a generated commercial site")
+	if selected.is_empty(): return
+	world.load_cell(cell)
+	humans.supplies.sync(world.active,world.active,194)
+	for id in humans.supplies.active.keys():
+		if id!=selected: humans.supplies.active.erase(id)
+	var at: Vector2 = humans.supplies.active[selected].position
+	var now := Incidents.FIRST_EVENT
+	while Weather.weather_at(194,now)>=2: now += 1
+	simulation.clock.seconds = now
+	simulation.incidents.tick(world,humans.supplies,now,simulation.journal,{selected:1},"")
+	check(simulation.incidents.records.is_empty(),"automatic fires keep player refuges safe")
+	simulation.incidents.next_event = now
+	simulation.incidents.tick(world,humans.supplies,now,simulation.journal,{},"")
+	check(simulation.incidents.burning(selected) and simulation.incidents.heat(at)>0.0 and simulation.incidents.heat(at+Vector2(8,0))==0.0,"active fire imposes local smoke danger")
+	var old_food: int = humans.supplies.stores[selected].food
+	var burning := Session.capture(world,humans,simulation,Survival.new(),at)
+	var restored: Dictionary = Session.stage(Codec.decode(Codec.encode(burning)),2)
+	check(not restored.is_empty() and restored.simulation.incidents.burning(selected),"active fire survives a normal save")
+	if restored.is_empty(): return
+	restored.simulation.clock.seconds += Incidents.DURATION
+	restored.simulation.incidents.tick(restored.world,restored.humans.supplies,restored.simulation.clock.seconds,restored.simulation.journal,{},"")
+	var food: int = restored.humans.supplies.stores[selected].food
+	check(food==floori(float(old_food)*0.5) and restored.simulation.incidents.records[selected].burned,"off-screen fire consumes stock once and leaves a scar")
+	var scar := Session.capture(restored.world,restored.humans,restored.simulation,restored.survival,at)
+	var reloaded: Dictionary = Session.stage(scar)
+	check(not reloaded.is_empty() and reloaded.humans.supplies.stores[selected].food==food and reloaded.simulation.incidents.records[selected].burned,"burned state persists without applying losses again")
+	var old: Dictionary = burning.duplicate(true)
+	old.simulation.erase("incidents")
+	check(not Session.stage(old).is_empty(),"worlds without incident records remain loadable")
+
 func run() -> void:
+	persistent_fire()
 	road_expeditions()
 	finite_world()
 	var world = WorldModel.new(194,1)

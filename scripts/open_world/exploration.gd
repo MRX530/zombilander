@@ -571,6 +571,7 @@ func _physics_process(delta: float) -> void:
 				player_visual.cancel_strike()
 				var kind: int = survival.weapon_profile().kind
 				if player_visual.weapon_kind!=kind: player_visual.set_weapon(kind)
+	survival.needs.hurt(global_sim.incidents.heat(pos)*delta)
 	var wants_rest: bool = rest_requested if mobile_controls else Input.is_physical_key_pressed(KEY_T)
 	# Safety only affects the existing rest action. Do not search for threats
 	# at player physics rate during ordinary walking or combat.
@@ -615,7 +616,7 @@ func _physics_process(delta: float) -> void:
 			if wildlife.animals.has(id): wildlife.hurt(id,float(world.simulation.human_damage[id]))
 			else: humans.hurt(id,float(world.simulation.human_damage[id]))
 		profile_mark = capture.mark("zombie_ai",profile_mark)
-		global_sim.step(world,humans,dt)
+		global_sim.step(world,humans,dt,survival.refuge.camps)
 		profile_mark = capture.mark("remote_simulation",profile_mark)
 		human_visuals.sync_visuals(pos,dt)
 		if world.simulation.damage_dealt>0.0:
@@ -812,6 +813,9 @@ func enter_interior(pos: Vector2) -> bool:
 	if site=="" or not humans.nearest_threat(world,pos).is_empty():
 		survival.announce("Acércate a una entrada sin amenazas")
 		return false
+	if global_sim.incidents.burning(site):
+		survival.announce("El edificio está ardiendo")
+		return false
 	if survival.interiors.door(site)=="barred":
 		survival.announce("Entrada atrancada. Mantén distancia o fuerza la puerta.")
 		return false
@@ -882,7 +886,7 @@ func step_interior(delta: float) -> void:
 	player_visual.animate_explorer(actual_speed,false,delta)
 	var pos: Vector2 = humans.supplies.active[interior_site].position
 	update_movement_noise(pos,delta,actual_speed,false,true)
-	global_sim.step(world,humans,delta)
+	global_sim.step(world,humans,delta,survival.refuge.camps,interior_site)
 	interior_tick += delta
 	if interior_tick>=0.25:
 		var step: float = interior_tick
@@ -987,6 +991,7 @@ func update_view() -> void:
 	environment.fog_density = Conditions.fog_density(hour,weather)
 	TerrainVisual.biome_material().set_shader_parameter("wetness",Conditions.wetness(weather))
 	hud_clock = 0.0
+	presenter.sync_incidents(global_sim.incidents.records)
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var resource: Dictionary = survival.nature.nearby(presenter,presenter.origin.to_world(Vector2(player.position.x,player.position.z)),zombies.routes.clear_line)
@@ -1007,7 +1012,11 @@ func update_view() -> void:
 	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
 	var entrance_hint := ""
 	if not site.is_empty():
-		entrance_hint = " · G: "+InteriorTypes.LABELS[humans.supplies.active[site].interior_kind]
+		if global_sim.incidents.burning(site):
+			entrance_hint = " · Incendio: aléjate del humo"
+		else:
+			entrance_hint = " · G: "+InteriorTypes.LABELS[humans.supplies.active[site].interior_kind]
+			if global_sim.incidents.records.has(site): entrance_hint += " quemado"
 	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:

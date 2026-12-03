@@ -1,4 +1,5 @@
 extends SceneTree
+const FireScar = preload("res://scripts/open_world/terrain/fire_scar.gd")
 const Room = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
 const InteriorState = preload("res://scripts/open_world/survival/interior_state.gd")
@@ -31,6 +32,15 @@ func verify_interiors() -> void:
 		room.queue_free()
 
 func run() -> void:
+	var scar := FireScar.new()
+	root.add_child(scar)
+	scar.setup({"id":"test","height":3.0,"facing":Vector2.RIGHT,"footprint":Vector2(5,6)})
+	scar.set_burning(true)
+	scar._process(0.12)
+	check(scar.plumes.size()==5 and is_instance_valid(scar.ember),"visible fires use a bounded plume")
+	scar.set_burning(false)
+	check(scar.plumes.is_empty() and scar.get_child_count()>=6,"extinguishing keeps the scorch marks")
+	scar.queue_free()
 	verify_interiors()
 	check(ProjectSettings.get_setting("application/run/main_scene")=="res://scenes/main_menu.tscn","launcher default")
 	var menu = load("res://scenes/main_menu.tscn").instantiate()
