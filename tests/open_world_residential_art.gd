@@ -46,7 +46,7 @@ func run() -> void:
 			var id: String = child.get_meta("building_id")
 			var style: String = child.get_meta("residential_roof_style","")
 			styles[style] = int(styles.get(style,0))+1
-			check(style==Roofs.NAMES[Roofs.style_for(id)],"deterministic real-world roof variant")
+			check(style==("concrete_flat" if child.has_meta("scene15_flat_roof") else Roofs.NAMES[Roofs.style_for(id)]),"deterministic real-world roof variant")
 			check(child.world_detail.get_meta("residential_side_relief",false),"instantiated side relief")
 			check(child.world_detail.has_meta("residential_shade_style"),"real facade has shade geometry")
 			check(child.get_meta("scene09_eave_overhang",0.0)==0.20,"actual overhang on the world roof")

@@ -10,6 +10,7 @@ const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd"
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
+const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const PAVING = Color("#9c9788")
 const MAX_GRASS: int = 230
@@ -86,6 +87,18 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	StreetWear.decorate(chunk,cell,data,field,roads)
 	plant_trees(chunk,cell,data,field,roads)
 	plant_street_props(chunk,cell,data,field,roads)
+	if ReferenceBlock.enabled(cell):
+		var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
+		for court in courts:
+			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10)
+		var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
+		for record in walls: ReferenceBlock.wall(chunk,field,origin,record)
+		for child in chunk.get_children():
+			if not child.has_meta("building_id"): continue
+			for lot in data.buildings:
+				if lot.id==child.get_meta("building_id"): ReferenceBlock.architecture(child,lot); break
+		chunk.set_meta("scene15_courts",courts)
+		chunk.set_meta("scene15_walls",walls)
 
 ## Non-harvestable town trees, with the same physical and navigation bounds.
 static func tree_layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
@@ -96,6 +109,7 @@ static func tree_layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
+	for court in ReferenceBlock.layout(cell,data,roads): paved.append(court.rect)
 	for i in range(48):
 		if result.size()>=6: break
 		var p: Vector2 = origin+Vector2(rng.randf_range(3.0,29.0),rng.randf_range(3.0,29.0))
@@ -239,6 +253,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
 	for record in street_props(cell,data,roads,seed_value): paved.append(record.rect)
+	for court in ReferenceBlock.layout(cell,data,roads): paved.append(court.rect)
 	for i in range(576):
 		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(i/24)+rng.randf_range(0.15,0.85))*32.0/24.0)
 		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
