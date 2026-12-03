@@ -1,4 +1,5 @@
 extends Node3D
+const Scene14 = preload("res://scripts/open_world/terrain/scene14_assets.gd")
 const Realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const VehicleMesh = preload("res://scripts/open_world/terrain/vehicle_mesh.gd")
 const UrbanDetail = preload("res://scripts/open_world/terrain/urban_detail.gd")
@@ -46,15 +47,27 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 	if fence!=null:
 		add_child(fence)
 		render_parts.append(fence)
+		if posmod(hash([cell,data.position]),3)!=0:
+			realistic_visual = Scene14.fit("concrete_road_barrier_02",dimensions)
+			if realistic_visual!=null:
+				add_child(realistic_visual)
+				replacement_parts.append(fence)
+				set_detail(0)
 	elif VEHICLES.has(kind):
 		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4),true)
 	else:
 		make_fixture(kind,dimensions)
 	if kind in ["dumpster","barrel","pickup","sports","truck"]:
 		# Low clutter outside existing prop bounds, not additional collision.
-		var accent = Scenery.fit("tires" if VEHICLES.has(kind) else "trash",Vector3(0.40,0.30,0.40))
+		var accent: MeshInstance3D
+		if VEHICLES.has(kind):
+			accent = Scene14.fit("old_tyre",Vector3(0.60,0.60,0.20))
+		if accent==null: accent = Scenery.fit("tires" if VEHICLES.has(kind) else "trash",Vector3(0.40,0.30,0.40))
 		if accent!=null:
 			accent.position = Vector3(dimensions.x*0.5+0.22,0.0,dimensions.z*0.20)
+			if accent.has_meta("scene14_asset"):
+				accent.rotation.x = PI*0.5
+				accent.position += Vector3(0,0.10,-0.30)
 			add_child(accent)
 			render_parts.append(accent)
 			near_details.append(accent)
@@ -143,7 +156,7 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 	if VEHICLES.has(kind):
 		set_meta("vehicle_mesh_revision",14)
 		set_meta("authored_vehicle",kind)
-		if parked and kind=="sports" and variant==3:
+		if parked and kind=="sports" and variant>=2:
 			realistic_visual = Realistic.fit(self,"covered_car",size)
 			if realistic_visual!=null:
 				replacement_parts.assign(render_parts)
