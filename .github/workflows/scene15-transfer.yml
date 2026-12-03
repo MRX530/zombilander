@@ -1,0 +1,31 @@
+name: Publish verified Scene 15 block
+on:
+  push:
+    branches: ['art/scene15-reference-block']
+    paths: ['.github/workflows/scene15-transfer.yml']
+permissions:
+  contents: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply and verify locally tested files
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base64 -d tools/scene15-tested.patch.b64 | gzip -d > /tmp/scene15.patch
+          git apply --check /tmp/scene15.patch
+          git apply /tmp/scene15.patch
+          cat <<'HASHES' | sha256sum -c -
+          5e4a73f4afc9d3e124b4b367ded860f35340adfdb4706df7ecac33915bc6c5b1  scripts/open_world/terrain/town_dressing.gd
+          3e774bc1b606877e05ac4ef6ce4f30efcdbc279f8bfd8c5b669c6efafdcb59f3  scripts/open_world/terrain/scene15_block.gd
+          4bdcfdef0bfc4c8be2ed697ee5abb011c4badab7eb9097c2871ca60a78d00a8e  tests/open_world_residential_art.gd
+          996280bfc46193556aabff33efd09a3f950869b9163b07806c780a0941e2ca16  tests/scene15_reference_block.gd
+          HASHES
+          git add scripts/open_world/terrain/town_dressing.gd scripts/open_world/terrain/scene15_block.gd tests/open_world_residential_art.gd tests/scene15_reference_block.gd
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Scene 15: reference block architecture and coherent parcels'
+          git push origin HEAD:refs/heads/art/scene15-reference-block
