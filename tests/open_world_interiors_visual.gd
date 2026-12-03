@@ -92,11 +92,11 @@ func check_access(room: Node3D) -> void:
 			if nearest.get("slot","")==entry.slot:
 				accessible = true
 				break
-		check(accessible,"reachable "+room.room_kind+"/"+entry.slot)
+		check(accessible,"reachable "+room.room_kind+"/"+entry.slot+"/plan "+str(room.variation.plan))
 	for region in room.zones:
 		var accessible: bool = false
 		for cell in cells:
 			if cells[cell] and region.rect.has_point(Vector2(cell)*0.25):
 				accessible = true
 				break
-		check(accessible,"walkable room "+region.title)
+		check(accessible,"walkable room "+room.room_kind+"/"+region.title+"/plan "+str(room.variation.plan))

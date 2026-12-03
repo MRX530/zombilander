@@ -81,7 +81,7 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 		partition_x(-2.15,2.1,4.41,walls)
 		furniture("bookcaseOpen",Vector3(3.7,0.62,2.2 if variation.plan>=2 else 1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
 		container("cooler","Nevera",Vector3(-3.65,0,-1.20),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
-		container("shelves","Estantes",Vector3(-1.40,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
+		container("shelves","Estantes",Vector3(-0.30,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
 		container("stockroom","Almacén",Vector3(3.4,0,-3.05),Vector3(1.4,0.96,1.0),Color("#625440"),["wood","scrap","fuel"])
 	elif house:
 		# Two enclosed rear rooms, independent doors and open living/dining area.
