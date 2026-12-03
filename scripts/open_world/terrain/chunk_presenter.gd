@@ -42,6 +42,7 @@ var crown_far: SphereMesh
 var trunk_mesh: CylinderMesh
 var crown_mesh: ArrayMesh
 var crown_alt: ArrayMesh
+const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 var palm_mesh: ArrayMesh
@@ -84,6 +85,8 @@ func setup(model: WorldModel) -> void:
 	trunk_mesh.bottom_radius = 0.24
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 7
+	Art.mesh_for("tree")
+	Art.mesh_for("tree_alt")
 	crown_mesh = Illustrated.crown(712)
 	crown_alt = Illustrated.crown(419)
 	palm_mesh = Palm.build()
@@ -266,7 +269,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
 		add_cover(chunk,cell,TownDressing.cover_layout(cell,data,field,roads,world.world_seed))
-		add_yard_dressing(chunk,cell,buildings,[],[])
+		add_yard_dressing(chunk,cell,buildings,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]))
 		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		return
 	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
@@ -333,7 +336,7 @@ func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Tr
 func build_tree_batches(chunk: Node3D,cell: Vector2i,trees: Array) -> void:
 	var trunks: Array[Transform3D] = []
 	var palm_trunks: Array[Transform3D] = []
-	var tree_mesh: ArrayMesh = Scenery.mesh_for("tree")
+	var tree_mesh: ArrayMesh = Art.mesh_for("tree")
 	var pine_mesh: ArrayMesh = Scenery.mesh_for("pine")
 	var imported: bool = tree_mesh!=null and pine_mesh!=null
 	var authored: Array = [[],[]]
@@ -561,7 +564,7 @@ func advance_stage() -> bool:
 		staged.phase = 6
 		return true
 	elif staged.phase==6:
-		if world.active[cell].town: add_yard_dressing(chunk,cell,staged.buildings,[],[])
+		if world.active[cell].town: add_yard_dressing(chunk,cell,staged.buildings,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]))
 		staged.phase = 7
 		return true
 	else:

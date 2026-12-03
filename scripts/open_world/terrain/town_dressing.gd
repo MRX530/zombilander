@@ -1,16 +1,18 @@
 extends RefCounted
+const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
+const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
+const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const StreetWear = preload("res://scripts/open_world/terrain/street_wear.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const ResidentialYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
 const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
-const Nature = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const PAVING = Color("#9c9788")
-const MAX_GRASS: int = 84
-const MAX_SHRUBS: int = 8
+const MAX_GRASS: int = 230
+const MAX_SHRUBS: int = 18
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 static var paving_cache: Dictionary = {}
 
@@ -27,7 +29,9 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		surface(chunk,field,origin,Rect2(center-Vector2(11,1.25),Vector2(22,2.5)),PAVING.lightened(0.08),0.075)
 		for x_offset in [-7.5,7.5]:
 			var tree_at := center+Vector2(x_offset,-4.5)
-			var tree := Nature.fit("tree",Vector3(4.5,6.5,4.5))
+			var tree := MeshInstance3D.new()
+			tree.mesh = Art.mesh_for("tree")
+			tree.scale = Vector3.ONE*6.5
 			if tree!=null:
 				tree.position = local_at(tree_at,field,origin)
 				chunk.add_child(tree)
@@ -74,6 +78,97 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		surface(chunk,field,origin,area,Color("#928a78"),0.058)
 	ResidentialYards.decorate(chunk,cell,data,field,roads)
 	StreetWear.decorate(chunk,cell,data,field,roads)
+	plant_trees(chunk,cell,data,field,roads)
+	plant_street_props(chunk,cell,data,field,roads)
+
+## Non-harvestable town trees, with the same physical and navigation bounds.
+static func tree_layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not data.plaza.is_empty(): return result
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([cell,seed_value,0xA05])
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
+	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
+	for i in range(48):
+		if result.size()>=6: break
+		var p: Vector2 = origin+Vector2(rng.randf_range(3.0,29.0),rng.randf_range(3.0,29.0))
+		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],2.1): continue
+		if cell.x==1 and absf(p.x-48.0)<3.3: continue
+		var safe: bool = true
+		for area in paved:
+			if area.grow(1.8).has_point(p): safe = false
+		for other in result:
+			if p.distance_to(other.position)<6.0: safe = false
+		if safe: result.append({"position":p,"height":rng.randf_range(4.1,6.0),"yaw":rng.randf_range(0,TAU),"kind":"tree" if i%2==0 else "tree_alt"})
+	return result
+
+static func plant_trees(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
+	var records: Array[Dictionary] = tree_layout(cell,data,roads,field.world_seed)
+	chunk.set_meta("art_trees",records)
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	for record in records:
+		var node := MeshInstance3D.new()
+		node.mesh = Art.mesh_for(record.kind)
+		node.position = local_at(record.position,field,origin)
+		node.scale = Vector3.ONE*record.height
+		node.rotation.y = record.yaw
+		node.set_meta("art_tree",true)
+		chunk.add_child(node)
+		fixture_collision(chunk,field,origin,record.position,Vector3(record.height*0.10,2.0,record.height*0.10),1.0)
+
+## Compose recognizable streets using the existing vehicle and fixture meshes.
+## These are wrecks/fixtures, not drivable cars or resource generators.
+static func street_props(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not data.plaza.is_empty(): return result
+	var generator := Roadside.new(seed_value)
+	var trees: Array[Dictionary] = tree_layout(cell,data,roads,seed_value)
+	var reserved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
+	for r in ResidentialYards.layout(cell,data,roads,seed_value): reserved.append(r.rect)
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value,cell,0xA051])
+	for route in roads.describe(cell).routes:
+		var axis: int = route.axis
+		var corridor: int = floori(float(cell.x if axis==0 else cell.y)/4.0)
+		for kind in ["pickup" if rng.randf()<0.6 else "sports","pole","fence"]:
+			if result.size()>=5: break
+			var placed: bool = false
+			for slot in range(8):
+				var along: float = (origin.y if axis==0 else origin.x)+4.0+float(slot%4)*7.5
+				var side: float = -1.0 if (slot+posmod(hash([cell,kind]),2))%2==0 else 1.0
+				var offset: float = 5.85 if axis==0 else 7.15
+				if kind=="pole": offset = 4.7 if axis==0 else 6.25
+				var cross: float = roads.centerline(axis,corridor,along)+side*offset
+				var p := Vector2(cross,along) if axis==0 else Vector2(along,cross)
+				var distance: Vector2 = roads.distances_at(p.x,p.y)
+				if maxf(distance.x,distance.y)<10.0 or (cell.x==1 and absf(p.x-48.0)<4.0): continue
+				var candidates: Array[Dictionary] = []
+				generator.add_candidate(candidates,cell,kind,p,1-axis if kind=="fence" else axis,data.buildings,trees)
+				if candidates.is_empty(): continue
+				var r: Dictionary = candidates[0]
+				var safe: bool = true
+				for area in reserved:
+					if r.rect.grow(0.6).intersects(area): safe = false
+				for other in result:
+					if r.rect.grow(0.8).intersects(other.rect): safe = false
+				for corner in [r.rect.position,r.rect.end,Vector2(r.rect.position.x,r.rect.end.y),Vector2(r.rect.end.x,r.rect.position.y)]:
+					if roads.distance_at(corner.x,corner.y)<4.3 or not YardDressing.clear_point(corner,cell,data.buildings,trees,[],0.65): safe = false
+				if safe:
+					result.append(r)
+					placed = true
+					break
+			if placed: continue
+	return result
+
+static func plant_street_props(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
+	var records: Array[Dictionary] = street_props(cell,data,roads,field.world_seed)
+	chunk.set_meta("roadside_props",records)
+	for record in records:
+		var prop := Prop.new()
+		chunk.add_child(prop)
+		prop.setup(cell,record)
 
 static func paving_material(tint: Color) -> Material:
 	if paving_cache.has(tint): return paving_cache[tint]
@@ -97,8 +192,9 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var park: Dictionary = data.plaza
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
-	for i in range(196):
-		var p: Vector2 = origin+Vector2((float(i%14)+rng.randf_range(0.15,0.85))*32.0/14.0,(float(i/14)+rng.randf_range(0.15,0.85))*32.0/14.0)
+	for record in street_props(cell,data,roads,seed_value): paved.append(record.rect)
+	for i in range(576):
+		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(i/24)+rng.randf_range(0.15,0.85))*32.0/24.0)
 		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
 		if cell.x==1 and absf(p.x-48.0)<2.1: continue
 		var occupied: bool = false
@@ -113,13 +209,34 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				if absf(absf(relative.x)-7.5)<1.35 or relative.distance_to(Vector2(-4.8,5.5))<2.1: continue
 				in_bed = true
 		var cluster: float = sin(p.x*0.39)*cos(p.y*0.31)
-		if not in_bed and cluster<0.05 and rng.randf()<0.75: continue
-		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.75,1.35),"angle":rng.randf_range(0.0,TAU),"color":Color("#83906b")}
+		if not in_bed and cluster<0.05 and rng.randf()<0.68: continue
+		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.58,1.25),"angle":rng.randf_range(0.0,TAU),"color":Color("#83906b")}
 		if result.grass.size()<MAX_GRASS: result.grass.append(record)
-		if in_bed and result.shrubs.size()<MAX_SHRUBS and rng.randf()<0.30:
+		if result.shrubs.size()<MAX_SHRUBS and rng.randf()<(0.30 if in_bed else 0.065):
 			var shrub: Dictionary = record.duplicate()
-			shrub.scale = 0.65
+			shrub.scale = rng.randf_range(0.65,1.25)
 			result.shrubs.append(shrub)
+	# Narrow, low regrowth at the outer gravel edge. Never in a traffic lane,
+	# on a crossing or in the wider sidewalk band.
+	for route in roads.describe(cell).routes:
+		var axis: int = route.axis
+		var corridor: int = floori(float(cell.x if axis==0 else cell.y)/4.0)
+		for i in range(12):
+			if result.grass.size()>=MAX_GRASS: break
+			var along: float = (origin.y if axis==0 else origin.x)+2.0+float(i)*2.5+rng.randf_range(-0.6,0.6)
+			for side in [-1.0,1.0]:
+				if result.grass.size()>=MAX_GRASS: break
+				var across: float = roads.centerline(axis,corridor,along)+side*rng.randf_range(4.05,4.30)
+				var p := Vector2(across,along) if axis==0 else Vector2(along,across)
+				var distances: Vector2 = roads.distances_at(p.x,p.y)
+				if minf(distances.x,distances.y)<4.0 or maxf(distances.x,distances.y)<8.0: continue
+				if cell.x==1 and absf(p.x-48.0)<2.1: continue
+				if not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
+				var clear: bool = true
+				for area in paved:
+					if area.grow(0.20).has_point(p): clear = false
+				if not clear: continue
+				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.48,0.72),"angle":rng.randf_range(0,TAU),"color":Color("#83906b"),"roadside":true})
 	return result
 
 static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,origin: Vector2) -> void:

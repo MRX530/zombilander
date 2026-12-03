@@ -23,8 +23,8 @@ void fragment() {
 	float split = abs(tile.x-0.35-tile.y*0.25-0.06*sin(tile.y*15.0));
 	float fracture = (1.0-smoothstep(0.009,0.024+aa,split))*step(0.62,tile_tone);
 	float moss = joint*smoothstep(0.48,0.72,worn.g)*0.55;
-	base = mix(base,vec3(0.26,0.29,0.17),moss);
-	ALBEDO = mix(base,base*0.38,max(joint*0.8,max(chip*0.9,fracture*0.85)));
+	base = mix(base,vec3(0.31,0.34,0.23),moss*0.65);
+	ALBEDO = mix(base,base*0.60,max(joint*0.58,max(chip*0.72,fracture*0.65)));
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;
 }

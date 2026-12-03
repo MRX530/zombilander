@@ -96,7 +96,9 @@ func run() -> void:
 			for group in [cover.grass,cover.shrubs]:
 				for record in group:
 					var p: Vector2 = record.position
-					valid_cover = valid_cover and roads.distance_at(p.x,p.y)>=6.5 and YardDressing.clear_point(p,cell,data.buildings,[],[],0.8)
+					var distances: Vector2 = roads.distances_at(p.x,p.y)
+					var clear_road: bool = minf(distances.x,distances.y)>=4.0 and maxf(distances.x,distances.y)>=8.0 if record.get("roadside",false) else roads.distance_at(p.x,p.y)>=6.5
+					valid_cover = valid_cover and clear_road and YardDressing.clear_point(p,cell,data.buildings,[],[],0.8)
 					if cell.x==1: valid_cover = valid_cover and absf(p.x-48.0)>=2.1
 					if not data.plaza.is_empty():
 						var relative: Vector2 = p-data.plaza.position

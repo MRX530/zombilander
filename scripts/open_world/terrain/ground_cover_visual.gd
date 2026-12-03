@@ -1,15 +1,14 @@
 extends Node3D
-## Shared imported foliage, bounded MultiMeshes and non-solid litter.
+## Original volumetric foliage, imported accent plants and bounded MultiMeshes.
+const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var shared_grass: ArrayMesh
 static var shared_flowers: ArrayMesh
 static var shared_shrub: ArrayMesh
 static var shared_litter: ArrayMesh
 static var litter_material: StandardMaterial3D
-const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
 const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 static var foliage_material: ShaderMaterial
-static var shrub_material: StandardMaterial3D
 var batches: Dictionary = {}
 
 static func triangle(builder: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,base: Color,tip: Color) -> void:
@@ -50,19 +49,16 @@ static func make_tuft(flowers: bool) -> ArrayMesh:
 
 static func prepare() -> void:
 	if shared_grass!=null: return
-	shared_grass = make_tuft(false)
+	shared_grass = Art.mesh_for("grass")
 	shared_flowers = make_tuft(true)
 	foliage_material = ShaderMaterial.new()
 	foliage_material.shader = preload("res://shaders/open_world_ground_cover.gdshader")
-	shared_shrub = Illustrated.crown(902)
+	shared_shrub = Art.mesh_for("shrub")
 	shared_litter = make_litter()
 	litter_material = StandardMaterial3D.new()
 	litter_material.vertex_color_use_as_albedo = true
 	litter_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	litter_material.roughness = 1.0
-	shrub_material = StandardMaterial3D.new()
-	shrub_material.vertex_color_use_as_albedo = true
-	shrub_material.roughness = 0.97
 
 ## One small shared mesh: irregular angular stones, dry leaf shapes and a twig.
 static func make_litter() -> ArrayMesh:
@@ -98,39 +94,24 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	for kind in ["grass","shrubs","flowers"]:
 		var records: Array = layout[kind]
 		var mesh: Mesh = shared_grass if kind=="grass" else (shared_shrub if kind=="shrubs" else shared_flowers)
-		var authored: ArrayMesh = Nature.mesh_for("Grass_Common_Short" if kind=="grass" else "Bush_Common") if kind!="flowers" else null
-		if authored!=null: mesh = authored
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.mesh = mesh
-		var lobes: int = 3 if kind=="shrubs" and authored==null else 1
-		mm.instance_count = records.size()*lobes
-		var index: int = 0
-		for record in records:
+		mm.instance_count = records.size()
+		for i in range(records.size()):
+			var record: Dictionary = records[i]
 			var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
-			var scale_factor: float = record.scale
-			for lobe in range(lobes):
-				var pos = Vector3(local.x,float(record.ground)-0.08,local.y)
-				var size = Vector3.ONE*scale_factor
-				if authored!=null:
-					pos.y += 0.08
-					if kind=="grass": size *= Vector3(1.50,0.90,1.50)
-				elif kind=="shrubs":
-					var angle: float = float(record.angle)+lobe*TAU/3.0
-					pos += Vector3(cos(angle)*0.32,0.27+0.08*lobe,sin(angle)*0.32)*scale_factor
-					size = Vector3(0.78,0.58+0.10*lobe,0.78)*scale_factor
-				var basis = Basis(Vector3.UP,float(record.angle)).scaled(size)
-				mm.set_instance_transform(index,Transform3D(basis,pos))
-				mm.set_instance_color(index,Color.WHITE.lerp(record.color,0.12) if authored!=null else record.color)
-				index += 1
+			var size: Vector3 = Vector3.ONE*float(record.scale)
+			var pos := Vector3(local.x,float(record.ground)-0.08,local.y)
+			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
+			mm.set_instance_transform(i,Transform3D(basis,pos))
+			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.16) if kind!="flowers" else record.color)
 		var batch = MultiMeshInstance3D.new()
 		batch.name = kind.capitalize()
 		batch.multimesh = mm
-		batch.material_override = null if authored!=null else (shrub_material if kind=="shrubs" else foliage_material)
-		batch.set_meta("imported",authored!=null)
-		batch.set_meta("lobes",lobes)
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.material_override = foliage_material if kind=="flowers" else null
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["grass","shrubs"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 		batches[kind] = batch
 	# Use existing cover positions to avoid roads/entrances and new collision IDs.
@@ -181,10 +162,10 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
-			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*(0.62 if batch.get_meta("imported",false) else 0.60)))
+			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*0.60))
 		elif tier>=2:
 			visible_count = floori(float(count)*0.35) if kind=="shrubs" else 0
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))
-		if kind=="shrubs" and int(batch.get_meta("lobes",1))==3: visible_count = floori(float(visible_count)/3.0)*3
 		batch.multimesh.visible_instance_count = visible_count
 		batch.visible = visible_count>0
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==0 and kind in ["grass","shrubs"] and fraction>=0.95 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
