@@ -7,6 +7,9 @@ var authored_count: int = 0
 var room_kind: String = ""
 var room_width: float = 0.0
 var selected_slot: String = ""
+var zones: Array[Dictionary] = []
+var solid_footprints: Array[Rect2] = []
+const INTERACTION_REACH: float = 1.25
 static var flat_materials: Dictionary = {}
 var containers: Array[Dictionary] = []
 var door_mesh: MeshInstance3D
@@ -60,21 +63,38 @@ func setup(at: Vector3,kind: String) -> void:
 	if shop:
 		furniture("desk",Vector3(-2.8,0.55,1.4),Vector3(2.2,1.1,0.65),Color("#846f55"),true)
 		furniture("computerScreen",Vector3(-3.15,1.28,1.40),Vector3(0.42,0.36,0.20),Color("#555b54"),false)
-		box(Vector3(2.9,0.58,-1.8),Vector3(3,1.16,0.18),walls,true)
-		container("cooler","Nevera",Vector3(-3.5,0,-2.9),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
-		container("shelves","Estantes",Vector3(-1.0,0,-1.3),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
+		zone("Sala de ventas",Rect2(-4.4,-2.15,8.8,6.05),Color("#a59d83"))
+		zone("Depósito",Rect2(-4.4,-3.9,8.8,1.75),Color("#877a66"))
+		partition_x(-2.15,-4.41,0.65,walls)
+		partition_x(-2.15,2.1,4.41,walls)
+		furniture("bookcaseOpen",Vector3(3.7,0.62,1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
+		container("cooler","Nevera",Vector3(-3.65,0,-1.20),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
+		container("shelves","Estantes",Vector3(-1.40,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
 		container("stockroom","Almacén",Vector3(3.4,0,-3.05),Vector3(1.4,0.96,1.0),Color("#625440"),["wood","scrap","fuel"])
 	elif house:
-		box(Vector3(0,0.66,-2.75),Vector3(0.18,1.32,2.5),walls,true)
-		furniture("bedSingle",Vector3(1.8,0.38,-2.5),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
+		# Two enclosed rear rooms, independent doors and open living/dining area.
+		zone("Cocina",Rect2(-3.4,-3.9,3.4,3.05),Color("#a99b80"))
+		zone("Dormitorio",Rect2(0,-3.9,3.4,3.05),Color("#89725a"))
+		zone("Sala",Rect2(0,-0.85,3.4,4.75),Color("#8a7258"))
+		zone("Comedor",Rect2(-3.4,-0.85,3.4,4.75),Color("#967d62"))
+		partition_z(0,-3.91,-0.85,walls)
+		partition_x(-0.85,-3.41,-2.45,walls)
+		partition_x(-0.85,-1.05,1.05,walls)
+		partition_x(-0.85,2.45,3.41,walls)
+		doorway(Vector3(-1.75,0,-0.85),1.40)
+		doorway(Vector3(1.75,0,-0.85),1.40)
+		furniture("bedSingle",Vector3(1.2,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
 		furniture("loungeSofa",Vector3(2.80,0.44,2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
-		furniture("tableCoffee",Vector3(1.52,0.26,2.22),Vector3(0.62,0.52,0.90),Color("#857257"),true)
+		furniture("tableCoffee",Vector3(1.52,0.26,2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
 		furniture("rugRectangle",Vector3(1.98,0.014,2.17),Vector3(1.65,0.022,2.18),Color("#645a48"),false)
-		furniture("kitchenSink",Vector3(-3.0,0.46,-0.70),Vector3(0.65,0.92,1.12),Color("#80796c"),true,PI*0.5)
-		furniture("kitchenStove",Vector3(-3.0,0.48,0.34),Vector3(0.65,0.96,0.76),Color("#8a8880"),true,PI*0.5)
-		container("pantry","Despensa",Vector3(-2.7,0,-2.8),Vector3(1.05,1.20,0.65),Color("#615544"),["food","water","dirty_water","seeds"])
-		container("wardrobe","Armario",Vector3(2.8,0,-0.8),Vector3(0.72,1.42,1.25),Color("#654a38"),["wood","cloth","herbs"])
-		container("cabinet","Gabinete",Vector3(-2.5,0,1.75),Vector3(0.9,0.9,0.68),Color("#837c6e"),["antiseptic","scrap","fuel"])
+		furniture("kitchenSink",Vector3(-3.0,0.46,-2.0),Vector3(0.65,0.92,1.12),Color("#80796c"),true,PI*0.5)
+		furniture("kitchenStove",Vector3(-3.0,0.48,-3.14),Vector3(0.65,0.96,0.76),Color("#8a8880"),true,PI*0.5)
+		container("pantry","Despensa",Vector3(-1.15,0,-3.45),Vector3(1.05,1.20,0.65),Color("#615544"),["food","water","dirty_water","seeds"])
+		container("wardrobe","Armario",Vector3(2.95,0,-2.72),Vector3(0.72,1.42,1.25),Color("#654a38"),["wood","cloth","herbs"])
+		container("cabinet","Gabinete",Vector3(-2.8,0,2.55),Vector3(0.9,0.9,0.68),Color("#837c6e"),["antiseptic","scrap","fuel"])
+		furniture("table",Vector3(-2.65,0.38,0.8),Vector3(0.70,0.76,0.95),Color("#78654f"),true)
+		furniture("chair",Vector3(-2.65,0.44,1.65),Vector3(0.44,0.88,0.44),Color("#75634e"),true)
+		furniture("cabinetBedDrawer",Vector3(0.48,0.26,-1.7),Vector3(0.45,0.52,0.45),Color("#77624b"),true)
 	else:
 		match kind:
 			"pharmacy": pharmacy(walls)
@@ -92,35 +112,90 @@ func setup(at: Vector3,kind: String) -> void:
 	add_child(fill)
 
 func pharmacy(walls: Color) -> void:
-	# The side opening connects the sales floor and the dispensary.
-	box(Vector3(-0.85,0.58,-0.85),Vector3(4.5,1.16,0.24),walls,true)
-	box(Vector3(-0.85,1.16,-0.85),Vector3(4.5,0.14,0.42),Color("#607d75"),false)
+	zone("Atención al público",Rect2(-4.4,-0.85,8.8,4.75),Color("#a4b4ae"))
+	zone("Dispensario",Rect2(-4.4,-3.9,8.8,3.05),Color("#839b91"))
+	partition_x(-0.85,-4.41,1.40,walls)
+	partition_x(-0.85,3.0,4.41,walls)
+	doorway(Vector3(2.2,0,-0.85),1.60)
 	container("counter","Vitrina",Vector3(-3.42,0,1.15),Vector3(0.72,1.0,1.8),Color("#87aaa2"),["food","cloth","seeds"])
 	container("medicine","Estante de medicamentos",Vector3(-2.65,0,-3.44),Vector3(2.3,1.55,0.58),Color("#c4d0ba"),["antiseptic","herbs"])
 	container("cold_storage","Nevera de farmacia",Vector3(3.61,0,-2.32),Vector3(0.95,1.50,0.95),Color("#83a299"),["water","dirty_water","wood","scrap","fuel"])
 
 func hardware() -> void:
-	box(Vector3(-0.78,0.55,-1.34),Vector3(0.78,1.10,2.55),Color("#9e8354"),true)
+	zone("Exhibición de herramientas",Rect2(-4.4,-2.15,8.8,6.05),Color("#93816a"))
+	zone("Depósito de materiales",Rect2(-4.4,-3.9,8.8,1.75),Color("#786b58"))
+	partition_x(-2.15,-4.41,-3.0,Color("#9c8965"))
+	partition_x(-2.15,-1.4,4.41,Color("#9c8965"))
+	doorway(Vector3(-2.2,0,-2.15),1.6)
+	furniture("bookcaseOpen",Vector3(-0.78,0.55,-0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5)
 	box(Vector3(1.55,0.62,-2.73),Vector3(1.35,1.24,0.47),Color("#b09362"),true)
-	container("fasteners","Cajones de herramientas",Vector3(-3.58,0,-1.22),Vector3(0.82,1.12,2.3),Color("#817c6d"),["scrap","cloth"])
+	container("fasteners","Cajones de herramientas",Vector3(-3.68,0,-0.75),Vector3(0.82,1.12,2.3),Color("#817c6d"),["scrap","cloth"])
 	container("materials","Estiba de materiales",Vector3(-2.39,0,-3.27),Vector3(2.07,0.8,0.9),Color("#917450"),["wood","seeds"])
 	container("chemicals","Armario de suministros",Vector3(3.62,0,0.05),Vector3(0.92,1.52,1.35),Color("#756942"),["fuel","water","dirty_water","food","herbs","antiseptic"])
 
 func warehouse() -> void:
-	box(Vector3(0,0.10,-2.6),Vector3(2.8,0.2,2.3),Color("#9c8857"),false)
+	zone("Carga y descarga",Rect2(-5.4,0.5,10.8,3.4),Color("#777672"))
+	zone("Almacenamiento",Rect2(-5.4,-3.9,7.7,4.4),Color("#68675f"))
+	zone("Expedición",Rect2(2.3,-3.9,3.1,4.4),Color("#8a897d"))
+	# Marked warehouse aisle; the loading floor stays at one elevation.
+	for side in [-1.0,1.0]:
+		box(Vector3(side*1.12,0.023,-0.8),Vector3(0.075,0.008,5.5),Color("#b2a16a"),false)
+	furniture("cardboardBoxClosed",Vector3(-4.6,0.36,-0.30),Vector3(0.72,0.72,0.66),Color("#8b7051"),true)
 	box(Vector3(4.83,0.48,-2.9),Vector3(0.8,0.96,1.3),Color("#786154"),true)
 	container("crate","Caja de suministros",Vector3(-4.1,0,1.75),Vector3(1.4,1.0,0.75),Color("#706046"),["food","water","dirty_water"])
 	container("pallets","Palés de carga",Vector3(-3.6,0,-2.65),Vector3(2.15,1.2,1.45),Color("#8b7051"),["wood","cloth","scrap","seeds"])
 	container("dispatch","Gabinete de expedición",Vector3(3.85,0,0.22),Vector3(1.12,1.33,1.14),Color("#6c7471"),["fuel","herbs","antiseptic"])
 
 func clinic(walls: Color) -> void:
-	box(Vector3(0,0.72,-2.5),Vector3(0.18,1.44,3),walls,true)
+	zone("Recepción",Rect2(-4.4,-0.5,8.8,4.4),Color("#899d9a"))
+	zone("Sala de personal",Rect2(-4.4,-3.9,4.4,3.4),Color("#91a69d"))
+	zone("Consultorio",Rect2(0,-3.9,4.4,3.4),Color("#a5b5a9"))
+	partition_z(0,-3.91,-0.5,walls)
+	partition_x(-0.5,-4.41,-3.0,walls)
+	partition_x(-0.5,-1.5,1.0,walls)
+	partition_x(-0.5,2.5,4.41,walls)
+	doorway(Vector3(-2.25,0,-0.5),1.5)
+	doorway(Vector3(1.75,0,-0.5),1.5)
 	furniture("bedSingle",Vector3(2.7,0.4,-1.5),Vector3(1.02,0.8,1.9),Color("#d3d4bd"),true)
-	furniture("desk",Vector3(-2.32,0.5,0.6),Vector3(2.1,1.0,0.62),Color("#76968c"),true)
-	furniture("computerScreen",Vector3(-2.7,1.18,0.6),Vector3(0.40,0.36,0.19),Color("#414b48"),false)
+	furniture("desk",Vector3(-2.8,0.5,1.15),Vector3(2.1,1.0,0.62),Color("#76968c"),true)
+	furniture("computerScreen",Vector3(-3.18,1.18,1.15),Vector3(0.40,0.36,0.19),Color("#414b48"),false)
 	container("triage","Carro de curas",Vector3(3.55,0,0.48),Vector3(0.7,0.95,0.8),Color("#b9c9be"),["cloth","water","dirty_water"])
 	container("medical_locker","Armario clínico",Vector3(2.66,0,-3.48),Vector3(1.23,1.49,0.55),Color("#688c83"),["antiseptic","herbs"])
 	container("staff_room","Armario de personal",Vector3(-3.05,0,-2.78),Vector3(1.25,1.45,0.85),Color("#798881"),["food","wood","scrap","seeds","fuel"])
+
+## Cutaway partitions have real thickness; doorways leave at least 1.4m.
+func partition_x(z: float,left: float,right: float,tint: Color) -> void:
+	if right-left<0.05: return
+	var wall = box(Vector3((left+right)*0.5,0.66,z),Vector3(right-left,1.32,0.16),tint,true)
+	var mat = Photo.architecture("plaster_worn",tint.lightened(0.12),2.0)
+	if mat!=null: wall.material_override = mat
+	box(Vector3((left+right)*0.5,1.33,z),Vector3(right-left,0.045,0.19),Color("#777367"),false)
+
+func partition_z(x: float,front: float,back: float,tint: Color) -> void:
+	if back-front<0.05: return
+	var wall = box(Vector3(x,0.66,(front+back)*0.5),Vector3(0.16,1.32,back-front),tint,true)
+	var mat = Photo.architecture("plaster_worn",tint.lightened(0.12),2.0)
+	if mat!=null: wall.material_override = mat
+	box(Vector3(x,1.33,(front+back)*0.5),Vector3(0.19,0.045,back-front),Color("#777367"),false)
+
+func doorway(at: Vector3,width: float) -> void:
+	# Open jambs/threshold; no invisible collision across the opening.
+	for side in [-1.0,1.0]:
+		box(at+Vector3(side*(width*0.5+0.025),0.66,0),Vector3(0.055,1.32,0.19),Color("#76634f"),false)
+	box(at+Vector3.UP*0.018,Vector3(width,0.026,0.21),Color("#746957"),false)
+
+func zone(title: String,rect: Rect2,tint: Color) -> void:
+	zones.append({"title":title,"rect":rect})
+	var center: Vector2 = rect.get_center()
+	var surface = box(Vector3(center.x,0.008,center.y),Vector3(rect.size.x,0.012,rect.size.y),tint,false)
+	var mat = Photo.architecture("wood_planks" if room_kind=="house" else "plaster_worn",tint.lightened(0.12),2.3)
+	if mat!=null: surface.material_override = mat
+
+func zone_at(at: Vector3) -> String:
+	var local: Vector3 = to_local(at)
+	for entry in zones:
+		if entry.rect.has_point(Vector2(local.x,local.z)): return entry.title
+	return "Entrada"
 
 func furniture(key: String,at: Vector3,size: Vector3,tint: Color,solid: bool,yaw: float = 0.0) -> MeshInstance3D:
 	var node = box(at,size,tint,solid)
@@ -143,21 +218,23 @@ func container(slot: String,title: String,at: Vector3,size: Vector3,tint: Color,
 	label.outline_size = 5
 	label.hide()
 	node.add_child(label)
-	containers.append({"slot":slot,"label":label,"title":title,"at":at,"items":items})
+	containers.append({"slot":slot,"label":label,"title":title,"at":at,"items":items,"size":size})
 
-func nearest(at: Vector3) -> Dictionary:
-	var local := to_local(at)
+## Interact with the closest face of furniture rather than its centre.
+## A wall or other furniture still blocks the line of sight.
+func nearest(at: Vector3,actor: CollisionObject3D = null) -> Dictionary:
+	var local: Vector3 = to_local(at)
 	var best: Dictionary = {}
-	var distance := 1.95
+	var distance: float = INTERACTION_REACH
 	for entry in containers:
-		var reach := Vector2(local.x,local.z).distance_to(Vector2(entry.at.x,entry.at.z))
+		var size: Vector3 = entry.size
+		var center: Vector3 = entry.at
+		var target = Vector3(clampf(local.x,center.x-size.x*0.5+0.02,center.x+size.x*0.5-0.02),clampf(0.65,0.08,size.y-0.02),clampf(local.z,center.z-size.z*0.5+0.02,center.z+size.z*0.5-0.02))
+		var reach: float = Vector2(local.x,local.z).distance_to(Vector2(target.x,target.z))
 		if reach>=distance: continue
-		var start := at+Vector3.UP*0.45
-		var target := to_global(entry.at+Vector3.UP*0.45)
-		var query := PhysicsRayQueryParameters3D.create(start,target)
-		# The ray starts inside the player capsule. Only colliders between the
-		# player and the furniture can block reach.
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		var query = PhysicsRayQueryParameters3D.create(to_global(Vector3(local.x,0.65,local.z)),to_global(target))
+		if actor!=null: query.exclude = [actor.get_rid()]
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty() and hit.collider!=entry.label.get_parent().get_child(0): continue
 		distance = reach
 		best = entry
@@ -196,6 +273,8 @@ func box(at: Vector3,size: Vector3,tint: Color,solid: bool) -> MeshInstance3D:
 	node.position = at
 	add_child(node)
 	if solid:
+		if at.y+size.y*0.5>0.05:
+			solid_footprints.append(Rect2(Vector2(at.x-size.x*0.5,at.z-size.z*0.5),Vector2(size.x,size.z)))
 		var body := StaticBody3D.new()
 		collider(body,size)
 		node.add_child(body)

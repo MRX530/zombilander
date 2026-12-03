@@ -931,7 +931,7 @@ func step_interior(delta: float) -> void:
 		world.step(step,context)
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
-	var nearby: Dictionary = interior.nearest(player.position)
+	var nearby: Dictionary = interior.nearest(player.position,player)
 	interior.highlight(nearby)
 	if queued_action!="":
 		var action: String = queued_action
@@ -983,7 +983,7 @@ func step_interior(delta: float) -> void:
 		survival_hud.map_interior()
 		survival_hud.refresh_noise(world.noise.player_signal())
 		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
-		status.text = room_name+" · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
+		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}

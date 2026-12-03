@@ -313,6 +313,7 @@ jobs:
       REQUIRE_ARCHITECTURE_ASSETS: "1"
       REQUIRE_PHOTO_SURFACES: "1"
       REQUIRE_INFECTED_ASSETS: "1"
+      REQUIRE_FURNITURE_ASSETS: "1"
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -343,7 +344,7 @@ jobs:
             if ($exitCode -ne 0 -or (Select-String -Path "$name.log" -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:|Failed to load script' -Quiet)) { throw "Windows Godot test failed: $name ($exitCode)" }
           }
           Run-Godot 'import' @('--headless','--path','project','--editor','--import')
-          foreach ($test in @('open_world_optimization','open_world_survivors','open_world_settlement_residents','open_world_persistence','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain','open_world_scale','open_world_town')) {
+          foreach ($test in @('open_world_optimization','open_world_survivors','open_world_settlement_residents','open_world_persistence','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain','open_world_scale','open_world_town','open_world_interiors_visual')) {
             Run-Godot $test @('--headless','--path','project','--script',"res://tests/$test.gd")
           }
       - name: Native exported Windows launch smoke
