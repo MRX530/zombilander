@@ -13,6 +13,8 @@ var nature_clock: float = 2.5
 var step_distance: float = 0.0
 var update_clock: float = 0.0
 var seed_value: int = 194
+var inside_distance: float = 0.0
+var inside_event_clock: float = 3.0
 var rng = RandomNumberGenerator.new()
 var rain_offsets: Array[Vector3] = []
 var dust_offsets: Array[Vector3] = []
@@ -24,6 +26,11 @@ func setup(world_seed: int,mobile: bool) -> void:
 	audio = Sfx.new()
 	add_child(audio)
 	audio.streams["horn"] = audio.make_sound(0.33,370.0,345.0,0.04)
+	audio.streams["step_wood"] = audio.make_sound(0.12,145.0,62.0,0.45)
+	audio.streams["step_tile"] = audio.make_sound(0.08,260.0,105.0,0.66)
+	audio.streams["step_concrete"] = audio.make_sound(0.11,105.0,52.0,0.76)
+	audio.streams["indoor_drip"] = audio.make_sound(0.15,960.0,220.0,0.08)
+	audio.streams["indoor_rattle"] = audio.make_sound(0.28,165.0,95.0,0.62)
 	rain = batch("Rain",Vector3(0.018,0.34,0.018),Color(0.70,0.81,0.87,0.48),48 if mobile else 96)
 	dust = batch("WindborneLeaves",Vector3(0.075,0.018,0.045),Color(0.65,0.57,0.39,0.85),10 if mobile else 22)
 	for i in range(rain.multimesh.instance_count):
@@ -125,3 +132,41 @@ func play_encounters(world,humans,presenter,focus: Vector2) -> void:
 				play_world("swing",p,presenter,-25.0)
 				used += 1
 			break
+
+func enter_interior() -> void:
+	audio.set_paused(true)
+	audio.set_paused(false)
+	rain.hide()
+	dust.hide()
+	inside_distance = 0.0
+	inside_event_clock = 3.0
+	audio.wind.volume_db = -47.0
+	audio.rain.volume_db = -60.0
+	audio.drone.volume_db = -60.0
+
+func leave_interior() -> void:
+	audio.set_paused(true)
+	audio.set_paused(false)
+	step_distance = 0.0
+	inside_distance = 0.0
+
+func step_inside(delta: float,room: Node3D,player: Vector3,travel: float,hour: float,seconds: int) -> void:
+	weather = Conditions.weather_at(seed_value,seconds)
+	var exposure: float = 0.0
+	for id in ["window_left","window_right"]:
+		var state: String = room.fixture_nodes[id].state
+		exposure += float(state in ["open","broken"])*0.5
+	if room.entrance_state in ["open","broken"]: exposure = maxf(exposure,0.35)
+	audio.ambience(hour<6.0 or hour>=19.0,weather,delta,lerpf(15.0,7.0,exposure))
+	inside_distance += maxf(0.0,travel)
+	if inside_distance>=0.60:
+		inside_distance = fmod(inside_distance,0.60)
+		var cue: String = "step_wood" if room.room_kind=="house" else ("step_tile" if room.room_kind in ["clinic","pharmacy","shop"] else "step_concrete")
+		audio.play_at(cue,player,-19.0)
+	inside_event_clock -= delta
+	if inside_event_clock<=0.0:
+		inside_event_clock = rng.randf_range(5.0,11.0)
+		var id: String = "window_left" if rng.randf()<0.5 else "window_right"
+		var point: Vector3 = room.fixture_nodes[id].at
+		var cue: String = "indoor_drip" if weather>=2 else ("creak" if room.room_kind=="house" else "indoor_rattle")
+		audio.play_at(cue,room.to_global(point+Vector3.UP*0.65),-25.0)

@@ -38,6 +38,22 @@ func run() -> void:
 			room.setup(Vector3(0,60,0),kind,"test_"+kind,194,plan)
 			check(room.containers.size()==3 and room.room_kind==kind,"three preserved slots "+kind)
 			check(room.zones.size()>=2,"distinct room zones "+kind)
+			check(room.atmosphere.windows.size()==2 and room.atmosphere.marks.size()==3,"bounded interior art "+kind)
+			check(room.atmosphere.mark_positions.size()<=28,"bounded floor wear")
+			room.refresh_atmosphere(12.0,0,2)
+			var daylight: float = room.atmosphere.windows[0].light_energy
+			room.refresh_atmosphere(0.0,0,2)
+			check(room.atmosphere.windows[0].light_energy<daylight,"night is darker")
+			room.set_fixture("window_left","barred")
+			room.refresh_atmosphere(12.0,0,2)
+			check(room.atmosphere.windows[0].light_energy<daylight,"boarded window dims light")
+			room.set_fixture("window_left","open")
+			room.refresh_atmosphere(12.0,0,2)
+			check(room.atmosphere.windows[0].light_energy>daylight,"open window admits light")
+			check(room.atmosphere.windows[0].shadow_enabled and not room.atmosphere.windows[1].shadow_enabled,"one shadowed interior light")
+			room.refresh_atmosphere(12.0,0,0)
+			check(not room.atmosphere.windows[0].shadow_enabled,"low profile no local shadows")
+			room.set_fixture("window_left","closed")
 			if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
 				check(room.authored_count>=3,"authored furniture "+kind)
 			for entry in room.containers:

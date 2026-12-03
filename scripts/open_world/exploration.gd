@@ -32,6 +32,8 @@ var interior: Node3D
 var interior_fade: ColorRect
 var changing_interior: bool = false
 var interior_tick: float = 0.0
+var interior_fog_before: bool = false
+var interior_light_clock: float = 0.0
 var interior_site: String = ""
 var exterior_position: Vector3
 const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
@@ -335,6 +337,7 @@ func apply_quality() -> void:
 	player_visual.set_illustrated_player(presenter.geometry_quality>Quality.Level.LOW)
 	sun.shadow_enabled = quality.level>Quality.Level.LOW
 	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
+	if is_instance_valid(interior): interior.atmosphere.set_quality(quality.level)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
 func _process(delta: float) -> void:
@@ -875,7 +878,12 @@ func enter_interior(pos: Vector2) -> bool:
 	camera.size = 10.0
 	camera.position = player.position+Vector3(6,9,6)
 	camera.look_at(player.position+Vector3(0,0.5,0))
-	ambience.audio.set_paused(true)
+	interior_fog_before = environment.fog_enabled
+	environment.fog_enabled = false
+	sun.hide()
+	interior_light_clock = 0.0
+	refresh_interior_light()
+	ambience.enter_interior()
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual,expeditions]: adapter.hide()
 	survival.announce("E: registrar · G: salir · J: puerta · K: atrancar · L: forzar")
 	return true
@@ -899,10 +907,20 @@ func leave_interior() -> void:
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,expeditions]: adapter.show()
 	sync_transport()
 	visual_fx.contacts.show()
-	ambience.audio.set_paused(false)
+	sun.show()
+	environment.fog_enabled = interior_fog_before
+	ambience.leave_interior()
 	survival_hud.bag.hide()
 	hud_clock = 1.0
 	update_view()
+
+func refresh_interior_light() -> void:
+	var hour: float = global_sim.clock.hour()
+	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
+	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
+	environment.ambient_light_energy = lerpf(0.19,0.31,Conditions.daylight(hour))
+	environment.background_color = Color("#202629").lerp(Color("#41494a"),Conditions.daylight(hour))
+	interior.refresh_atmosphere(hour,weather,quality.level)
 
 func step_interior(delta: float) -> void:
 	touch.set_active(mobile_controls and not survival_hud.bag.visible)
@@ -923,6 +941,11 @@ func step_interior(delta: float) -> void:
 	var pos: Vector2 = humans.supplies.active[interior_site].position
 	var local_player: Vector3 = interior.to_local(player.position)
 	var local_point = Vector2(local_player.x,local_player.z)
+	interior_light_clock += delta
+	if interior_light_clock>=0.20:
+		interior_light_clock = 0.0
+		refresh_interior_light()
+	ambience.step_inside(delta,interior,player.position,actual_speed*delta,global_sim.clock.hour(),global_sim.clock.seconds)
 	var contact: bool = melee.advance(delta)
 	if not melee.active() and not contact:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
@@ -935,8 +958,8 @@ func step_interior(delta: float) -> void:
 		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,melee.direction,melee.damage,melee.reach)
 		if not hit.is_empty():
 			survival.wear_weapon()
-			ambience.play_effect("hit")
 			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
+			ambience.audio.play_at("hit",at,-13.0)
 			visual_fx.burst(at,true,at-player.position)
 	if requested and can_attack and not melee.active() and not contact:
 		if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
@@ -1195,7 +1218,7 @@ func _notification(what: int) -> void:
 		if capture.active and is_instance_valid(survival_hud):
 			survival_hud.diagnostic_finished(capture.finish())
 	if is_instance_valid(ambience) and is_instance_valid(ambience.audio):
-		ambience.audio.set_paused(suspended or dead or is_instance_valid(interior))
+		ambience.audio.set_paused(suspended or dead)
 	if is_instance_valid(player_visual): player_visual.set_frozen(suspended or dead)
 
 func _input(event: InputEvent) -> void:

@@ -111,11 +111,11 @@ func make_ambience(kind: int) -> AudioStreamWAV:
 	stream.loop_end = count
 	return stream
 
-func ambience(night: bool,weather: int,delta: float) -> void:
+func ambience(night: bool,weather: int,delta: float,attenuation_db: float = 0.0) -> void:
 	var weight = 1.0-exp(-2.0*delta)
-	wind.volume_db = lerpf(wind.volume_db,-24.0 if weather==3 else -32.0,weight)
-	rain.volume_db = lerpf(rain.volume_db,-24.0 if weather>=2 else -60.0,weight)
-	drone.volume_db = lerpf(drone.volume_db,-32.0 if night else -60.0,weight)
+	wind.volume_db = lerpf(wind.volume_db,(-24.0 if weather==3 else -32.0)-attenuation_db,weight)
+	rain.volume_db = lerpf(rain.volume_db,maxf(-60.0,(-24.0 if weather>=2 else -60.0)-attenuation_db),weight)
+	drone.volume_db = lerpf(drone.volume_db,maxf(-60.0,(-32.0 if night else -60.0)-attenuation_db*0.5),weight)
 
 func set_paused(value: bool) -> void:
 	paused = value

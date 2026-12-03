@@ -4,6 +4,8 @@ const ENTRY := Vector3(0,0,3.45)
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
+const Atmosphere = preload("res://scripts/open_world/survival/interior_atmosphere.gd")
+var atmosphere: Atmosphere
 var variation: Dictionary = {"plan":0,"palette":0,"decor":0}
 var placing_plan: bool = false
 var furniture_count: int = 0
@@ -120,15 +122,13 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 			"clinic": clinic(walls)
 			_: warehouse()
 	placing_plan = false
-	# A cutaway room has no ceiling. Local, non-shadowed fill improves the
-	# furniture readability without using the exterior sun as a room lamp.
-	var fill = OmniLight3D.new()
-	fill.position = Vector3(0,3.1,-0.6)
-	fill.omni_range = 8.5
-	fill.light_color = Color("#e7d9b9")
-	fill.light_energy = 0.65
-	fill.shadow_enabled = false
-	add_child(fill)
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
+	atmosphere.setup(room_width,kind,site,seed_value,solid_footprints)
+
+func refresh_atmosphere(hour: float,weather: int,quality: int) -> void:
+	if atmosphere.quality!=quality: atmosphere.set_quality(quality)
+	atmosphere.refresh(hour,weather,fixture_nodes)
 
 func pharmacy(walls: Color) -> void:
 	zone("Atención al público",Rect2(-4.4,-0.85,8.8,4.75),Color("#a4b4ae"))

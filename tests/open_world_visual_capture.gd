@@ -30,4 +30,32 @@ func run() -> void:
 	var storm: bool = await capture_file("ow-02-storm-material.png")
 	scene.queue_free()
 	await process_frame
-	quit(0 if day and storm else 1)
+	var room = preload("res://scripts/open_world/survival/interior_room.gd").new()
+	root.add_child(room)
+	room.setup(Vector3.ZERO,"house","capture_house",194)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 10.5
+	camera.position = Vector3(8,13,10)
+	camera.look_at(Vector3(0,0.4,0))
+	camera.make_current()
+	var world_env := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#343b3c")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#a8b9c8")
+	env.ambient_light_energy = 0.31
+	world_env.environment = env
+	root.add_child(world_env)
+	room.refresh_atmosphere(12.0,0,2)
+	var indoor_day: bool = await capture_file("int06-house-day.png")
+	room.set_fixture("window_left","barred")
+	env.ambient_light_energy = 0.19
+	room.refresh_atmosphere(0.0,2,2)
+	var indoor_night: bool = await capture_file("int06-house-night.png")
+	room.free()
+	camera.free()
+	world_env.free()
+	quit(0 if day and storm and indoor_day and indoor_night else 1)
