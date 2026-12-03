@@ -53,6 +53,14 @@ func run() -> void:
 	var remote_cell := Vector2i(12,12)
 	check(remote_humans.seed_remote(remote_world,remote_cell) and remote_world.changed.has(remote_cell) and not remote_world.active.has(remote_cell) and remote_humans.visited.has(remote_cell),"unseen sector initialized without scene or player")
 	check(not remote_humans.seed_remote(remote_world,remote_cell),"remote population never reseeded")
+	var policy = preload("res://scripts/open_world/survivors/population_policy.gd")
+	var sleeper: Dictionary = Traits.create(194,"human:0:0:0",Vector2.ZERO,Vector2.ZERO,"group:test")
+	sleeper.role = "worker"
+	sleeper.fatigue = 80.0
+	check(policy.wants_shelter(sleeper,22.0),"tired survivor wants shelter independently of player")
+	sleeper["sheltered_site"] = "building:0:0:0"
+	remote_humans.active[sleeper.id] = sleeper
+	check(remote_humans.targets().is_empty(),"sheltered survivor is not an exterior target")
 
 	var roster = Roster.new(194)
 	var same = Roster.new(194)

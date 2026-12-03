@@ -1396,6 +1396,7 @@ func enter_death() -> void:
 	if capture.active: survival_hud.diagnostic_finished(capture.finish())
 	survival_hud.hide()
 	resource_marker.hide()
+	entrance_marker.hide()
 	status.hide()
 	ambience.audio.set_paused(true)
 	player_visual.set_frozen(true)

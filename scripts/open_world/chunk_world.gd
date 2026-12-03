@@ -97,7 +97,7 @@ func restore(data: Dictionary) -> bool:
 		if not size is int or size<Profile.MIN_SIZE or size>Profile.MAX_SIZE or not data.get("seed") is int: return false
 		candidate = Profile.new(data.seed,size)
 		candidate.layout_id = id
-		var revision = data.get("population_revision",Profile.POPULATION_REVISION)
+		var revision = data.get("population_revision",2)
 		if not revision is int or revision<1 or revision>Profile.POPULATION_REVISION: return false
 		candidate.population_revision = revision
 		if not data.get("populations") is Dictionary: return false

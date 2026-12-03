@@ -166,6 +166,26 @@ func run() -> void:
 	check(scene.application_paused,"focus gain does not override application suspension")
 	scene._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	check(not scene.focus_lost and not scene.application_paused,"resume clears suspension")
+	# Actual exterior-to-interior path on the current generated world.
+	var entrance_id: String = ""
+	for id in scene.humans.supplies.active:
+		var candidate: Dictionary = scene.humans.supplies.active[id]
+		if candidate.kind=="house":
+			entrance_id = id
+			break
+	if entrance_id=="" and not scene.humans.supplies.active.is_empty(): entrance_id = scene.humans.supplies.active.keys()[0]
+	check(entrance_id!="","at least one generated building is accessible")
+	if entrance_id!="":
+		var entry_data: Dictionary = scene.humans.supplies.active[entrance_id]
+		var entry_point: Vector2 = entry_data.position
+		var local_entry: Vector2 = scene.presenter.origin.to_local(entry_point)
+		scene.player.position = Vector3(local_entry.x,scene.presenter.field.height_at(entry_point.x,entry_point.y)+0.15,local_entry.y)
+		check(scene.enter_interior(entry_point),"real building can be entered from front facade")
+		if is_instance_valid(scene.interior):
+			var local_inside: Vector3 = scene.interior.to_local(scene.player.position)
+			check(scene.interior_site==entrance_id and scene.interior_encounter.routes.free_point(Vector2(local_inside.x,local_inside.z),0.32),"inside arrives at clear point")
+			scene.leave_interior()
+			check(not is_instance_valid(scene.interior) and scene.interior_site=="","real building can be exited")
 	# Death freezes logical time, clears controls, and exposes recovery buttons.
 	scene.save_store.path = "user://ow_death_missing_%d.sav" % Time.get_ticks_usec()
 	t.set_active(true)
