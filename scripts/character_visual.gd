@@ -228,12 +228,12 @@ func measure_gait(clip: StringName,fallback: float) -> float:
 	if not is_finite(stride) or stride<0.10: return fallback
 	return clampf(stride/duration,0.7,7.5)
 
-func animate_explorer(actual_speed: float,sprinting: bool,delta: float) -> void:
+func animate_explorer(actual_speed: float,sprinting: bool,delta: float,committed_elapsed: float = -1.0) -> void:
 	explorer_gait = true
 	gait_speed = maxf(0.0,actual_speed)
 	# Hysteresis keeps a sprint at a stable clip while accelerating/braking.
 	gait_running = sprinting and gait_speed>(2.5 if gait_running else 3.35) or (gait_running and gait_speed>3.5)
-	animate(gait_speed>0.10,delta,clampf(gait_speed/3.2,0.1,1.8))
+	animate(gait_speed>0.10,delta,clampf(gait_speed/3.2,0.1,1.8),committed_elapsed)
 
 func react_hit() -> void:
 	hit_timer = 0.18
@@ -268,10 +268,10 @@ func attack_pose() -> float:
 	var fraction = clampf((elapsed-contact_time)/maxf(0.001,attack_duration-contact_time),0.0,1.0)
 	return 1.0-smoothstep(0.0,1.0,fraction)
 
-func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
+func animate(moving: bool, delta: float, pace: float = 1.0, committed_elapsed: float = -1.0) -> void:
 	if model==null or frozen: return
 	cycle += delta*(9.0*pace if moving else 2.0)
-	attack_timer = maxf(0.0,attack_timer-delta)
+	attack_timer = maxf(0.0,attack_duration-committed_elapsed) if committed_elapsed>=0.0 else maxf(0.0,attack_timer-delta)
 	hit_timer = maxf(0.0,hit_timer-delta)
 	dodge_timer = maxf(0.0,dodge_timer-delta)
 	blend = lerpf(blend,1.0 if moving else 0.0,1.0-exp(-14.0*delta))
@@ -336,7 +336,7 @@ func animate(moving: bool, delta: float, pace: float = 1.0) -> void:
 	rotation.z = lerpf(rotation.z,roll,1.0-exp(-28.0*delta))
 	rotation.y = lerp_angle(rotation.y,PI+twist,1.0-exp(-28.0*delta))
 	# Sample the strike at its gameplay contact, not just total clip duration.
-	if attack_timer>0.0 and active_attack_clip!=&"" and delta>0.0:
+	if attack_timer>0.0 and active_attack_clip!=&"" and (delta>0.0 or committed_elapsed>=0.0):
 		sync_melee_phase(attack_phase(),contact_time,attack_duration)
 	var hand = Vector3(-0.48,0.85,0.28)
 	if skeleton!=null and hand_index>=0:
@@ -528,5 +528,5 @@ func sync_melee_phase(elapsed: float,windup: float,duration: float) -> void:
 	var contact_fraction: float = 0.45
 	var phase: float = lerpf(0.0,contact_fraction,clampf(elapsed/maxf(0.001,windup),0.0,1.0)) if elapsed<windup else lerpf(contact_fraction,1.0,clampf((elapsed-windup)/maxf(0.001,duration-windup),0.0,1.0))
 	if animator.current_animation!=active_attack_clip: animator.play(active_attack_clip,0.0)
-	animator.seek(phase*clip.length,true)
 	animator.speed_scale = 0.0
+	animator.seek(phase*clip.length,true)

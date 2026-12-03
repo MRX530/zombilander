@@ -501,10 +501,11 @@ func _physics_process(delta: float) -> void:
 	presenter.sync_at(pos,1 if mobile else 2,quality.build_usec(mobile))
 	profile_mark = capture.mark("streaming",profile_mark)
 	# Do not walk into unpresented chunks while the queue catches up.
-	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
+	var modal: bool = combat_modal_open()
+	touch.set_active(mobile_controls and not modal and health>0.0)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
 	var direction: Vector3 = ScreenInput.world_direction(camera,axis)
-	if survival_hud.bag.visible or (world_map!=null and world_map.visible):
+	if modal:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	presenter.predict(pos,Vector2(direction.x,direction.z),driving)
@@ -546,7 +547,7 @@ func _physics_process(delta: float) -> void:
 	horn_cooldown = maxf(0.0,horn_cooldown-delta)
 	update_movement_noise(pos,delta,actual_speed,sprinting)
 	# Cancel before advancing the contact clock when a modal blocks combat.
-	if survival_hud.bag.visible:
+	if modal:
 		_clear_attack_input()
 	elif driving:
 		# Preserve the steering stick while rejecting combat in a vehicle.
@@ -566,9 +567,9 @@ func _physics_process(delta: float) -> void:
 		if not mobile_controls and not melee.active() and pointer_clear:
 			var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 			if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
-		var attack_requested: bool = not driving and (touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))))
+		var attack_requested: bool = not modal and not driving and (touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))))
 		if melee.active() or contact: aim = melee.direction
-		if contact and not survival_hud.bag.visible:
+		if contact and not modal:
 			resolve_melee(pos)
 		if attack_requested and not melee.active() and not contact and not survival_hud.bag.visible:
 			if not mobile_controls:
@@ -733,8 +734,7 @@ func _physics_process(delta: float) -> void:
 	if not driving:
 		var displacement = Vector2(player.position.x-before_move.x,player.position.z-before_move.z)
 		player.face_motion(displacement/maxf(delta,0.0001),aim,melee.active() or contact,delta)
-		player_visual.animate_explorer(actual_speed if health>0.0 else 0.0,sprinting,delta)
-	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
+		player_visual.animate_explorer(actual_speed if health>0.0 else 0.0,sprinting,delta,melee.elapsed if melee.active() else -1.0)
 	hud_clock += delta
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
@@ -1100,11 +1100,13 @@ func refresh_interior_light() -> void:
 	interior.refresh_atmosphere(hour,weather,quality.level)
 
 func step_interior(delta: float) -> void:
-	touch.set_active(mobile_controls and not survival_hud.bag.visible)
+	var modal: bool = combat_modal_open()
+	touch.set_active(mobile_controls and not modal)
+	if modal: _clear_attack_input()
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
 	var direction: Vector3 = ScreenInput.world_direction(camera,axis)*survival.movement_factor()
 	if melee.active(): direction *= 0.45
-	if survival_hud.bag.visible:
+	if modal:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	player.move_input(direction,false,delta)
@@ -1133,7 +1135,7 @@ func step_interior(delta: float) -> void:
 		var wanted: Vector3 = ScreenInput.world_direction(camera,aim_axis) if mobile_controls else ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 		if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z).normalized()
 	var pointer_clear: bool = get_viewport().gui_get_hovered_control()==null and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position())
-	var can_attack: bool = not survival_hud.bag.visible and (world_map==null or not world_map.visible)
+	var can_attack: bool = not modal
 	var requested: bool = touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
 	if contact and can_attack:
 		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,melee.direction,melee.damage,melee.reach)
@@ -1171,8 +1173,7 @@ func step_interior(delta: float) -> void:
 		ambience.play_effect("hurt")
 		survival.needs.zombie_wound(damage)
 	player.face_motion(actual_velocity,aim,melee.active() or contact,delta)
-	player_visual.animate_explorer(actual_speed,false,delta)
-	if melee.active(): player_visual.sync_melee_phase(melee.elapsed,melee.windup,melee.duration)
+	player_visual.animate_explorer(actual_speed,false,delta,melee.elapsed if melee.active() else -1.0)
 	visual_fx.step(delta)
 	update_movement_noise(pos,delta,actual_speed,false,true)
 	global_sim.step(world,humans,delta,survival.refuge.camps,interior_site)
@@ -1479,6 +1480,9 @@ func return_from_death() -> void:
 		loading = false
 		death_screen.failed("No se pudo abrir el menú.",not save_store.load_valid(living_save).is_empty())
 
+func combat_modal_open() -> bool:
+	return survival_hud.bag.visible or (world_map!=null and world_map.visible)
+
 func _clear_attack_input() -> void:
 	desktop_fire_held = false
 	desktop_fire_buffer = 0.0
@@ -1537,6 +1541,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if world_map!=null:
 				world_map.visible = not world_map.visible
 				if world_map.visible:
+					_clear_attack_input()
+					player.motion.reset()
 					world_map.refresh(world_map.position_world,survival.refuge.camps)
 		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"

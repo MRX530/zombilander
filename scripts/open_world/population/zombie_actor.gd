@@ -2,6 +2,7 @@ extends Node3D
 ## Visual adapter, never owns health or identity.
 const Heading = preload("res://scripts/open_world/perception/stable_heading.gd")
 const Visual = preload("res://scripts/character_visual.gd")
+const Combat = preload("res://scripts/open_world/population/zombie_combat.gd")
 var visual: Visual
 var initialized: bool = false
 var target_position: Vector3
@@ -14,7 +15,7 @@ func setup(variant: int = 0) -> void:
 	visual.configure(true,variant,true)
 	set_meta("variant",variant)
 
-func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_sq: float = 0.0,committed: bool = false) -> void:
+func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_sq: float = 0.0,committed: bool = false,windup_left: float = -1.0,cooldown_left: float = -1.0) -> void:
 	var planar_speed: float = Vector2(at.x-target_position.x,at.z-target_position.z).length()/maxf(delta,0.001) if initialized else 0.0
 	var moving: bool = planar_speed>0.10
 	target_position = at
@@ -26,10 +27,19 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 	if not initialized or position.distance_to(at)>3.0:
 		position = at
 		rotation.y = target_rotation
-	if attacking: visual.strike(0,0.40,1.0)
+	# A newly presented or recycled model may already be in a real windup.
+	# Sample from the population clock rather than restarting its animation.
+	var elapsed: float = -1.0
+	if windup_left>0.0:
+		elapsed = clampf(Combat.WINDUP-windup_left,0.0,Combat.WINDUP)
+	elif cooldown_left>0.0 and cooldown_left<=Combat.RECOVERY and (visual.attack_timer>0.0 or not initialized):
+		elapsed = Combat.WINDUP+Combat.RECOVERY-cooldown_left
+	if attacking or (elapsed>=0.0 and visual.attack_timer<=0.0): visual.strike(0,Combat.WINDUP,Combat.RECOVERY)
+	if elapsed<0.0 and windup_left>=0.0 and visual.attack_timer>0.0: visual.cancel_strike()
+	if committed or attacking: rotation.y = target_rotation
 	# Population speed is measured, not an arbitrary constant gait rate.
-	visual.animate(moving,delta,clampf(planar_speed/1.4,0.15,1.15))
-	visual.apply_animation_lod(distance_sq,delta,attacking)
+	visual.animate(moving,delta,clampf(planar_speed/1.4,0.15,1.15),elapsed)
+	visual.apply_animation_lod(distance_sq,delta,attacking or committed)
 	initialized = true
 
 func _process(delta: float) -> void:

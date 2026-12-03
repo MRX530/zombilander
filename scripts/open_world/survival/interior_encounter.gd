@@ -180,7 +180,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 				member.position = next
 				member.facing = (next-p).normalized()
 		var position: Vector2 = member.position
-		member.node.display(Vector3(position.x,0,position.y),member.facing,delta,combat.started,player.distance_squared_to(position),float(member.windup)>0.0)
+		member.node.display(Vector3(position.x,0,position.y),member.facing,delta,combat.started,player.distance_squared_to(position),float(member.windup)>0.0,float(member.windup),float(member.cooldown))
 	for i in range(corpses.size()-1,-1,-1):
 		corpses[i].remaining -= delta
 		if corpses[i].remaining<=0.0:

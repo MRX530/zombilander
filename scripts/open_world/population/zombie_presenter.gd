@@ -114,7 +114,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		if hp<float(node.get_meta("last_hp",hp)): node.visual.react_hit()
 		node.set_meta("last_hp",hp)
 		node.set_meta("cell",WorldModel.cell_at(p))
-		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p),float(data.get("windup",0.0))>0.0)
+		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p),float(data.get("windup",0.0))>0.0,float(data.get("windup",0.0)),float(data.get("cooldown",0.0)))
 
 func create_actor(variant: int) -> Node3D:
 	var actor := Actor.new()
