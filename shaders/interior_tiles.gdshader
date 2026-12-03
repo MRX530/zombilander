@@ -14,7 +14,7 @@ void fragment() {
 	float tone = fract(sin(dot(floor(cell),vec2(17.1,13.9)))*43758.5);
 	vec3 wear = texture(stone,p/1.8).rgb;
 	vec3 ceramic = tint.rgb*mix(vec3(0.80),wear*1.22,0.30)*mix(0.91,1.08,tone);
-	ALBEDO = mix(ceramic,ceramic*0.46,grout*0.86);
-	ROUGHNESS = 0.78;
+	ALBEDO = mix(ceramic,ceramic*0.72,grout*0.72);
+	ROUGHNESS = mix(0.70,0.94,grout);
 	SPECULAR = 0.22;
 }

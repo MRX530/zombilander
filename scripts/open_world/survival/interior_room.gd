@@ -1,6 +1,7 @@
 extends Node3D
 ## The real entrance is represented by an operable leaf inside the cutaway.
 const ENTRY := Vector3(0,0,3.45)
+const Finish = preload("res://scripts/open_world/survival/interior_finish.gd")
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
@@ -231,6 +232,18 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	for sign_value in [-1.0,1.0]:
 		var side_wall = box(Vector3(sign_value*(w-0.12),0.60,0),Vector3(0.24,1.20,room_depth),wall_tint,true)
 		if wall_material!=null: side_wall.material_override = wall_material
+		# The canonical camera looks from +X: cut only the visual wall, retain
+		# its full collision and navigation envelope and expose the furnishings.
+		if sign_value>0 and level in [0,1]:
+			var visible_wall := MeshInstance3D.new()
+			var cut_mesh := BoxMesh.new()
+			cut_mesh.size = Vector3(0.24,0.42,room_depth)
+			visible_wall.mesh = cut_mesh
+			visible_wall.position.y = -0.39
+			visible_wall.material_override = side_wall.material_override
+			side_wall.mesh = null
+			side_wall.add_child(visible_wall)
+			visible_wall.set_meta("scene17_side_cutaway",true)
 		box(Vector3(sign_value*(w-0.26),0.085,0),Vector3(0.055,0.17,room_depth-0.50),Color("#817b68"),false)
 		if level==0:
 			var wing: float = (room_width-entrance_width)*0.5
@@ -322,6 +335,7 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 		zone("Azotea",Rect2(left,rear,span,length),tint)
 		box(Vector3(left+1.0,0.62,rear+1.0),Vector3(1.45,1.24,1.25),Color("#5f6966"),true)
 		container("roof_cache","Caja de mantenimiento",Vector3(w-0.8,0,rear+0.75),Vector3(1.0,0.7,0.8),Color("#817c66"),["scrap","cloth","wood"])
+	if kind=="house" and level==0: Finish.dress(self)
 	damage.seal(self)
 	atmosphere = Atmosphere.new()
 	add_child(atmosphere)

@@ -17,7 +17,7 @@ func setup(width: float,kind: String,site: String,seed_value: int,footprints: Ar
 	fill.position = Vector3(0,3.25,0.5)
 	fill.omni_range = maxf(9.5,maxf(width,depth)*1.15)
 	fill.omni_attenuation = 0.75
-	fill.light_color = Color("#b3c1cb") if kind in ["clinic","pharmacy"] else Color("#d5c5a8")
+	fill.light_color = Color("#b3c1cb") if kind in ["clinic","pharmacy"] else Color("#e0d5bd")
 	fill.shadow_enabled = false
 	add_child(fill)
 	for side in [-1.0,1.0]:
@@ -116,7 +116,7 @@ func set_quality(level: int) -> void:
 func refresh(hour: float,weather: int,fixtures: Dictionary) -> void:
 	var day: float = Conditions.daylight(hour)
 	var attenuation: float = [1.0,0.85,0.62,0.42][clampi(weather,0,3)]
-	fill.light_energy = lerpf(0.57,1.12,day*lerpf(0.65,1.0,attenuation))
+	fill.light_energy = lerpf(0.57,1.48,day*lerpf(0.65,1.0,attenuation))
 	for i in range(windows.size()):
 		var id: String = "window_left" if i==0 else "window_right"
 		var state: String = fixtures.get(id,{}).get("state","closed")
