@@ -186,7 +186,11 @@ func run() -> void:
 	var next: Vector2 = navigation.advance(Vector2.ZERO,Vector2(9,0),navigator,0.1)
 	navigation.advance(next,Vector2(9,0),navigator,0.1)
 	check(navigation.route_builds==1 and navigation.route_hits>=1,"route reused across movement")
+	var built_before_move: int = navigation.route_builds
+	var retarget: Vector2 = navigation.advanced_waypoint(next,Vector2(9,1.25),navigator)
+	check(navigation.moving_goals>0 and navigation.route_builds==built_before_move and navigation.clear_line(next,retarget),"moving endpoint reuses a verified path prefix")
 	navigation.rebuild_index()
+	check(navigation.invalidated_entries>0,"cache invalidation counted separately")
 	check(navigation.route_cache.is_empty(),"obstacle changes invalidate cached routes")
 	# An impossible endpoint must not starve valid routes from other actors.
 	navigation.begin_tick()
@@ -198,6 +202,7 @@ func run() -> void:
 		var approach: Vector2 = navigation.advance(Vector2.ZERO,Vector2(3,0),blocked_actor,0.1)
 		check(not navigation.blocked_point(approach),"blocked endpoint approach remains outside obstacle")
 	check(navigation.route_builds==before_builds and navigation.route_failures==before_failures and navigation.planning_budget==before_budget,"blocked endpoints do not waste route budget")
+	check(navigation.blocked_goals>=12,"blocked requests classified without graph searches")
 	var valid_actor: Dictionary = {"id":"valid_after_blocked"}
 	navigation.advance(Vector2.ZERO,Vector2(9,0),valid_actor,0.1)
 	check(navigation.route_builds==before_builds+1,"valid route still receives budget")

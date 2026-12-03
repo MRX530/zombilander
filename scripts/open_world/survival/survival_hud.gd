@@ -3,6 +3,7 @@ signal action_requested(action: String)
 signal quality_requested(value: int)
 signal diagnostic_requested
 var diagnostic_button: Button
+var streaming_status: Label
 var diagnostic_status: Label
 var diagnostic_copy: Button
 var diagnostic_report: TextEdit
@@ -82,6 +83,10 @@ func _ready() -> void:
 	toggle.add_theme_stylebox_override("pressed",panel_style(Color(0.25,0.28,0.20,0.95)))
 	toggle.pressed.connect(toggle_bag)
 	root.add_child(toggle)
+	streaming_status = Label.new()
+	streaming_status.text = "Cargando terreno…"
+	streaming_status.hide()
+	root.add_child(streaming_status)
 	diagnostic_banner = Label.new()
 	diagnostic_banner.hide()
 	root.add_child(diagnostic_banner)

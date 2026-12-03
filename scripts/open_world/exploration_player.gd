@@ -31,8 +31,9 @@ func setup() -> void:
 	add_child(visual)
 	floor_snap_length = 0.35
 
-func move_input(direction: Vector3,sprint: bool,delta: float,speed_factor: float = 1.0,driving: bool = false) -> void:
+func move_input(direction: Vector3,sprint: bool,delta: float,speed_factor: float = 1.0,driving: bool = false,speed_limit: Callable = Callable()) -> void:
 	var planar: Vector3 = (motion.step(direction,sprint,delta) if driving else motion.step(direction,sprint,delta,WALK_SPEED,RUN_SPEED,ACCELERATION,BRAKING,TURN_ACCELERATION))*speed_factor
+	if speed_limit.is_valid(): planar *= float(speed_limit.call(planar,delta))
 	velocity.x = planar.x
 	velocity.z = planar.z
 	velocity.y = -0.5 if is_on_floor() else velocity.y-22.0*delta

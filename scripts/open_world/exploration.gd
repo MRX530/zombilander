@@ -391,10 +391,7 @@ func _physics_process(delta: float) -> void:
 	if survival_hud.bag.visible:
 		direction = Vector3.ZERO
 		player.motion.reset()
-	var ahead: Vector2 = pos+Vector2(direction.x,direction.z).normalized()*(3.0 if driving else 1.0)
-	if not presenter.presented.has(WorldModel.cell_at(ahead)):
-		direction = Vector3.ZERO
-		player.motion.reset()
+	presenter.predict(pos,Vector2(direction.x,direction.z),driving)
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
@@ -404,7 +401,7 @@ func _physics_process(delta: float) -> void:
 		# A vehicle needs clearance for its entire body before changing heading.
 		if direction.length_squared()>0.01:
 			var heading: float = atan2(-direction.x,-direction.z)
-			if vehicle_clear(player.position,heading) and footprint_loaded(ahead,heading,Transport.SIZE):
+			if vehicle_clear(player.position,heading) and footprint_loaded(pos,heading,Transport.SIZE):
 				player.rotation.y = heading
 			else:
 				direction = Vector3.ZERO
@@ -415,8 +412,7 @@ func _physics_process(delta: float) -> void:
 	if driving and survival_hud.bag.visible: player.motion.reset()
 	var sprinting: bool = not driving and not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
-	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0,driving)
-	presenter.predict(pos,Vector2(direction.x,direction.z))
+	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0,driving,stream_speed_limit.bind(pos))
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
 	var actual_speed: float = travel/maxf(delta,0.0001)
@@ -611,6 +607,23 @@ func _physics_process(delta: float) -> void:
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
+
+func stream_speed_limit(planar: Vector3,delta: float,pos: Vector2) -> float:
+	var heading := Vector2(planar.x,planar.z)
+	var reach := maxf(2.0,heading.length()*0.65)
+	var size := Transport.SIZE if driving else Vector3(0.64,1,0.64)
+	var yaw := player.rotation.y if driving else 0.0
+	if heading.is_zero_approx() or footprint_loaded(pos+heading.normalized()*reach,yaw,size):
+		survival_hud.streaming_status.hide()
+		return 1.0
+	survival_hud.streaming_status.show()
+	var near := 0.0
+	var far := reach
+	for i in range(8):
+		var distance := (near+far)*0.5
+		if footprint_loaded(pos+heading.normalized()*distance,yaw,size): near = distance
+		else: far = distance
+	return minf(near/reach,near/maxf(0.001,heading.length()*delta))
 
 func footprint_loaded(at: Vector2,heading: float,size: Vector3) -> bool:
 	var basis = Basis(Vector3.UP,heading)

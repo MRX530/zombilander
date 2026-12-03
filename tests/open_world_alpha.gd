@@ -20,6 +20,16 @@ func run() -> void:
 	scene.set_physics_process(false)
 	check(scene.player_visual!=null and scene.touch!=null,"player model and touch adapter")
 	check(scene.player_visual.gait_calibrated and scene.player_visual.gait_walk_reference>0.0 and scene.player_visual.gait_run_reference>0.0,"authored gait measured")
+	# Hold the forward neighbor cold without editing world state or physics.
+	var neighbor := Vector2i(1,0)
+	var old_neighbor: Variant = scene.presenter.presented.get(neighbor)
+	scene.presenter.presented.erase(neighbor)
+	var edge := Vector2(31,16)
+	var slow: float = scene.stream_speed_limit(Vector3.RIGHT*3.2,1.0/60.0,edge)
+	check(slow>0 and slow<1 and scene.survival_hud.streaming_status.visible,"cold edge slows with visible feedback")
+	check(scene.stream_speed_limit(Vector3.LEFT*3.2,1.0/60.0,edge)==1.0,"turning away immediately restores speed")
+	scene.presenter.presented[neighbor] = old_neighbor
+	check(scene.stream_speed_limit(Vector3.RIGHT*3.2,1.0/60.0,edge)==1.0 and not scene.survival_hud.streaming_status.visible,"ready neighbor restores full input")
 	var heading_before: float = scene.player.rotation.y
 	scene.player.face_motion(Vector2.RIGHT,Vector2.LEFT,false,1.0)
 	check(absf(angle_difference(scene.player.rotation.y,-PI*0.5))<0.001,"running faces movement instead of mouse")

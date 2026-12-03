@@ -10,6 +10,9 @@ var route_clock: int = 0
 var route_builds: int = 0
 var route_hits: int = 0
 var route_failures: int = 0
+var blocked_goals: int = 0
+var moving_goals: int = 0
+var invalidated_entries: int = 0
 var planning_budget: int = 0
 var advanced_enabled: bool = false
 const MAX_CACHE: int = 128
@@ -23,6 +26,7 @@ func bucket_at(p: Vector2) -> Vector2i:
 func rebuild_index() -> void:
 	buckets.clear()
 	revision += 1
+	invalidated_entries += route_cache.size()
 	route_cache.clear()
 	for i in range(obstacles.size()):
 		var rect: Rect2 = obstacles[i]
@@ -235,12 +239,25 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 			if path.is_empty() and clear_line(p,goal): return goal
 			if path.is_empty() and route_clock<int(entry.retry):
 				return waypoint(p,goal,actor)
+		# Reuse the verified prefix when only the target moved. Validate the
+		# replacement final segment; a blocked tail still needs a new route.
+		if not path.is_empty() and int(entry.revision)==revision and goal.distance_squared_to(entry.goal)>0.64:
+			moving_goals += 1
+			var tail: Vector2 = path[-2] if path.size()>1 else p
+			if clear_line(tail,goal) and clear_line(p,path[0]):
+				path[-1] = goal
+				entry.goal = goal
+				entry.last = route_clock
+				route_hits += 1
+				return path[0]
 		route_cache.erase(id)
 	if clear_line(p,goal): return goal
 	# A destination inside a solid obstacle is not a valid graph endpoint.
 	# Keep local approach/escape behavior, but never spend the shared graph
 	# budget rebuilding a route that build_route would immediately reject.
-	if blocked_point(goal): return waypoint(p,goal,actor)
+	if blocked_point(goal):
+		blocked_goals += 1
+		return waypoint(p,goal,actor)
 	if planning_budget<=0: return waypoint(p,goal,actor)
 	planning_budget -= 1
 	route_builds += 1
@@ -258,4 +275,4 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 	return path[0] if not path.is_empty() else waypoint(p,goal,actor)
 
 func route_stats() -> Dictionary:
-	return {"cached":route_cache.size(),"builds":route_builds,"hits":route_hits,"failures":route_failures,"budget_remaining":planning_budget}
+	return {"cached":route_cache.size(),"builds":route_builds,"hits":route_hits,"failures":route_failures,"budget_remaining":planning_budget,"blocked_goal_requests":blocked_goals,"moving_goal_updates":moving_goals,"invalidated_entries":invalidated_entries}

@@ -211,7 +211,7 @@ func visibility_stats(focus: Vector2) -> Dictionary:
 func enable_prediction(value: bool) -> void:
 	prediction.enabled = value
 
-func predict(p: Vector2,direction: Vector2) -> void:
+func predict(p: Vector2,direction: Vector2,driving: bool = false) -> void:
 	if not prediction.enabled: return
 	prediction.poll()
 	if not queue.pending.is_empty() or not staged.is_empty(): return
@@ -220,7 +220,7 @@ func predict(p: Vector2,direction: Vector2) -> void:
 	if prediction.ready.size()>=Prediction.LIMIT: return
 	if direction.length_squared()<0.05: return
 	var center: Vector2i = Grid.cell_at(p)
-	var ahead: Vector2i = Grid.cell_at(p+direction.normalized()*20.0)
+	var ahead: Vector2i = Grid.cell_at(p+direction.normalized()*(48.0 if driving else 32.0))
 	if ahead==center: return
 	var candidates: Array[Vector2i] = []
 	for x in range(-world.radius,world.radius+1):

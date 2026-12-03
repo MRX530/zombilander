@@ -1,0 +1,27 @@
+# WRLD00 · Estabilidad de Mundo Abierto
+
+Base GFX12b + cf11d63, Windows, Godot 4.7.2 estable, OpenGL Compatibility, Quadro M1200, 1280×720. Semilla 194, aparición (16,16), calidad Alta manual. Ruta automatizada con el controlador físico habitual: D durante 10 s, A durante 10 s y D durante 10 s. Para repetir desde el proyecto: godot --windowed --resolution 1280x720 --rendering-method gl_compatibility --script res://tools/wrld00_capture.gd. La línea WRLD_CAPTURE contiene fotogramas, secciones de CPU y muestras de población. Los contadores de navegación corresponden a la última muestra de un segundo.
+
+| Captura | FPS | P95 ms | Máximo ms | Distancia m | Grafos | Aciertos | Grafos fallidos |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Base | 59.32 | 30.48 | 135.50 | 89.53 | 231 | 1383 | 0 |
+| 1 | 59.48 | 30.57 | 126.01 | 89.21 | 138 | 3026 | 0 |
+| 2 | 59.60 | 29.30 | 121.87 | 89.44 | 133 | 3045 | 0 |
+| 3 | 59.40 | 30.56 | 157.53 | 89.34 | 139 | 2989 | 0 |
+
+| CPU media por fotograma, ms | 1 | 2 | 3 |
+|---|---:|---:|---:|
+| Streaming | 0.299 | 0.303 | 0.296 |
+| Supervivientes | 2.097 | 1.915 | 2.068 |
+| Zombis | 1.422 | 1.193 | 1.448 |
+| Física de scripts completa | 5.248 | 4.844 | 5.231 |
+
+**Verificado en dispositivo.** El promedio ronda los 60 FPS. El streaming alcanzó 114.61, 113.14 y 127.00 ms en su llamada más lenta. La puerta ST08 sigue abierta. En la ruta de referencia actual no se reprodujeron los 560 fallos históricos. Se contaron respectivamente 871/874/908 solicitudes con destino sólido, 397/400/392 cambios de objetivo de rutas positivas y 98/94/98 entradas invalidadas por reconstrucción del índice. Son solicitudes y entradas de caché, no agentes únicos. Ningún intento de búsqueda devolvió un camino vacío. Estas cifras no permiten reasignar causas a la captura histórica.
+
+**Corregido en código.** La predicción se calcula con la intención original; el alcance pasa de 20 m a 32 m a pie o 48 m conduciendo. Ante un borde frío, el controlador modula la velocidad según el espacio preparado y muestra «Cargando terreno…». Conserva la comprobación de rotación y de colisiones del vehículo. Un objetivo móvil puede conservar la ruta si siguen libres tanto el primer segmento como el tramo hasta el objetivo actualizado. No cambian las cuotas de población ni la frecuencia de IA.
+
+**Reutilización.** SET01 (f9e240f), SET01.1 (ba0ea92) y SET02 (b4975d1) son antecesores de la rama. Se conservan settlement_catalog y settlement_layout para identidad, anclas y pertenencia, y settlement_residents y resident_routine para hogares, residentes y ocupaciones. Sigue vigente la puerta ST00–ST08. La ampliación autorizada se limita a Mundo Abierto, por fases y con revisión del propietario. Hordas continúa congelado.
+
+**Pruebas.** open_world_alpha comprueba ralentización positiva, aviso, giro de vuelta y recuperación del paso; open_world_survivors verifica un cambio de destino con segmentos válidos, invalidaciones y metas sólidas. Ambas suites se ejecutan en CI, y se incorpora survivors al trabajo nativo de Windows. En el equipo local pasaron integración de Mundo Abierto, 626 comprobaciones de supervivientes, 64 de optimización y 34 de persistencia.
+
+**Abierto.** P95 ≤20 ms, ausencia de tirones graves, reproducción de la ruta histórica y aceptación humana del comportamiento con vehículo. Un panel de diagnóstico o un ensayo sintético de colisión no acreditan la sensación de una partida humana.
