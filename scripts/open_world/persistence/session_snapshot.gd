@@ -54,6 +54,7 @@ static func valid_actor(id,actor,cell: Vector2i) -> bool:
 	for key in ["remote_at","remote_tick"]:
 		if actor.has(key) and not number(actor[key],0.0,1.0e12): return false
 	if actor.has("detour") and not vector(actor.detour): return false
+	if actor.has("sheltered_site") and (not actor.sheltered_site is String or not actor.sheltered_site.begins_with("building:")): return false
 	return true
 
 static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:

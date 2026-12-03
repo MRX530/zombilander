@@ -24,6 +24,7 @@ var ambience: Ambient
 const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
 var visual_fx: VisualFX
 var resource_marker: Label3D
+var entrance_marker: Label3D
 const InteriorTypes = preload("res://scripts/open_world/survival/interior_types.gd")
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
@@ -183,6 +184,13 @@ func _ready() -> void:
 	resource_marker.modulate = Color("#e8d5ab")
 	resource_marker.hide()
 	add_child(resource_marker)
+	entrance_marker = Label3D.new()
+	entrance_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	entrance_marker.font_size = 34
+	entrance_marker.pixel_size = 0.006
+	entrance_marker.modulate = Color("#e6d7ad")
+	entrance_marker.hide()
+	add_child(entrance_marker)
 	# Keep the physical capsule; replace its provisional visual only.
 	var capsule_visual = player.get_child(1) as Node3D
 	if capsule_visual!=null: capsule_visual.hide()
@@ -568,8 +576,8 @@ func _physics_process(delta: float) -> void:
 		elif action in ["drive_vehicle","refuel_vehicle","repair_vehicle"]:
 			vehicle_action(action,pos)
 		elif action in ["door_toggle","door_force","door_bar"]:
-			operate_door(survival.gathering.nearby(humans.supplies,pos),action,false)
-		elif action=="enter_building":
+			operate_door(humans.supplies.entry_nearby(pos),action,false)
+		elif action=="enter_building" or (action=="loot" and not driving and not humans.supplies.entry_nearby(pos).is_empty()):
 			transition_interior(true,pos)
 			return
 		elif action=="tame_chicken":
@@ -853,9 +861,9 @@ func enter_interior(pos: Vector2) -> bool:
 	if driving:
 		survival.announce("Estaciona antes de entrar")
 		return false
-	var site: String = survival.gathering.nearby(humans.supplies,pos)
+	var site: String = humans.supplies.entry_nearby(pos)
 	if site=="":
-		survival.announce("Acércate a una entrada")
+		survival.announce("Acércate a la puerta de la fachada (E o G)")
 		return false
 	if global_sim.incidents.burning(site):
 		survival.announce("El edificio está ardiendo")
@@ -880,7 +888,12 @@ func enter_interior(pos: Vector2) -> bool:
 	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,site,humans.supplies.active[site].position,interior.entry_point()+Vector2(0,-1.10),survival.interiors.occupation)
 	interior_tick = 0.0
 	indoor_step_clock = 0.0
+	interior_encounter.routes.update(interior)
 	var entry: Vector2 = interior.entry_point()+Vector2(0,-1.10)
+	if not interior_encounter.routes.free_point(entry,0.32): entry = interior.entry_point()
+	if not interior_encounter.routes.free_point(entry,0.32):
+		var cell: Vector2i = interior_encounter.routes.closest_cell(entry)
+		if interior_encounter.routes.grid.region.has_point(cell): entry = Vector2(cell)*interior_encounter.routes.STEP
 	player.position = interior.to_global(Vector3(entry.x,0.15,entry.y))
 	player.reset_physics_interpolation()
 	player.motion.reset()
@@ -890,6 +903,7 @@ func enter_interior(pos: Vector2) -> bool:
 	_clear_attack_input()
 	survival_hud.bag.hide()
 	resource_marker.hide()
+	entrance_marker.hide()
 	visual_fx.contacts.hide()
 	visual_fx.freeze()
 	camera.size = clampf(maxf(interior.room_width,interior.room_depth)*1.30,8.5,15.0)
@@ -1121,6 +1135,7 @@ func step_interior(delta: float) -> void:
 		var context: Dictionary = zombies.simulation_context(Vector2.INF)
 		context["interior_reserved"] = reserved_on_floors(false)
 		context["interior_humans"] = reserved_on_floors(true)
+		context["interior_site"] = interior_site
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
@@ -1337,7 +1352,7 @@ func update_view() -> void:
 		var local_resource: Vector2 = presenter.origin.to_local(p)
 		resource_marker.position = Vector3(local_resource.x,presenter.field.height_at(p.x,p.y)+0.65,local_resource.y)
 		resource_marker.text = str({"raw_meat":"Carne","wood":"Madera","herbs":"Hierbas"}[resource.item])+" · "+str(resource.remaining)
-	var can_loot: bool = (site!="" or natural_visible) and health>0.0
+	var can_loot: bool = (not humans.supplies.entry_nearby(presenter.origin.to_world(Vector2(player.position.x,player.position.z))).is_empty() or site!="" or natural_visible) and health>0.0
 	if touch.loot_available!=can_loot:
 		touch.loot_available = can_loot
 		if touch.enabled: touch.queue_redraw()
@@ -1346,14 +1361,23 @@ func update_view() -> void:
 	var map_position: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
 	var entrance_hint := ""
-	if not site.is_empty():
-		if global_sim.incidents.burning(site):
+	var access: String = humans.supplies.entry_nearby(map_position,3.0)
+	entrance_marker.visible = not access.is_empty() and not driving and health>0.0
+	if entrance_marker.visible:
+		var entrance_data: Dictionary = humans.supplies.active[access]
+		var local_door: Vector2 = presenter.origin.to_local(entrance_data.get("threshold",entrance_data.position))
+		var front: Vector2 = entrance_data.get("front",Vector2.ZERO)
+		entrance_marker.position = Vector3(local_door.x+front.x*0.35,float(entrance_data.get("floor_y",player.position.y))+2.45,local_door.y+front.y*0.35)
+		entrance_marker.text = "L · FORZAR" if survival.interiors.door(access)=="barred" else "E / G · ENTRAR"
+		if global_sim.incidents.burning(access): entrance_marker.text = "INCENDIO"
+	if not access.is_empty():
+		if global_sim.incidents.burning(access):
 			entrance_hint = " · Incendio: aléjate del humo"
 		else:
-			entrance_hint = " · G: "+InteriorTypes.LABELS[humans.supplies.active[site].interior_kind]
-			var owner_label: String = occupation_label(site)
+			entrance_hint = (" · L: forzar / E: entrar · " if survival.interiors.door(access)=="barred" else " · E / G: entrar · ")+InteriorTypes.LABELS[humans.supplies.active[access].interior_kind]
+			var owner_label: String = occupation_label(access)
 			if not owner_label.is_empty(): entrance_hint += " · "+owner_label
-			if global_sim.incidents.records.has(site): entrance_hint += " quemado"
+			if global_sim.incidents.records.has(access): entrance_hint += " quemado"
 	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()]+entrance_hint if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:

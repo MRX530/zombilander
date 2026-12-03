@@ -18,6 +18,11 @@ func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},o
 	for i in range(count):
 		var tick: int = clock.seconds-count+i+1
 		world.state.simulation_time = float(tick)
+		if world.profile!=null and world.profile.population_revision>=3 and tick%12==1:
+			var bounds: Rect2i = world.profile.bounds
+			var index: int = tick/12
+			var cell := bounds.position+Vector2i(posmod(hash([world.world_seed,index,0x143a]),bounds.size.x),posmod(hash([world.world_seed,index,0x143b]),bounds.size.y))
+			humans.seed_remote(world,cell)
 		remote.tick(world,humans,tick,journal,budget)
 		incidents.tick(world,humans.supplies,tick,journal,camps,occupied)
 		expeditions.tick(world,humans.supplies,tick,fposmod(8.0+float(tick)*24.0/1200.0,24.0),journal)

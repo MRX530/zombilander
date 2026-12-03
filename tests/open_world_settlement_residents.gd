@@ -37,7 +37,17 @@ func run() -> void:
 	var previous := fresh_population(1)
 	var current := fresh_population(2)
 	check(current>0 and current<previous,"new finite sectors have fewer survivors")
-	print("Density near spawn, 81 cells: %d -> %d survivors" % [previous,current])
+	var sparse := fresh_population(3)
+	check(sparse>0 and sparse<current,"INT14 population decreases actual actors, not just visuals")
+	print("Density near spawn, 81 cells: %d -> %d -> %d survivors" % [previous,current,sparse])
+	var access = Supplies.new()
+	access.active["door"] = {"position":Vector2(0,1.25),"threshold":Vector2.ZERO,"front":Vector2.DOWN,"architecture":{"door":Vector2(1.0,2.0)}}
+	check(access.entry_nearby(Vector2(0,2.8))=="door" and access.entry_nearby(Vector2(0,-0.4))=="" and access.entry_nearby(Vector2(2.5,0.5))=="","facade access rejects rear and side walls")
+	var remote_world = World.new(194,2,64)
+	var remote_humans = Humans.new(194,remote_world.profile)
+	var remote_cell := Vector2i(12,12)
+	check(remote_humans.seed_remote(remote_world,remote_cell) and remote_world.changed.has(remote_cell) and not remote_world.active.has(remote_cell) and remote_humans.visited.has(remote_cell),"unseen sector initialized without scene or player")
+	check(not remote_humans.seed_remote(remote_world,remote_cell),"remote population never reseeded")
 
 	var roster = Roster.new(194)
 	var same = Roster.new(194)

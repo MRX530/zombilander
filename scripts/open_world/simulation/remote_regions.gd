@@ -1,5 +1,6 @@
 extends RefCounted
 ## Data-only evolution of previously loaded cells. No scene nodes or new populations.
+const Policy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
@@ -78,6 +79,15 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			humans.factions.remove(id)
 			journal.record(now,"survivor_death",cell,{"id":id,"cause":"needs"})
 			continue
+		if Policy.indoors(a):
+			var sheltered: String = a.sheltered_site
+			Needs.rest(a,elapsed)
+			for item in ["food","water"]:
+				if a[item]==0 and int(humans.supplies.stores.get(sheltered,{}).get(item,0))>0:
+					humans.supplies.stores[sheltered][item] -= 1
+					a[item] += 1
+			if not Policy.can_leave(a,fposmod(8.0+float(now)*24.0/1200.0,24.0)): continue
+			a.erase("sheltered_site")
 		if a.fatigue>=65.0 and zombies.is_empty():
 			a.task = "rest"
 			Needs.rest(a,elapsed)
@@ -112,6 +122,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			var victim: String = ""
 			var distance: float = 81.0
 			for human_id in people:
+				if Policy.indoors(people[human_id]): continue
 				var d: float = z.position.distance_squared_to(people[human_id].position)
 				if d<distance:
 					distance = d
@@ -148,10 +159,10 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 	var hits: Dictionary = {}
 	for i in range(ids.size()):
 		var a: Dictionary = people[ids[i]]
-		if not processed_people.has(ids[i]): continue
+		if not processed_people.has(ids[i]) or Policy.indoors(a): continue
 		for j in range(i+1,ids.size()):
 			var b: Dictionary = people[ids[j]]
-			if not processed_people.has(ids[j]): continue
+			if not processed_people.has(ids[j]) or Policy.indoors(b): continue
 			var af: String = a.get("faction","")
 			var bf: String = b.get("faction","")
 			var key: String = Diplomacy.pair(af,bf)

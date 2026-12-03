@@ -43,6 +43,7 @@ func remove_barricade(site: String) -> void:
 
 func eligible_resident(actor: Dictionary,entrance: Vector2,site: String) -> bool:
 	var faction: String = owner(site)
+	if actor.get("sheltered_site","")==site and actor.get("hp",0.0)>0.0: return faction!=PLAYER and (faction=="" or actor.get("faction","")==faction)
 	return faction!="" and faction!=PLAYER and actor.get("faction","")==faction and float(actor.get("hp",0.0))>0.0 and actor.home.distance_to(entrance)<=1.25 and actor.position.distance_to(entrance)<=2.4 and actor.task not in ["fight","flee","scavenge","trade"]
 
 func fortify_npc(site: String,supplies,state) -> void:
@@ -107,7 +108,8 @@ func step(humans,state,delta: float,visited_site: String = "",excluded: Dictiona
 			presence[faction] = true
 			if actor.home.distance_to(entrance)<=1.25: homes[faction] = true
 		var claimed: bool = observe(site,presence,homes,dt,humans.factions.diplomacy.hostile)
-		if claimed and presence.has(owner(site)) and homes.has(owner(site)): fortify_npc(site,humans.supplies,state)
+		if claimed and presence.has(owner(site)) and homes.has(owner(site)):
+			if not humans.shelter_enabled() or posmod(hash([site,humans.world_seed,14]),100)<22: fortify_npc(site,humans.supplies,state)
 
 func snapshot() -> Dictionary:
 	return records.duplicate(true)

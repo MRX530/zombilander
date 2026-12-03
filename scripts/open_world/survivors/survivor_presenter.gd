@@ -23,6 +23,7 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 	var candidates: Array[Dictionary] = []
 	for id in population.active:
 		var actor: Dictionary = population.active[id]
+		if not str(actor.get("sheltered_site","")).is_empty(): continue
 		var distance: float = focus.distance_squared_to(actor.position)
 		if distance<=23.0*23.0: candidates.append({"id":id,"distance":distance})
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:

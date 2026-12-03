@@ -2,7 +2,7 @@ extends RefCounted
 ## One player-owned restored utility vehicle. Parked world position persists.
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const SIZE = Vector3(2.0,1.85,4.85)
-const COLLIDER_Y: float = 0.725
+const COLLIDER_Y: float = SIZE.y*0.5
 var owned: bool = false
 var parked: Vector2 = Vector2.ZERO
 var yaw: float = 0.0

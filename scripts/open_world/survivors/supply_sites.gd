@@ -28,13 +28,33 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 					var levels: Dictionary = SPECIALTY_STOCK.get(interior_kind,{})
 					for item in levels: stores[id][item] += levels[item]
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"architecture":Architecture.describe(building)}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing
 	var footprint: Vector2 = building.footprint
 	var depth: float = footprint.x*0.5 if absf(front.x)>0.5 else footprint.y*0.5
 	return building.position+front*(float(building.get("door_depth",depth))+1.25)
+
+## The facade itself, rather than the center of an arbitrary loot radius.
+func entry_nearby(position: Vector2,reach: float = 3.0) -> String:
+	var best: String = ""
+	var distance: float = reach*reach
+	for id in active:
+		var data: Dictionary = active[id]
+		var point: Vector2 = data.get("threshold",data.position)
+		var front: Vector2 = data.get("front",Vector2.ZERO)
+		var offset: Vector2 = position-point
+		if front.length_squared()>0.5:
+			if offset.dot(front)<-0.12: continue
+			var side: Vector2 = Vector2(-front.y,front.x)
+			var door_width: float = float(data.get("architecture",{}).get("door",Vector2(1.4,2.0)).x)
+			if absf(offset.dot(side))>door_width*0.5+1.15: continue
+		var d: float = offset.length_squared()
+		if d<distance or (is_equal_approx(d,distance) and (best=="" or id<best)):
+			distance = d
+			best = id
+	return best
 
 func nearest(position: Vector2,resource: String,exclude: String = "") -> String:
 	var best: String = ""

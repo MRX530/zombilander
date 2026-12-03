@@ -64,7 +64,7 @@ func run() -> void:
 	check(scene.stream_speed_limit(diagonal,1.0/60.0,Vector2(31.66,31.4))<0.1,"diagonal sweep catches an unloaded side cell between two ready cells")
 	scene.driving = true
 	scene.player.rotation.y = PI*0.5
-	var drive_limit: float = scene.stream_speed_limit(Vector3.RIGHT*9.0,1.0/60.0,Vector2(30,16))
+	var drive_limit: float = scene.stream_speed_limit(Vector3.RIGHT*9.0,1.0/60.0,Vector2(32.0-preload("res://scripts/open_world/survival/transport.gd").SIZE.z*0.5-0.1,16))
 	check(drive_limit>0.0 and drive_limit<0.1,"turned vehicle brakes for its leading bumper")
 	scene.driving = false
 	scene.player.rotation.y = 0.0

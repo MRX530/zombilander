@@ -1,5 +1,6 @@
 extends RefCounted
 ## Separate survivor state; visited origins and actor IDs prevent respawns.
+const PopulationPolicy = preload("res://scripts/open_world/survivors/population_policy.gd")
 const Capture = preload("res://scripts/open_world/diagnostics/performance_capture.gd")
 const Strategy = preload("res://scripts/open_world/factions/collective_strategy.gd")
 const Jobs = preload("res://scripts/open_world/survivors/survivor_jobs.gd")
@@ -143,6 +144,10 @@ func spawn_cell(cell: Vector2i,buildings: Array[Dictionary],required: Dictionary
 		var shelter := int(first.get("settlement_priority",1))
 		budget = 2 if shelter>=3 and hill<35 else 1
 		count = mini(count,1) if assignments.is_empty() else 0
+	if region!=null and region.population_revision>=3:
+		budget = PopulationPolicy.budget(world_seed,cell,buildings,not assignments.is_empty())
+		if budget==0: return
+		count = 1 if assignments.is_empty() else 0
 	# Preserve IDs and keep already materialized residents outside this budget.
 	for i in range(mini(count,budget)):
 		var id: String = Roster.actor_id(cell,i)
@@ -228,8 +233,78 @@ func visible_enemies(world: WorldModel,actor: Dictionary,visible: Callable) -> A
 func targets(excluded: Dictionary = {}) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in active:
-		if not excluded.has(id) and active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
+		if not excluded.has(id) and not PopulationPolicy.indoors(active[id]) and active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
 	return result
+
+func shelter_enabled() -> bool:
+	return roster.catalog.layout.profile!=null and roster.catalog.layout.profile.population_revision>=3
+
+func shelter_step(actor: Dictionary,dt: float,hour: float,reserved: Dictionary = {}) -> void:
+	actor.clock += dt
+	actor.cooldown = maxf(0.0,float(actor.cooldown)-dt)
+	Needs.advance(actor,dt)
+	Needs.consume(actor)
+	Needs.rest(actor,dt)
+	var site: String = actor.get("sheltered_site","")
+	if actor.hp<=0.0: return
+	for resource in ["food","water"]:
+		if int(actor[resource])==0 and float(actor.hunger if resource=="food" else actor.thirst)>=55.0 and supplies.take(site,resource):
+			actor[resource] += 1
+	if not reserved.has(actor.id) and PopulationPolicy.can_leave(actor,hour):
+		actor.erase("sheltered_site")
+		actor.task = "patrol"
+		scheduler.remove(actor.id)
+
+func enter_shelter(actor: Dictionary,hour: float,excluded_site: String) -> bool:
+	if not shelter_enabled() or not PopulationPolicy.wants_shelter(actor,hour) or actor.position.distance_to(actor.home)>1.05: return false
+	var site: String = str(resident_assignments.get(actor.id,{}).get("building",""))
+	if site.is_empty(): site = supplies.entry_nearby(actor.home,1.0)
+	if site.is_empty() or site==excluded_site or not supplies.active.has(site): return false
+	if actor.home.distance_to(supplies.active[site].position)>1.4: return false
+	actor["sheltered_site"] = site
+	actor.task = "rest"
+	actor.goal = actor.home
+	pending_strikes.erase(actor.id)
+	scheduler.remove(actor.id)
+	entity_index.remove(actor.id)
+	return true
+
+## Pre-initialize one real, unseen sector, then hand it to the existing
+## data-only remote simulator. No scene instantiation or player-relative spawn.
+func seed_remote(world: WorldModel,cell: Vector2i) -> bool:
+	if not shelter_enabled() or not world.permits(cell) or world.state.known.has(cell) or visited.has(cell): return false
+	world.load_cell(cell)
+	if not world.active.has(cell): return false
+	var buildings: Array[Dictionary] = []
+	buildings.assign(world.active[cell].buildings)
+	var membership: Dictionary = world.active[cell].get("settlement_membership",{})
+	if not world.active[cell].has("settlement_membership"): membership = roster.catalog.memberships(buildings)
+	var required: Dictionary = {}
+	for sid in membership.values():
+		if sid!="":
+			required[sid] = true
+			roster.plan(sid)
+	var remote_stock = Supplies.new()
+	remote_stock.stores = supplies.stores
+	remote_stock.sync(world.active,{cell:true},world_seed)
+	supplies.stores = remote_stock.stores
+	visited[cell] = true
+	var before: Dictionary = {}
+	for id in active: before[id] = true
+	spawn_cell(cell,buildings,required,{cell:true})
+	for id in active.keys():
+		if before.has(id): continue
+		var actor: Dictionary = active[id]
+		actor["remote_at"] = world.state.simulation_time
+		var at: Vector2i = Grid.cell_at(actor.position)
+		if at!=cell:
+			actor.position = Vector2(cell)*Grid.CHUNK_SIZE+Vector2(16,16)
+		if not dormant.has(cell): dormant[cell] = {}
+		dormant[cell][id] = actor
+		active.erase(id)
+		resident_assignments.erase(id)
+	world.unload_cell(cell)
+	return true
 
 func hurt(id: String,damage: float) -> void:
 	if not active.has(id) or damage<=0.0: return
@@ -268,8 +343,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	if profiler!=null: profiler.mark("ai.human.registration",timing)
 	if profiler!=null: timing = profiler.stamp()
 	var inside: Dictionary = context.get("interior_humans",{})
-	var outside: Dictionary = active if inside.is_empty() else active.duplicate()
+	var outside: Dictionary = active.duplicate()
 	for id in inside: outside.erase(id)
+	for id in outside.keys():
+		if PopulationPolicy.indoors(outside[id]): outside.erase(id)
 	entity_index.rebuild(outside)
 	var stagger: bool = bool(context.get("stagger_decisions",false))
 	if stagger: scheduler.begin(outside.keys(),step_dt)
@@ -291,6 +368,10 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			actor.clock += step_dt
 			Needs.advance(actor,step_dt)
 			Needs.consume(actor)
+			if actor.hp<=0.0: hurt(id,1.0)
+			continue
+		if PopulationPolicy.indoors(actor):
+			shelter_step(actor,step_dt,float(context.get("hour",12.0)),inside)
 			if actor.hp<=0.0: hurt(id,1.0)
 			continue
 		var dt: float = step_dt
@@ -430,6 +511,12 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			decision.goal = active[decision.partner].position
 		actor.task = decision.task
 		actor.goal = decision.goal
+		if threat.is_empty() and enter_shelter(actor,float(context.get("hour",12.0)),str(context.get("interior_site",""))):
+			outside.erase(id)
+			continue
+		if shelter_enabled() and threat.is_empty() and PopulationPolicy.wants_shelter(actor,float(context.get("hour",12.0))) and actor.task in ["patrol","watch","inspect","return_home","rest"]:
+			actor.task = "return_home"
+			actor.goal = actor.home
 		if not assignment.is_empty() and actor.task in ["patrol","watch","inspect"] and not available.has(Grid.cell_at(actor.goal)):
 			actor.goal = assignment.home
 		if actor.task!="fight": pending_strikes.erase(id)
