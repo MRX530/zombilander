@@ -105,6 +105,7 @@ func run() -> void:
 	Mission.assign(traveler,"building:2:0:0","water",Vector2(80,16))
 	check(Mission.valid_record(traveler.supply_mission,stock),"persistent valid objective")
 	check(Mission.next_cell(finite,Vector2i.ZERO,Vector2i(2,0))==Vector2i.RIGHT,"multi-cell route")
+	check(Mission.reachable_cells(finite,Vector2i.ZERO).size()==3 and Mission.next_cell(finite,Vector2i.ZERO,Vector2i(0,2))==Vector2i.ZERO,"bounded search excludes uninitialized cells")
 	var at: Vector2i = Vector2i.ZERO
 	for i in range(50):
 		at = Mission.advance_remote(finite,traveler,at,traveler.supply_mission,1.0)

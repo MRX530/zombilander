@@ -89,18 +89,20 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 					a[item] += 1
 			if not Policy.can_leave(a,fposmod(8.0+float(now)*24.0/1200.0,24.0)): continue
 			a.erase("sheltered_site")
+		var autonomous: bool = humans.shelter_enabled()
 		if a.fatigue>=65.0 and zombies.is_empty():
 			a.task = "rest"
 			Needs.rest(a,elapsed)
-		else:
+		elif not autonomous:
 			a.task = "scavenge"
+		elif a.task not in ["fight","flee","assist","trade","deliver"]:
+			a.task = "patrol"
 		var resource: String = "water" if a.thirst>=a.hunger else "food"
-		var autonomous: bool = humans.shelter_enabled()
 		if autonomous:
 			var hour: float = fposmod(8.0+float(now)*24.0/1200.0,24.0)
 			var home_site: String = ""
 			if Grid.cell_at(a.home)==cell and Policy.wants_shelter(a,hour) and zombies.is_empty():
-				for building in world.generate(cell).buildings:
+				for building in humans.roster.catalog.layout.describe(cell):
 					if building.kind!="church" and a.home.distance_to(preload("res://scripts/open_world/survivors/supply_sites.gd").entrance(building))<=1.4:
 						home_site = building.id
 						break
@@ -111,7 +113,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 						a.task = "rest"
 					continue
 			var m: Dictionary = Mission.current(a,humans.supplies.stores)
-			if m.is_empty() and a[resource]==0 and stock_id(humans,cell,resource)=="" and zombies.is_empty():
+			if m.is_empty() and a[resource]==0 and zombies.is_empty():
 				m = Mission.plan_remote(world,humans,a,cell,resource)
 				if not m.is_empty(): journal.record(now,"supply_mission",cell,{"id":id,"site":m.site,"resource":resource})
 			if not m.is_empty() and zombies.is_empty():
@@ -125,7 +127,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 				elif Mission.complete(a,humans.supplies.stores):
 					journal.record(now,"supply_mission_completed",cell,{"id":id,"site":m.site,"resource":m.resource})
 				continue
-		if a[resource]==0:
+		if a[resource]==0 and not autonomous:
 			var site: String = stock_id(humans,cell,resource)
 			if site!="":
 				humans.supplies.stores[site][resource] -= 1

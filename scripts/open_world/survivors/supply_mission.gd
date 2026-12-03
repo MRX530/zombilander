@@ -38,39 +38,37 @@ static func complete(actor: Dictionary,stocks: Dictionary) -> bool:
 	return true
 
 static func plan_remote(world,humans,actor: Dictionary,cell: Vector2i,resource: String) -> Dictionary:
-	var best: String = ""
-	var goal: Vector2 = Vector2.ZERO
-	var score: float = INF
-	for x in range(-RADIUS,RADIUS+1):
-		for y in range(-RADIUS,RADIUS+1):
-			var other := cell+Vector2i(x,y)
-			if other==cell or world.active.has(other) or not world.changed.has(other) or not humans.visited.has(other): continue
-			for i in range(8):
-				var site: String = "building:%d:%d:%d" % [other.x,other.y,i]
-				var stock: int = int(humans.supplies.stores.get(site,{}).get(resource,0))
-				if stock<=0: continue
-				var owner: String = humans.factions.territory.owners.get(other,"")
-				if not owner.is_empty() and humans.factions.diplomacy.hostile(actor.faction,owner): continue
-				var rank: float = float(x*x+y*y)*4.0+float(world.changed[other].size())*2.0-minf(float(stock),5.0)*0.3
-				if rank>=score: continue
-				# Use the real facade position, not an arbitrary loot teleport.
-				for building in world.generate(other).buildings:
-					if building.id!=site: continue
-					var at: Vector2 = Supplies.entrance(building)
-					if Grid.cell_at(at)!=other: continue
-					if next_cell(world,cell,other)==cell: continue
-					best = site
-					goal = at
-					score = rank
-					break
-	if best.is_empty(): return {}
-	assign(actor,best,resource,goal)
-	return actor.supply_mission
+	var reachable: Dictionary = reachable_cells(world,cell)
+	var candidates: Array[Dictionary] = []
+	for other in reachable:
+		if not humans.visited.has(other): continue
+		var owner: String = humans.factions.territory.owners.get(other,"")
+		if not owner.is_empty() and humans.factions.diplomacy.hostile(actor.faction,owner): continue
+		for i in range(8):
+			var site: String = "building:%d:%d:%d" % [other.x,other.y,i]
+			var stock: int = int(humans.supplies.stores.get(site,{}).get(resource,0))
+			if stock<=0: continue
+			var rank: float = float(cell.distance_squared_to(other))*4.0+float(world.changed[other].size())*2.0-minf(float(stock),5.0)*0.3
+			candidates.append({"site":site,"cell":other,"score":rank})
+	candidates.sort_custom(func(x: Dictionary,y: Dictionary) -> bool: return x.score<y.score if not is_equal_approx(x.score,y.score) else x.site<y.site)
+	# Only resolve the best eight candidates; no repeated world generation
+	# per candidate and no repeated BFS in the stock loop.
+	var lots: Dictionary = {}
+	for i in range(mini(8,candidates.size())):
+		var candidate: Dictionary = candidates[i]
+		if not lots.has(candidate.cell): lots[candidate.cell] = humans.roster.catalog.layout.describe(candidate.cell)
+		for building in lots[candidate.cell]:
+			if building.id!=candidate.site: continue
+			var at: Vector2 = Supplies.entrance(building)
+			if Grid.cell_at(at)!=candidate.cell: continue
+			assign(actor,candidate.site,resource,at)
+			return actor.supply_mission
+	return {}
 
-static func next_cell(world,start: Vector2i,finish: Vector2i) -> Vector2i:
-	if start==finish: return start
+static func reachable_cells(world,start: Vector2i) -> Dictionary:
 	var queue: Array[Vector2i] = [start]
-	var first: Dictionary = {start:start}
+	var first: Dictionary = {}
+	first[start] = start
 	var cursor: int = 0
 	while cursor<queue.size() and cursor<MAX_SEARCH:
 		var here: Vector2i = queue[cursor]
@@ -80,9 +78,12 @@ static func next_cell(world,start: Vector2i,finish: Vector2i) -> Vector2i:
 			if first.has(there) or absi(there.x-start.x)>RADIUS or absi(there.y-start.y)>RADIUS: continue
 			if world.active.has(there) or not world.changed.has(there): continue
 			first[there] = there if here==start else first[here]
-			if there==finish: return first[there]
 			queue.append(there)
-	return start
+	return first
+
+static func next_cell(world,start: Vector2i,finish: Vector2i) -> Vector2i:
+	if start==finish: return start
+	return reachable_cells(world,start).get(finish,start)
 
 ## Data-only movement. Cannot cross an unloaded/uninitialized route or
 ## materialize another copy; caller owns transfer between sector dictionaries.
