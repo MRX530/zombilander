@@ -20,7 +20,6 @@ static var unit_cylinder: CylinderMesh
 static var muted_materials: Dictionary = {}
 var near_details: Array[MeshInstance3D] = []
 var realistic_visual: Node3D
-var realistic_accent: Node3D
 var replacement_parts: Array[MeshInstance3D] = []
 var render_parts: Array[MeshInstance3D] = []
 
@@ -90,6 +89,7 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 			if realistic_visual!=null:
 				replacement_parts.assign(render_parts)
 				set_meta("realistic_replacement","covered_car")
+				set_detail(0)
 		if parked and variant>=2 and realistic_visual==null: add_wreck_detail(size,variant)
 		return
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
@@ -198,14 +198,15 @@ func make_fixture(kind: String,size: Vector3) -> void:
 			if realistic_visual!=null:
 				replacement_parts.append(detailed)
 				set_meta("realistic_replacement","street_lamp_01")
+				set_detail(0)
 		elif kind=="dumpster":
 			var anchor := Node3D.new()
 			add_child(anchor)
-			anchor.position = Vector3(0,0,size.z*0.10)
 			realistic_visual = Realistic.fit(anchor,"metal_trash_can",size,0.0,false)
 			if realistic_visual!=null:
 				replacement_parts.append(detailed)
 				set_meta("realistic_replacement","metal_trash_can")
+				set_detail(0)
 			else: anchor.free()
 		return
 	var metal = Color("#696b61")
