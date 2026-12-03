@@ -1,0 +1,21 @@
+name: Scene 14 CC0 candidate assets
+on:
+  push:
+    branches: ['art/scene14-asset-lab']
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire and verify CC0 assets
+        run: |
+          python3 tools/fetch_scene14.py
+          python3 tools/fetch_scene14.py --verify-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scene14-cc0-candidates
+          path: assets/models/scene14_cc0/
+          if-no-files-found: error
