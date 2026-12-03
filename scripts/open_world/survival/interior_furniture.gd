@@ -19,7 +19,7 @@ static func complete() -> bool:
 		if scene(key)==null: return false
 	return true
 
-static func fit(parent: Node3D,key: String,size: Vector3,yaw: float = 0.0) -> Node3D:
+static func fit(parent: Node3D,key: String,size: Vector3,yaw: float = 0.0,tint: Color = Color.WHITE) -> Node3D:
 	var packed: PackedScene = scene(key)
 	if packed==null: return null
 	var pivot = Node3D.new()
@@ -40,13 +40,14 @@ static func fit(parent: Node3D,key: String,size: Vector3,yaw: float = 0.0) -> No
 		for i in range(part.mesh.get_surface_count()):
 			var original = part.get_active_material(i)
 			if not original is StandardMaterial3D: continue
-			if not materials.has(original):
+			var material_key: Array = [original,tint]
+			if not materials.has(material_key):
 				var mat = original.duplicate() as StandardMaterial3D
-				mat.albedo_color *= Color(0.83,0.84,0.79)
+				mat.albedo_color *= Color(0.83,0.84,0.79)*tint
 				mat.roughness = 0.94
 				mat.metallic_specular = 0.12
-				materials[original] = mat
-			part.set_surface_override_material(i,materials[original])
+				materials[material_key] = mat
+			part.set_surface_override_material(i,materials[material_key])
 	if not found or minf(bounds.size.x,minf(bounds.size.y,bounds.size.z))<0.0001:
 		pivot.free()
 		return null

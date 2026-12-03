@@ -853,7 +853,7 @@ func enter_interior(pos: Vector2) -> bool:
 	interior_site = site
 	interior = Interior.new()
 	add_child(interior)
-	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind)
+	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind,site,world_seed)
 	interior.set_door(survival.interiors.door(site))
 	interior.show_searched(survival.interiors.searched.get(site,{}))
 	interior_tick = 0.0

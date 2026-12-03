@@ -2,6 +2,7 @@ extends SceneTree
 const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const State = preload("res://scripts/open_world/survival/interior_state.gd")
+const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -12,27 +13,43 @@ func _initialize() -> void:
 func run() -> void:
 	if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
 		check(Furniture.complete(),"all twenty original furniture models imported")
+	var plans: Dictionary = {}
+	for i in range(100):
+		var site: String = "building_%d"%i
+		var v: Dictionary = Variation.describe(194,site)
+		check(v==Variation.describe(194,site),"stable identity "+site)
+		plans[v.plan] = true
+	check(plans.size()==4,"four identity-derived plans available")
 	for kind in ["house","shop","pharmacy","hardware","warehouse","clinic"]:
-		var room = Interior.new()
-		root.add_child(room)
-		room.setup(Vector3(0,60,0),kind)
-		check(room.containers.size()==3 and room.room_kind==kind,"three preserved slots "+kind)
-		check(room.zones.size()>=2,"distinct room zones "+kind)
-		if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
-			check(room.authored_count>=3,"authored furniture "+kind)
-		for entry in room.containers:
-			check(State.SLOTS.has(entry.slot),"stable saved slot")
-			check(entry.label.get_parent().get_child(0) is StaticBody3D,"original collision retained")
-		room.highlight(room.containers[0])
-		check(room.containers[0].label.visible and not room.containers[1].label.visible,"only nearby label visible")
-		room.highlight({})
-		check(not room.containers[0].label.visible,"hide distant label")
-		room.set_door("open")
-		await physics_frame
-		check(room.door_shape.disabled,"door still opens")
-		await physics_frame
-		check_access(room)
-		room.free()
+		var baseline: Dictionary = {}
+		for plan in range(Variation.PLAN_COUNT):
+			var room = Interior.new()
+			root.add_child(room)
+			room.setup(Vector3(0,60,0),kind,"test_"+kind,194,plan)
+			check(room.containers.size()==3 and room.room_kind==kind,"three preserved slots "+kind)
+			check(room.zones.size()>=2,"distinct room zones "+kind)
+			if OS.get_environment("REQUIRE_FURNITURE_ASSETS")=="1":
+				check(room.authored_count>=3,"authored furniture "+kind)
+			for entry in room.containers:
+				check(State.SLOTS.has(entry.slot),"stable saved slot")
+				check(entry.label.get_parent().get_child(0) is StaticBody3D,"original collision retained")
+			room.highlight(room.containers[0])
+			check(room.containers[0].label.visible and not room.containers[1].label.visible,"only nearby label visible")
+			room.highlight({})
+			check(not room.containers[0].label.visible,"hide distant label")
+			room.set_door("open")
+			await physics_frame
+			check(room.door_shape.disabled,"door still opens")
+			await physics_frame
+			check_access(room)
+			var signature: Dictionary = {}
+			for entry in room.containers: signature[entry.slot] = {"position":entry.at,"items":entry.items}
+			if plan==0: baseline = signature
+			elif plan==1:
+				for slot in baseline:
+					check(signature[slot].position==Variation.point(baseline[slot].position,1),"mirrored slot "+slot)
+			for slot in baseline: check(signature.has(slot) and signature[slot].items==baseline[slot].items,"preserved loot identity "+slot)
+			room.free()
 	print("Interior visuals: %d failures"%failures)
 	quit(0 if failures==0 else 1)
 

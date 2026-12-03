@@ -3,6 +3,11 @@ extends Node3D
 const ENTRY := Vector3(0,0,3.45)
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
+var variation: Dictionary = {"plan":0,"palette":0,"decor":0}
+var placing_plan: bool = false
+var furniture_count: int = 0
+var decor_count: int = 0
 var authored_count: int = 0
 var room_kind: String = ""
 var room_width: float = 0.0
@@ -15,9 +20,11 @@ var containers: Array[Dictionary] = []
 var door_mesh: MeshInstance3D
 var door_shape: CollisionShape3D
 
-func setup(at: Vector3,kind: String) -> void:
+func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,override_plan: int = -1) -> void:
 	position = at
 	room_kind = kind
+	variation = Variation.describe(seed_value,site)
+	if override_plan>=0: variation.plan = posmod(override_plan,Variation.PLAN_COUNT)
 	var shop := kind=="shop"
 	var house := kind=="house"
 	var width := 7.0 if house else 9.0
@@ -37,6 +44,8 @@ func setup(at: Vector3,kind: String) -> void:
 		"clinic":
 			floor_tint = Color("#899d9a")
 			walls = Color("#aec1b8")
+	floor_tint = Variation.tint(floor_tint,variation.palette)
+	walls = Variation.tint(walls,variation.palette)
 	room_width = width
 	var floor = box(Vector3(0,-0.15,0),Vector3(width,0.3,8),floor_tint,true)
 	var floor_material = Photo.architecture("wood_planks" if house else "plaster_worn",floor_tint.lightened(0.18),2.5)
@@ -60,14 +69,17 @@ func setup(at: Vector3,kind: String) -> void:
 	threshold.position = door_mesh.position
 	add_child(threshold)
 	door_shape = collider(threshold,Vector3(1.4,1.64,0.12))
+	# Mirror interior partitions and furnishings, never the fixed entry or
+	# camera-facing cutaway walls. Alternative arrangements stay inside zones.
+	placing_plan = true
 	if shop:
-		furniture("desk",Vector3(-2.8,0.55,1.4),Vector3(2.2,1.1,0.65),Color("#846f55"),true)
-		furniture("computerScreen",Vector3(-3.15,1.28,1.40),Vector3(0.42,0.36,0.20),Color("#555b54"),false)
+		furniture("desk",Vector3(-2.8,0.55,2.2 if variation.plan>=2 else 1.4),Vector3(2.2,1.1,0.65),Color("#846f55"),true)
+		furniture("computerScreen",Vector3(-3.15,1.28,2.2 if variation.plan>=2 else 1.4),Vector3(0.42,0.36,0.20),Color("#555b54"),false)
 		zone("Sala de ventas",Rect2(-4.4,-2.15,8.8,6.05),Color("#a59d83"))
 		zone("Depósito",Rect2(-4.4,-3.9,8.8,1.75),Color("#877a66"))
 		partition_x(-2.15,-4.41,0.65,walls)
 		partition_x(-2.15,2.1,4.41,walls)
-		furniture("bookcaseOpen",Vector3(3.7,0.62,1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
+		furniture("bookcaseOpen",Vector3(3.7,0.62,2.2 if variation.plan>=2 else 1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
 		container("cooler","Nevera",Vector3(-3.65,0,-1.20),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
 		container("shelves","Estantes",Vector3(-1.40,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
 		container("stockroom","Almacén",Vector3(3.4,0,-3.05),Vector3(1.4,0.96,1.0),Color("#625440"),["wood","scrap","fuel"])
@@ -84,16 +96,16 @@ func setup(at: Vector3,kind: String) -> void:
 		doorway(Vector3(-1.75,0,-0.85),1.40)
 		doorway(Vector3(1.75,0,-0.85),1.40)
 		furniture("bedSingle",Vector3(1.05,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
-		furniture("loungeSofa",Vector3(2.80,0.44,2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
-		furniture("tableCoffee",Vector3(1.52,0.26,2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
-		furniture("rugRectangle",Vector3(1.98,0.014,2.17),Vector3(1.65,0.022,2.18),Color("#645a48"),false)
+		furniture("loungeSofa",Vector3(2.80,0.44,2.65 if variation.plan>=2 else 2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
+		furniture("tableCoffee",Vector3(1.52,0.26,2.9 if variation.plan>=2 else 2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
+		furniture("rugRectangle",Vector3(1.98,0.014,2.6 if variation.plan>=2 else 2.17),Vector3(1.65,0.022,2.18),Color("#645a48"),false)
 		furniture("kitchenSink",Vector3(-3.0,0.46,-2.0),Vector3(0.65,0.92,1.12),Color("#80796c"),true,PI*0.5)
 		furniture("kitchenStove",Vector3(-3.0,0.48,-3.14),Vector3(0.65,0.96,0.76),Color("#8a8880"),true,PI*0.5)
 		container("pantry","Despensa",Vector3(-1.15,0,-3.45),Vector3(1.05,1.20,0.65),Color("#615544"),["food","water","dirty_water","seeds"])
 		container("wardrobe","Armario",Vector3(2.95,0,-2.72),Vector3(0.72,1.42,1.25),Color("#654a38"),["wood","cloth","herbs"])
 		container("cabinet","Gabinete",Vector3(-2.8,0,2.55),Vector3(0.9,0.9,0.68),Color("#837c6e"),["antiseptic","scrap","fuel"])
-		furniture("table",Vector3(-2.65,0.38,0.8),Vector3(0.70,0.76,0.95),Color("#78654f"),true)
-		furniture("chair",Vector3(-2.65,0.44,1.65),Vector3(0.44,0.88,0.44),Color("#75634e"),true)
+		furniture("table",Vector3(-2.65,0.38,0.4 if variation.plan>=2 else 0.8),Vector3(0.70,0.76,0.95),Color("#78654f"),true)
+		furniture("chair",Vector3(-2.65,0.44,1.25 if variation.plan>=2 else 1.65),Vector3(0.44,0.88,0.44),Color("#75634e"),true)
 		furniture("cabinetBedDrawer",Vector3(0.48,0.26,-1.7),Vector3(0.45,0.52,0.45),Color("#77624b"),true)
 	else:
 		match kind:
@@ -101,6 +113,7 @@ func setup(at: Vector3,kind: String) -> void:
 			"hardware": hardware()
 			"clinic": clinic(walls)
 			_: warehouse()
+	placing_plan = false
 	# A cutaway room has no ceiling. Local, non-shadowed fill improves the
 	# furniture readability without using the exterior sun as a room lamp.
 	var fill = OmniLight3D.new()
@@ -117,7 +130,7 @@ func pharmacy(walls: Color) -> void:
 	partition_x(-0.85,-4.41,1.40,walls)
 	partition_x(-0.85,3.0,4.41,walls)
 	doorway(Vector3(2.2,0,-0.85),1.60)
-	container("counter","Vitrina",Vector3(-3.42,0,1.15),Vector3(0.72,1.0,1.8),Color("#87aaa2"),["food","cloth","seeds"])
+	container("counter","Vitrina",Vector3(-3.42,0,2.25 if variation.plan>=2 else 1.15),Vector3(0.72,1.0,1.8),Color("#87aaa2"),["food","cloth","seeds"])
 	container("medicine","Estante de medicamentos",Vector3(-2.65,0,-3.44),Vector3(2.3,1.55,0.58),Color("#c4d0ba"),["antiseptic","herbs"])
 	container("cold_storage","Nevera de farmacia",Vector3(3.61,0,-2.32),Vector3(0.95,1.50,0.95),Color("#83a299"),["water","dirty_water","wood","scrap","fuel"])
 
@@ -127,7 +140,7 @@ func hardware() -> void:
 	partition_x(-2.15,-4.41,-3.0,Color("#9c8965"))
 	partition_x(-2.15,-1.4,4.41,Color("#9c8965"))
 	doorway(Vector3(-2.2,0,-2.15),1.6)
-	furniture("bookcaseOpen",Vector3(-0.78,0.55,-0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5)
+	furniture("bookcaseOpen",Vector3(-0.78,0.55,0.3 if variation.plan>=2 else -0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5)
 	box(Vector3(1.55,0.62,-2.73),Vector3(1.35,1.24,0.47),Color("#b09362"),true)
 	container("fasteners","Cajones de herramientas",Vector3(-3.68,0,-0.75),Vector3(0.82,1.12,2.3),Color("#817c6d"),["scrap","cloth"])
 	container("materials","Estiba de materiales",Vector3(-2.39,0,-3.27),Vector3(2.07,0.8,0.9),Color("#917450"),["wood","seeds"])
@@ -140,11 +153,11 @@ func warehouse() -> void:
 	# Marked warehouse aisle; the loading floor stays at one elevation.
 	for side in [-1.0,1.0]:
 		box(Vector3(side*1.12,0.023,-0.8),Vector3(0.075,0.008,5.5),Color("#b2a16a"),false)
-	furniture("cardboardBoxClosed",Vector3(-4.6,0.36,-0.30),Vector3(0.72,0.72,0.66),Color("#8b7051"),true)
+	furniture("cardboardBoxClosed",Vector3(-4.6,0.36,-0.9 if variation.plan>=2 else -0.30),Vector3(0.72,0.72,0.66),Color("#8b7051"),true)
 	box(Vector3(4.83,0.48,-2.9),Vector3(0.8,0.96,1.3),Color("#786154"),true)
 	container("crate","Caja de suministros",Vector3(-4.1,0,1.75),Vector3(1.4,1.0,0.75),Color("#706046"),["food","water","dirty_water"])
 	container("pallets","Palés de carga",Vector3(-3.6,0,-2.65),Vector3(2.15,1.2,1.45),Color("#8b7051"),["wood","cloth","scrap","seeds"])
-	container("dispatch","Gabinete de expedición",Vector3(3.85,0,0.22),Vector3(1.12,1.33,1.14),Color("#6c7471"),["fuel","herbs","antiseptic"])
+	container("dispatch","Gabinete de expedición",Vector3(3.85,0,1.6 if variation.plan>=2 else 0.22),Vector3(1.12,1.33,1.14),Color("#6c7471"),["fuel","herbs","antiseptic"])
 
 func clinic(walls: Color) -> void:
 	zone("Recepción",Rect2(-4.4,-0.5,8.8,4.4),Color("#899d9a"))
@@ -157,9 +170,9 @@ func clinic(walls: Color) -> void:
 	doorway(Vector3(-2.25,0,-0.5),1.5)
 	doorway(Vector3(1.75,0,-0.5),1.5)
 	furniture("bedSingle",Vector3(2.7,0.4,-1.5),Vector3(1.02,0.8,1.9),Color("#d3d4bd"),true)
-	furniture("desk",Vector3(-2.8,0.5,1.15),Vector3(2.1,1.0,0.62),Color("#76968c"),true)
-	furniture("computerScreen",Vector3(-3.18,1.18,1.15),Vector3(0.40,0.36,0.19),Color("#414b48"),false)
-	container("triage","Carro de curas",Vector3(3.55,0,0.48),Vector3(0.7,0.95,0.8),Color("#b9c9be"),["cloth","water","dirty_water"])
+	furniture("desk",Vector3(-2.8,0.5,2.25 if variation.plan>=2 else 1.15),Vector3(2.1,1.0,0.62),Color("#76968c"),true)
+	furniture("computerScreen",Vector3(-3.18,1.18,2.25 if variation.plan>=2 else 1.15),Vector3(0.40,0.36,0.19),Color("#414b48"),false)
+	container("triage","Carro de curas",Vector3(3.55,0,1.7 if variation.plan>=2 else 0.48),Vector3(0.7,0.95,0.8),Color("#b9c9be"),["cloth","water","dirty_water"])
 	container("medical_locker","Armario clínico",Vector3(2.66,0,-3.48),Vector3(1.23,1.49,0.55),Color("#688c83"),["antiseptic","herbs"])
 	container("staff_room","Armario de personal",Vector3(-3.05,0,-2.78),Vector3(1.25,1.45,0.85),Color("#798881"),["food","wood","scrap","seeds","fuel"])
 
@@ -186,6 +199,7 @@ func doorway(at: Vector3,width: float) -> void:
 
 func zone(title: String,rect: Rect2,tint: Color) -> void:
 	zones.append({"title":title,"rect":rect})
+	if placing_plan: zones[-1].rect = Variation.region(rect,variation.plan)
 	var center: Vector2 = rect.get_center()
 	var surface = box(Vector3(center.x,0.008,center.y),Vector3(rect.size.x,0.012,rect.size.y),tint,false)
 	var mat = Photo.architecture("wood_planks" if room_kind=="house" else "plaster_worn",tint.lightened(0.12),2.3)
@@ -199,7 +213,9 @@ func zone_at(at: Vector3) -> String:
 
 func furniture(key: String,at: Vector3,size: Vector3,tint: Color,solid: bool,yaw: float = 0.0) -> MeshInstance3D:
 	var node = box(at,size,tint,solid)
-	var visual = Furniture.fit(node,key,size,yaw)
+	var visual = Furniture.fit(node,key,size,yaw*Variation.side(variation.plan) if placing_plan else yaw,Variation.PALETTES[variation.palette])
+	furniture_count += 1
+	node.set_meta("furniture_key",key)
 	if visual!=null:
 		node.mesh = null
 		authored_count += 1
@@ -218,7 +234,22 @@ func container(slot: String,title: String,at: Vector3,size: Vector3,tint: Color,
 	label.outline_size = 5
 	label.hide()
 	node.add_child(label)
-	containers.append({"slot":slot,"label":label,"title":title,"at":at,"items":items,"size":size})
+	var actual: Vector3 = Variation.point(at,variation.plan) if placing_plan else at
+	containers.append({"slot":slot,"label":label,"title":title,"at":actual,"items":items,"size":size})
+	# Small surface details are visual only and stay inside the supporting
+	# footprint. Do not add more searchable containers or collision shapes.
+	if variation.decor==1 and slot in ["cabinet","counter","dispatch","triage","fasteners"]:
+		add_surface_detail(node,"books",Vector3(0.0,size.y*0.5+0.055,0),Vector3(minf(size.x*0.55,0.28),0.10,minf(size.z*0.55,0.20)))
+	elif variation.decor==2 and slot in ["stockroom","crate","materials","pallets"]:
+		add_surface_detail(node,"cardboardBoxOpen",Vector3(0.0,size.y*0.5+0.10,0),Vector3(minf(size.x*0.45,0.30),0.20,minf(size.z*0.45,0.28)))
+
+func add_surface_detail(parent: Node3D,key: String,at: Vector3,size: Vector3) -> void:
+	var holder = Node3D.new()
+	parent.add_child(holder)
+	holder.position = at
+	if Furniture.fit(holder,key,size,0.0,Variation.PALETTES[variation.palette])!=null:
+		decor_count += 1
+	else: holder.free()
 
 ## Interact with the closest face of furniture rather than its centre.
 ## A wall or other furniture still blocks the line of sight.
@@ -270,6 +301,7 @@ func box(at: Vector3,size: Vector3,tint: Color,solid: bool) -> MeshInstance3D:
 		material.roughness = 0.95
 		flat_materials[tint] = material
 	node.material_override = flat_materials[tint]
+	if placing_plan: at = Variation.point(at,variation.plan)
 	node.position = at
 	add_child(node)
 	if solid:
