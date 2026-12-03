@@ -1,0 +1,25 @@
+name: Prepare Linux audit runtime
+on:
+  push:
+    branches: [audit/local-godot-runtime]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch official Godot Linux runtime
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o godot-linux.zip
+          unzip -t godot-linux.zip
+          sha256sum godot-linux.zip > godot-linux.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-godot-linux-runtime
+          path: |
+            godot-linux.zip
+            godot-linux.sha256
+          compression-level: 0
+          retention-days: 7
