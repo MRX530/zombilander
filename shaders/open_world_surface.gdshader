@@ -89,8 +89,37 @@ void fragment() {
 			dry_roughness = mix(0.88,mix(mix(gr,er,exposed),mix(ar,er,damage),paved),0.65);
 		}
 	}
+	// A stable 8m repair grid. The road UV period is 128m; all frequencies
+	// divide it, avoiding seams when terrain chunks or floating origin change.
+	vec2 tile8 = floor(p/8.0);
+	vec2 q = mod(p,8.0)-4.0;
+	float seed = fract(sin(dot(tile8,vec2(19.13,53.77)))*43758.5);
+	vec2 patch_pos = vec2((seed-0.5)*3.6, (fract(seed*7.31)-0.5)*3.6);
+	vec2 repair_edge = abs(q-patch_pos)-vec2(1.10,0.56);
+	float repair_dist = length(max(repair_edge,vec2(0.0)))+min(max(repair_edge.x,repair_edge.y),0.0)+(soil.r-0.5)*0.24;
+	float repair = (1.0-smoothstep(-0.05,0.08,repair_dist))*step(0.42,seed)*paved;
+	float repair_rim = (1.0-smoothstep(0.022,0.075+aa,abs(repair_dist)))*step(0.42,seed)*paved;
+	// Angular cracks cross the lane, branching into smaller fractures.
+	float along = d.x<d.y ? p.y : p.x;
+	float across = d.x<d.y ? UV2.x : UV2.y;
+	float segment = floor(along/8.0);
+	float variation = fract(sin(segment*37.73+(d.x<d.y ? 19.3 : 61.7))*43758.5);
+	float anchor = 4.0+(variation-0.5)*2.5;
+	float slope = (fract(variation*9.13)-0.5)*0.55;
+	float wave = across*slope+0.16*sin(across*3.1+variation*6.28)+0.07*sin(across*7.4);
+	float fissure_dist = abs(mod(along,8.0)+wave-anchor);
+	float start_across = (fract(variation*5.17)-0.5)*3.2;
+	float span = 0.85+fract(variation*11.23)*1.65;
+	float extent = 1.0-smoothstep(span-0.2,span,abs(across-start_across));
+	float active = step(0.20,variation)*extent;
+	float fissure = (1.0-smoothstep(0.010,0.033+aa*0.45,fissure_dist))*active*paved;
+	float branch_dist = abs(mod(along,8.0)+across*0.45+wave*0.6-anchor-0.38);
+	float branch = (1.0-smoothstep(0.008,0.021+aa*0.35,branch_dist))*active*smoothstep(0.3,1.1,abs(across-start_across))*paved;
+	float fractures = max(fissure,branch*0.76)*(1.0-repair*0.9);
+	tarmac = mix(tarmac,tarmac*0.70,repair*0.75);
+	tarmac *= 1.0-0.37*fractures-0.17*repair_rim;
 	float markings = max(max(center_v,center_h),max(border_v,border_h));
-	float wear = smoothstep(0.25,0.62,asphalt.r)*mix(0.45,0.91,soil.r)*(1.0-crack)*(1.0-damage);
+	float wear = smoothstep(0.25,0.62,asphalt.r)*mix(0.45,0.91,soil.r)*(1.0-crack)*(1.0-damage)*(1.0-repair*0.94)*(1.0-fractures);
 	tarmac = mix(tarmac,paint_tint.rgb,markings*wear);
 	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved)*mix(1.0,0.77,wetness);
 	ROUGHNESS = mix(dry_roughness,mix(0.86,0.49,paved),wetness);

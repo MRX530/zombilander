@@ -355,6 +355,22 @@ jobs:
           mkdir -p build/evidence/int1906
           timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_interior_play.gd -- --output="$PWD/build/evidence/int1906" 2>&1 | tee build/evidence/int1906/play.log
           if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1906/play.log; then exit 1; fi
+      - name: Test ART04 deterministic street debris and clearance
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art04
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_street_art.gd 2>&1 | tee build/evidence/art04/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art04/geometry.log; then exit 1; fi
+      - name: Test ART04 graphical street wear and crossings
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art04/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_street_play.gd -- --output="$PWD/build/evidence/art04/graphical" 2>&1 | tee build/evidence/art04/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/art04/play.log; then exit 1; fi
+          test -s build/evidence/art04/graphical/road.png
+          test -s build/evidence/art04/graphical/crossing.png
       - name: Test ART03 public architecture geometry and entrance clearance
         run: |
           set -o pipefail

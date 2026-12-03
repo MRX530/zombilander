@@ -1,4 +1,5 @@
 extends RefCounted
+const StreetWear = preload("res://scripts/open_world/terrain/street_wear.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const ResidentialYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
 const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
@@ -72,6 +73,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	for area in ResidentialYards.patios(cell,data,roads):
 		surface(chunk,field,origin,area,Color("#928a78"),0.058)
 	ResidentialYards.decorate(chunk,cell,data,field,roads)
+	StreetWear.decorate(chunk,cell,data,field,roads)
 
 static func paving_material(tint: Color) -> Material:
 	if paving_cache.has(tint): return paving_cache[tint]

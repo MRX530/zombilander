@@ -18,7 +18,13 @@ void fragment() {
 	float tile_tone = fract(sin(dot(floor(block),vec2(13.17,7.31)))*43758.5);
 	vec3 base = tint.rgb*mix(vec3(0.75),stone*1.40,0.38);
 	base *= mix(0.86,1.11,tile_tone)*(1.0-0.28*dirt-0.22*cracks);
-	ALBEDO = mix(base,base*0.53,joint*0.80);
+	// Broken slab corners and dirt in irregular fractures. No displaced collider.
+	float chip = (1.0-smoothstep(0.0,0.16,length(tile-vec2(0.0,1.0))))*step(0.65,tile_tone);
+	float split = abs(tile.x-0.35-tile.y*0.25-0.06*sin(tile.y*15.0));
+	float fracture = (1.0-smoothstep(0.009,0.024+aa,split))*step(0.62,tile_tone);
+	float moss = joint*smoothstep(0.48,0.72,worn.g)*0.55;
+	base = mix(base,vec3(0.26,0.29,0.17),moss);
+	ALBEDO = mix(base,base*0.38,max(joint*0.8,max(chip*0.9,fracture*0.85)));
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;
 }
