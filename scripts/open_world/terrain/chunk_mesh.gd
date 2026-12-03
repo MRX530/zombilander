@@ -14,6 +14,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	var colors = PackedColorArray()
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
+	var tangents = PackedFloat32Array()
 	var uv = PackedVector2Array()
 	var road_uv = PackedVector2Array()
 	var vertical: bool = posmod(cell.x,4)==0
@@ -30,7 +31,11 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 			var wx: float = origin.x+local_x
 			var wz: float = origin.y+local_z
 			vertices.append(Vector3(local_x,field.height_at(wx,wz),local_z))
-			normals.append(field.normal_at(wx,wz))
+			var normal: Vector3 = field.normal_at(wx,wz)
+			normals.append(normal)
+			# U is +X, V is +Z. Match the normal-map tangent basis across seams.
+			var tangent: Vector3 = (Vector3.RIGHT-normal*normal.x).normalized()
+			tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,-1.0]))
 			colors.append(regions.color_at(wx,wz))
 			# Signed transverse distances allow pixel-sharp road widths and markings.
 			# Non-road axes use a constant outside the shoulder to avoid false roads.
@@ -50,6 +55,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = road_uv

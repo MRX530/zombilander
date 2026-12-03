@@ -18,6 +18,8 @@ jobs:
         run: python3 tools/fetch_nature.py && python3 tools/fetch_nature.py --verify-only
       - name: Fetch and verify realistic infected assets
         run: python3 tools/fetch_infected.py && python3 tools/fetch_infected.py --verify-only
+      - name: Fetch and verify photographic terrain textures
+        run: python3 tools/fetch_surface_materials.py && python3 tools/fetch_surface_materials.py --verify-only
       - name: Verify apocalypse models offline
         run: python3 tools/fetch_apocalypse.py --verify-only
       - name: Require bundled CC0 characters
@@ -135,6 +137,8 @@ jobs:
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_chunks.gd 2>&1 | tee /tmp/chunks.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/chunks.log; then exit 1; fi
       - name: Test procedural terrain geometry and collisions
+        env:
+          REQUIRE_PHOTO_SURFACES: "1"
         run: |
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_terrain.gd 2>&1 | tee /tmp/terrain.log
@@ -292,7 +296,9 @@ jobs:
           python3 tools/fetch_nature.py --verify-only
           python3 tools/fetch_infected.py
           python3 tools/fetch_infected.py --verify-only
-          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/
+          python3 tools/fetch_surface_materials.py
+          python3 tools/fetch_surface_materials.py --verify-only
+          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/ assets/textures/terrain_cc0/
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

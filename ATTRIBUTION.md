@@ -24,3 +24,6 @@ Stylized Nature MegaKit (CommonTree_5, Pine_5); Medieval Village MegaKit Standar
 
 ### GFX06 — realistic infected (CC BY 4.0)
 "Animated Zombie Characters Walking Dead loop" by LasquetiSpice: https://sketchfab.com/3d-models/animated-zombie-characters-walking-dead-loop-8088449c35634de18cbf531c58544f26 ; https://creativecommons.org/licenses/by/4.0/ . Four modified variants (gent, cop, punk, convict) from zees-games/game-zombie-zone pinned at a9246bac91750db30351ee6093df7805bf96e0d6; optimized mesh, rebaked textures and rig by their project, CC0 Quaternius animation base. Zombilander adjusts scale and playback only. Full credit in assets/models/infected_ccby/CREDITS.md.
+
+### GFX07 — photographic terrain surfaces (CC0)
+ambientCG (Lennart Demes and contributors): Grass004, Ground037, Asphalt012, https://ambientcg.com/ ; CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ . Original 1K JPG copies re-encoded by Zombie Zone, pinned at a9246bac91750db30351ee6093df7805bf96e0d6; nine color, OpenGL normal and roughness maps verified in tools/fetch_surface_materials.py. Runtime blending and grading by Zombilander. See assets/textures/terrain_cc0/CREDITS.md.
