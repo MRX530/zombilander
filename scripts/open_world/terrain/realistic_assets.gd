@@ -8,6 +8,7 @@ const MAX_SURFACES: int = 24
 static var scenes: Dictionary = {}
 static var metrics: Dictionary = {}
 static var materials: Dictionary = {}
+static var mesh_counts: Dictionary = {}
 
 static func scene(key: String) -> PackedScene:
 	if scenes.has(key): return scenes[key]
@@ -22,6 +23,21 @@ static func parts(node: Node3D) -> Array[Node]:
 	if node is MeshInstance3D: result.push_front(node)
 	return result
 
+static func counts_for(mesh: Mesh) -> Vector2i:
+	if mesh_counts.has(mesh): return mesh_counts[mesh]
+	var count: int = 0
+	for i in range(mesh.get_surface_count()):
+		if mesh is ArrayMesh:
+			var indexed: int = mesh.surface_get_array_index_len(i)
+			count += (indexed if indexed>0 else mesh.surface_get_array_len(i))/3
+		else:
+			var arrays: Array = mesh.surface_get_arrays(i)
+			if arrays[Mesh.ARRAY_INDEX]!=null and arrays[Mesh.ARRAY_INDEX].size()>0: count += arrays[Mesh.ARRAY_INDEX].size()/3
+			elif arrays[Mesh.ARRAY_VERTEX]!=null: count += arrays[Mesh.ARRAY_VERTEX].size()/3
+	var value := Vector2i(count,mesh.get_surface_count())
+	mesh_counts[mesh] = value
+	return value
+
 static func inspect(source: Node3D,pivot: Node3D) -> Dictionary:
 	var bounds := AABB()
 	var found: bool = false
@@ -33,13 +49,9 @@ static func inspect(source: Node3D,pivot: Node3D) -> Dictionary:
 		var box: AABB = pivot.global_transform.affine_inverse()*part.global_transform*part.get_aabb()
 		bounds = bounds.merge(box) if found else box
 		found = true
-		for i in range(part.mesh.get_surface_count()):
-			surfaces += 1
-			var arrays: Array = part.mesh.surface_get_arrays(i)
-			if arrays[Mesh.ARRAY_INDEX]!=null and arrays[Mesh.ARRAY_INDEX].size()>0:
-				triangles += arrays[Mesh.ARRAY_INDEX].size()/3
-			elif arrays[Mesh.ARRAY_VERTEX]!=null:
-				triangles += arrays[Mesh.ARRAY_VERTEX].size()/3
+		var counts: Vector2i = counts_for(part.mesh)
+		triangles += counts.x
+		surfaces += counts.y
 	return {"bounds":bounds,"triangles":triangles,"surfaces":surfaces,"valid":found and triangles>0 and triangles<=MAX_TRIANGLES and surfaces<=MAX_SURFACES and minf(bounds.size.x,minf(bounds.size.y,bounds.size.z))>0.001}
 
 static func fit(parent: Node3D,key: String,size: Vector3,yaw: float=0.0,centered: bool=false,preserve_aspect: bool=false) -> Node3D:

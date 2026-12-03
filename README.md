@@ -218,3 +218,6 @@ La primera ejecución de CI completó la descarga y verificación de los cinco m
 
 ### INT18 — exploración con propósito
 Edificios existentes reciben identidades deterministas: farmacia, primeros auxilios, taller, depósito, colmado, vivienda de evacuación o agrícola. Carteles físicos y detalles dentro de edificios, con suministros especializados al inicializar su inventario compartido; no se regeneran ni añaden NPC. Los edificios visitados se registran en partidas guardadas y en el minimapa local. El botín de edificios se recoge entrando por la fachada; se conserva la recolección natural. Se corrige la prueba INT17 con padre Node3D. CI y revisión visual pendientes. No se han creado edificios enteros ni misiones dirigidas al jugador.
+
+### INT19 — estabilización
+Correcciones de simulación remota, bloqueo de objetivos por zombis lejanos, coste de recuento de mallas y HUD. Comparación gráfica y de rendimiento con la base INT18 fijada y una ruta de 30 segundos en la escena real. Ver [auditoría INT19](docs/int19-stabilization.md). La validación física del PC sigue pendiente.

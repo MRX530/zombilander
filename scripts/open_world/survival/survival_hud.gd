@@ -322,7 +322,7 @@ func layout_column() -> void:
 func toggle_bag() -> void:
 	bag.visible = not bag.visible
 
-func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float) -> void:
+func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,inside: bool = false) -> void:
 	var n = model.needs
 	var inv = model.inventory
 	summary.text = "Hambre %d · Sed %d · Fatiga %d · Energía %d" % [int(n.hunger),int(n.thirst),int(n.fatigue),int(n.stamina)]
@@ -335,11 +335,11 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 		var food: int = inv.count("food")
 		var water: int = inv.count("water")
 		var bandage: int = inv.count("bandage")
-		quick_buttons.food.text = "1 · Comer\\n%d" % food
-		quick_buttons.water.text = "2 · Beber\\n%d" % water
-		quick_buttons.bandage.text = "3 · Venda\\n%d" % bandage
-		quick_buttons.craft_bandage.text = "4 · Fabricar\\nVenda"
-		quick_buttons.craft_bat.text = "5 · Reforzar\\nBate"
+		quick_buttons.food.text = "1 · Comer\n%d" % food
+		quick_buttons.water.text = "2 · Beber\n%d" % water
+		quick_buttons.bandage.text = "3 · Venda\n%d" % bandage
+		quick_buttons.craft_bandage.text = "4 · Fabricar\nVenda"
+		quick_buttons.craft_bat.text = "5 · Reforzar\nBate"
 		quick_buttons.food.disabled = food==0
 		quick_buttons.water.disabled = water==0
 		quick_buttons.bandage.disabled = bandage==0
@@ -347,7 +347,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 		quick_buttons.craft_bat.disabled = inv.count("wood")<2 or inv.count("scrap")<2 or inv.count("cloth")<1 or inv.count("reinforced_bat")>0
 	var detail: String = "Busca recursos en edificios, árboles y plantas."
 	if site!="":
-		detail = "E: recoger | R: refugio | Comida %d Agua %d Madera %d Chatarra %d Tela %d" % [int(stock.get("food",0)),int(stock.get("water",0)),int(stock.get("wood",0)),int(stock.get("scrap",0)),int(stock.get("cloth",0))]
+		detail = "E: registrar el contenedor" if inside else "Busca la puerta · E / G: entrar"
 	if rest_bonus>0.0: detail += " | Mantén T para descansar"
 	if model.feedback_time>0.0: detail = model.feedback
 	var warnings: PackedStringArray = []
@@ -364,7 +364,7 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 		for i in range(loot_item.item_count):
 			var key: String = loot_item.get_item_metadata(i)
 			var label: String = loot_item.get_item_text(i).split(" (")[0]
-			loot_item.set_item_text(i,label+" (%d)" % int(stock.get(key,0)))
+			loot_item.set_item_text(i,label+" (%d)" % int(stock.get(key,0)) if inside else label)
 		bag_label.text = "Peso %.1f / %.1f kg\nComida %d | Agua %d | Vendas %d\nMadera %d | Chatarra %d | Tela %d\nArma: %s | Hachas %d | Lanzas %d" % [inv.weight(),inv.capacity,inv.count("food"),inv.count("water"),inv.count("bandage"),inv.count("wood"),inv.count("scrap"),inv.count("cloth"),model.weapon_profile().label,inv.count("axe"),inv.count("spear")]
 		bag_label.text += "\nHeridas %.0f | Infección %.0f | Malestar %.0f\nHumedad %.0f | Temperatura %.1f °C\nCarne cruda %d | Cocida %d | Agua sucia %d\nHierbas %d | Carbón %d | Desinfectante %d" % [n.bleeding,n.infection,n.sickness,n.wetness,n.temperature,inv.count("raw_meat"),inv.count("cooked_meat"),inv.count("dirty_water"),inv.count("herbs"),inv.count("charcoal"),inv.count("antiseptic")]
 		bag_label.text += "\nSemillas %d | Combustible %d | Arma %.0f%%\nCombate Nv.%d | Fabricación Nv.%d | Recolección Nv.%d" % [inv.count("seeds"),inv.count("fuel"),model.durability[model.equipped],model.level("combat"),model.level("crafting"),model.level("gathering")]

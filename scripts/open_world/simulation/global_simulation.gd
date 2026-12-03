@@ -19,9 +19,9 @@ func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},o
 	for i in range(count):
 		var tick: int = clock.seconds-count+i+1
 		world.state.simulation_time = float(tick)
-		if world.profile!=null and world.profile.population_revision>=3 and tick%12==1:
+		if world.profile!=null and world.profile.population_revision>=3 and tick%3==1:
 			var bounds: Rect2i = world.profile.bounds
-			var index: int = tick/12
+			var index: int = tick/3
 			var cell: Vector2i = autonomous_cell(bounds,world.world_seed,index)
 			humans.seed_remote(world,cell)
 		remote.tick(world,humans,tick,journal,budget)

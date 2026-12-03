@@ -424,6 +424,7 @@ func sample_diagnostic() -> void:
 			"memory_pressure":memory_pressure,"cached_chunks":presenter.cache.entries.size(),"cache_capacity":presenter.cache.capacity,
 			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
 			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
+			"remote_known":world.state.known_cells.size(),"remote_processed":global_sim.remote.processed,"remote_sampled_backlog_s":global_sim.remote.last_backlog,
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
 			"quality":quality.level,"scale_3d":view.scaling_3d_scale,"shadows":sun.shadow_enabled,
@@ -1225,7 +1226,7 @@ func step_interior(delta: float) -> void:
 		hud_clock = 0.0
 		touch.loot_available = not nearby.is_empty()
 		touch.queue_redraw()
-		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
+		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0,true)
 		survival_hud.camp_actions.hide()
 		survival_hud.map_interior()
 		survival_hud.refresh_noise(world.noise.player_signal())

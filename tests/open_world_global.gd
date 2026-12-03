@@ -91,6 +91,8 @@ func run() -> void:
 	global_sim.step(world,humans,1.0)
 	check(global_sim.remote.last_processed<=2 and global_sim.remote.last_scanned<=8,"bounded scheduling")
 	check(global_sim.snapshot().seconds==global_sim.clock.seconds,"global snapshot")
+	check(not global_sim.remote.nearby_danger({"position":Vector2.ZERO},{"far":{"position":Vector2(20,20)}}),"distant zombie does not block survivor objectives")
+	check(global_sim.remote.nearby_danger({"position":Vector2.ZERO},{"near":{"position":Vector2(4,4)}}),"nearby zombie still blocks unsafe scavenging")
 	var finite = WorldModel.new(194,0,12)
 	var order: Dictionary = {}
 	for i in range(finite.profile.bounds.get_area()):

@@ -273,6 +273,30 @@ jobs:
           REQUIRE_REALISTIC_ASSETS: "1"
         run: |
           timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/open_world_visual_capture.gd
+      - name: Compare actual INT19 gameplay against pinned INT18 baseline
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          baseline=26f9ce37b8d243e1edb4dae5c3bb458a46c41953
+          git fetch --depth=1 origin "$baseline"
+          git worktree add --detach /tmp/int19-baseline "$baseline"
+          cp tools/int19_compare.gd /tmp/int19-baseline/tools/
+          mkdir -p build/evidence/int19/{before,after}
+          engine="Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          timeout 180s "$engine" --headless --path /tmp/int19-baseline --editor --import > build/evidence/int19/before/import.log 2>&1
+          for stage in before after; do
+            path="$PWD"
+            if [ "$stage" = before ]; then path=/tmp/int19-baseline; fi
+            timeout 180s xvfb-run -a -s "-screen 0 1280x720x24" "$engine" --path "$path" --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/int19_compare.gd -- --output="$PWD/build/evidence/int19/$stage" 2>&1 | tee "build/evidence/int19/$stage/run.log"
+            if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" "build/evidence/int19/$stage/run.log"; then exit 1; fi
+          done
+          python3 - <<'PY'
+          import json, pathlib
+          for stage in ("before","after"):
+              d=json.loads(pathlib.Path(f"build/evidence/int19/{stage}/performance.json").read_text())
+              print(stage, d["device"], d["frame_time"], "warmup_ms",d["warmup_ms"],"dead",d["dead"])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
