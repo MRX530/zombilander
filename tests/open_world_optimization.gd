@@ -134,6 +134,14 @@ func run() -> void:
 	check(before.get_parent()==null and presenter.cache.entries.size()<=presenter.cache.capacity,"detached cache and bounded memory")
 	presenter.sync_at(start,3)
 	check(presenter.presented[Vector2i(-1,0)]==before and presenter.presented[Vector2i.ZERO]==saved,"real chunk reuse on revisit")
+	# A Windows tick can run three stages, but cached promotions still obey the caller's count.
+	presenter.sync_at(Vector2(48,16),3)
+	world.stream(start,9)
+	presenter.enable_prediction(true)
+	presenter.sync_at(start,1)
+	check(presenter.queue.last_built==1 and presenter.queue.pending.size()==2,"cached desktop promotions respect one-chunk budget")
+	presenter.enable_prediction(false)
+	presenter.sync_at(start,3)
 	var cover_found: bool = false
 	for cell in presenter.presented:
 		var chunk: Node3D = presenter.presented[cell]

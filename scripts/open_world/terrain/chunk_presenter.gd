@@ -131,13 +131,12 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 			cache.store(cell,node)
 			presented.erase(cell)
 	queue.refresh(world.active,presented,center)
-	var previous_count: int = presented.size()
 	if prediction.enabled:
 		build_staged(started,time_usec,budget)
 	else:
 		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 			present_cell(cell,world.active[cell]))
-	update_distance_lod(position_2d,presented.size()!=previous_count)
+	update_distance_lod(position_2d)
 
 func recenter(local: Vector2) -> Vector2:
 	var shift: Vector2 = origin.recenter(local)
@@ -407,6 +406,7 @@ func build_staged(started: int,time_usec: int,budget: int) -> void:
 	# One stage per mobile physics tick; never promote an incomplete chunk.
 	var limit: int = 1 if OS.has_feature("mobile") else 3
 	for i in range(limit):
+		if queue.last_built>=budget: break
 		if i>0 and time_usec>0 and Time.get_ticks_usec()-started>=time_usec: break
 		var before: int = Time.get_ticks_usec()
 		if not advance_stage(): break
