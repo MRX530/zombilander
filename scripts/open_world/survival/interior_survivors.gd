@@ -10,13 +10,13 @@ var reserved: Dictionary = {}
 var retry: Dictionary = {}
 var clock: float = 0.0
 
-func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,line: Callable) -> String:
+func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or room.entrance_state not in ["open","broken"]: return ""
 	if player.distance_to(ENTRY)<0.85 or encounter.occupied(ENTRY,0.85) or occupied(ENTRY,0.85): return ""
 	var best: String = ""
 	var distance: float = 1.85
 	for id in humans.active:
-		if reserved.has(id) or float(retry.get(id,0.0))>clock: continue
+		if reserved.has(id) or excluded.has(id) or float(retry.get(id,0.0))>clock: continue
 		var actor: Dictionary = humans.active[id]
 		if actor.hp<=0.0: continue
 		var d: float = actor.position.distance_to(entrance)

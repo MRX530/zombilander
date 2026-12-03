@@ -29,6 +29,10 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const InteriorEncounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
 var interior_encounter: InteriorEncounter
 var interior: Node3D
+const InteriorLevels = preload("res://scripts/open_world/survival/interior_levels.gd")
+var interior_floor: int = 0
+var building_levels: Array[int] = []
+var floor_cache: Dictionary = {}
 var interior_fade: ColorRect
 var changing_interior: bool = false
 var interior_tick: float = 0.0
@@ -863,17 +867,13 @@ func enter_interior(pos: Vector2) -> bool:
 	if survival.interiors.door(site)=="closed": operate_door(site,"door_toggle",false)
 	exterior_position = player.position
 	interior_site = site
-	interior = Interior.new()
-	add_child(interior)
-	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind,site,world_seed)
-	interior.set_door(survival.interiors.door(site))
-	interior.show_reinforcement(survival.interiors.occupation.strength(site))
-	interior.restore_fixtures(survival.interiors.fixtures.get(site,{}))
-	if not interior.damage.restore(interior,survival.interiors.furniture_damage.get(site,{})):
-		push_warning("Invalid furniture arrangement for "+site+"; using safe layout")
-		survival.interiors.furniture_damage.erase(site)
-	interior.show_searched(survival.interiors.searched.get(site,{}))
-	interior_encounter = InteriorEncounter.new()
+	interior_floor = 0
+	building_levels = InteriorLevels.available(humans.supplies.active[site].interior_kind,site,world_seed)
+	floor_cache.clear()
+	var first: Dictionary = build_interior_floor(0)
+	interior = first.room
+	interior_encounter = first.encounter
+	floor_cache[0] = first
 	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,site,humans.supplies.active[site].position,Vector2(0,1.5),survival.interiors.occupation)
 	interior_tick = 0.0
 	indoor_step_clock = 0.0
@@ -901,15 +901,108 @@ func enter_interior(pos: Vector2) -> bool:
 	survival.announce("E: registrar · H: empujar · R: refugio · B: barricada · G: salir")
 	return true
 
+func build_interior_floor(level: int) -> Dictionary:
+	var room = Interior.new()
+	add_child(room)
+	room.setup_level(Vector3(exterior_position.x,60.0+float(level)*InteriorLevels.HEIGHT,exterior_position.z),humans.supplies.active[interior_site].interior_kind,interior_site,world_seed,level)
+	if level==0:
+		room.set_door(survival.interiors.door(interior_site))
+		room.show_reinforcement(survival.interiors.occupation.strength(interior_site))
+	var fixtures: Dictionary = {}
+	for id in room.fixture_nodes:
+		fixtures[id] = survival.interiors.fixture(interior_site,floor_fixture_id(level,id))
+	room.restore_fixtures(fixtures)
+	var damage: Dictionary = {}
+	var stored: Dictionary = survival.interiors.furniture_damage.get(interior_site,{})
+	for id in room.damage.props:
+		if stored.has(id): damage[id] = stored[id]
+	if not room.damage.restore(room,damage):
+		push_warning("Invalid furniture arrangement for "+interior_site+" floor "+str(level))
+		for id in damage: stored.erase(id)
+	room.show_searched(survival.interiors.searched.get(interior_site,{}))
+	return {"room":room,"encounter":InteriorEncounter.new()}
+
+func floor_fixture_id(level: int,id: String) -> String:
+	if level==1 and id in ["window_left","window_right"]: return id.replace("window_","window_upper_")
+	return id
+
+func reserved_on_floors(human: bool) -> Dictionary:
+	var result: Dictionary = {}
+	for entry in floor_cache.values():
+		var encounter: InteriorEncounter = entry.encounter
+		result.merge(encounter.survivors.reserved if human else encounter.reserved)
+	return result
+
+func switch_floor(direction: int) -> void:
+	if changing_interior or melee.active() or not interior.near_stairs(player.position):
+		survival.announce("Acércate al descansillo sin atacar")
+		return
+	var next: int = InteriorLevels.adjacent(building_levels,interior_floor,direction)
+	if next==interior_floor:
+		survival.announce("No hay otra planta en esa dirección")
+		return
+	changing_interior = true
+	touch.set_active(false)
+	var fade := create_tween()
+	fade.tween_property(interior_fade,"color:a",1.0,0.12)
+	await fade.finished
+	var old_room: Node3D = interior
+	var old_encounter: InteriorEncounter = interior_encounter
+	var old_landing: Vector2 = old_room.stair_landing
+	var target: Dictionary = floor_cache.get(next,{})
+	if target.is_empty():
+		target = build_interior_floor(next)
+		floor_cache[next] = target
+	else:
+		add_child(target.room)
+	var target_room: Node3D = target.room
+	var target_encounter: InteriorEncounter = target.encounter
+	target_encounter.routes.update(target_room)
+	var spawn: Vector2 = Vector2.INF
+	if target_room.stair_landing.is_finite():
+		spawn = InteriorLevels.spawn(target_room,target_encounter.routes,target_room.stair_landing,func(p: Vector2) -> bool: return target_encounter.occupied(p,0.75) or target_encounter.survivors.occupied(p,0.75))
+	if not spawn.is_finite():
+		remove_child(target_room)
+		survival.announce("El descansillo está bloqueado")
+	else:
+		var follower: Vector2 = target_room.stair_landing
+		if follower.distance_to(spawn)>0.65 and not target_encounter.occupied(follower,0.75) and not target_encounter.survivors.occupied(follower,0.75):
+			old_encounter.transfer_pursuer(target_encounter,target_room,old_landing,follower)
+		remove_child(old_room)
+		interior_floor = next
+		interior = target_room
+		interior_encounter = target_encounter
+		player.position = interior.to_global(Vector3(spawn.x,0.15,spawn.y))
+		player.reset_physics_interpolation()
+		player.motion.reset()
+		player.velocity = Vector3.ZERO
+		melee.cancel()
+		player_visual.cancel_strike()
+		_clear_attack_input()
+		visual_fx.freeze()
+		camera.position = player.position+Vector3(6,9,6)
+		camera.look_at(player.position+Vector3(0,0.5,0))
+		refresh_interior_light()
+		survival.announce(InteriorLevels.label(next))
+	fade = create_tween()
+	fade.tween_property(interior_fade,"color:a",0.0,0.16)
+	await fade.finished
+	changing_interior = false
+
 func leave_interior() -> void:
 	if not is_instance_valid(interior): return
-	if interior_encounter!=null:
-		var chase: Vector2 = presenter.origin.to_world(Vector2(exterior_position.x,exterior_position.z)) if health>0.0 and interior.entrance_state in ["open","broken"] else Vector2.INF
-		interior_encounter.release(world,chase,humans)
-		interior_encounter = null
+	var chase: Vector2 = presenter.origin.to_world(Vector2(exterior_position.x,exterior_position.z)) if health>0.0 and survival.interiors.door(interior_site) in ["open","broken"] else Vector2.INF
+	for level in floor_cache:
+		var entry: Dictionary = floor_cache[level]
+		entry.encounter.release(world,chase if level==0 else Vector2.INF,humans)
+		var room: Node3D = entry.room
+		if room.is_inside_tree(): remove_child(room)
+		room.queue_free()
+	floor_cache.clear()
+	building_levels.clear()
+	interior_floor = 0
+	interior_encounter = null
 	visual_fx.freeze()
-	remove_child(interior)
-	interior.queue_free()
 	interior = null
 	interior_site = ""
 	player.position = exterior_position
@@ -945,7 +1038,7 @@ func step_interior(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	player.move_input(direction,false,delta)
-	if interior.to_local(player.position).z>=3.93:
+	if interior_floor==0 and interior.to_local(player.position).z>=3.93:
 		transition_interior(false)
 		return
 	if direction.length_squared()>0.01:
@@ -993,10 +1086,10 @@ func step_interior(delta: float) -> void:
 	touch.advance(delta)
 	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
 	interior_encounter.admission_clock -= delta
-	if interior_encounter.admission_clock<=0.0:
+	if interior_floor==0 and interior_encounter.admission_clock<=0.0:
 		interior_encounter.admission_clock = 0.65
-		if not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line).is_empty(): survival.announce("¡Un infectado ha entrado!")
-		if not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line).is_empty(): survival.announce("Un superviviente ha entrado")
+		if not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line,reserved_on_floors(false)).is_empty(): survival.announce("¡Un infectado ha entrado!")
+		if not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line,reserved_on_floors(true)).is_empty(): survival.announce("Un superviviente ha entrado")
 	var damage: float = interior_encounter.step(world,interior,local_point,delta,humans)
 	interior_encounter.survivors.step(humans,world,interior,interior_encounter,interior_site,local_point,delta)
 	if damage>0.0:
@@ -1011,21 +1104,21 @@ func step_interior(delta: float) -> void:
 	visual_fx.step(delta)
 	update_movement_noise(pos,delta,actual_speed,false,true)
 	global_sim.step(world,humans,delta,survival.refuge.camps,interior_site)
-	survival.interiors.occupation.step(humans,survival.interiors,delta,interior_site,interior_encounter.survivors.reserved)
+	survival.interiors.occupation.step(humans,survival.interiors,delta,interior_site,reserved_on_floors(true))
 	interior_tick += delta
 	if interior_tick>=0.25:
 		var step: float = interior_tick
 		interior_tick = 0.0
 		var context: Dictionary = zombies.simulation_context(Vector2.INF)
-		context["interior_reserved"] = interior_encounter.reserved
-		context["interior_humans"] = interior_encounter.survivors.reserved
+		context["interior_reserved"] = reserved_on_floors(false)
+		context["interior_humans"] = reserved_on_floors(true)
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
 		zombies.routes.begin_tick()
 		context["advanced_steer"] = zombies.routes.advance
 		humans.step(world,presenter.presented,context,step)
-		context["humans"] = humans.targets(interior_encounter.survivors.reserved)
+		context["humans"] = humans.targets(context["interior_humans"])
 		world.step(step,context)
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
@@ -1034,8 +1127,13 @@ func step_interior(delta: float) -> void:
 	if queued_action!="":
 		var action: String = queued_action
 		queued_action = ""
-		if action in ["leave_building","menu"]:
-			if action=="menu" or interior.near_exit(player.position):
+		if action in ["floor_up","floor_down"]:
+			switch_floor(1 if action=="floor_up" else -1)
+			return
+		elif action in ["leave_building","menu"]:
+			if interior_floor!=0:
+				survival.announce("Vuelve a planta baja por las escaleras")
+			elif action=="menu" or interior.near_exit(player.position):
 				if survival.interiors.door(interior_site)=="barred":
 					survival.announce("Quita la tranca o fuerza la puerta")
 				else:
@@ -1051,10 +1149,10 @@ func step_interior(delta: float) -> void:
 			else:
 				var fixture: String = interior.nearby_fixture(player.position,player)
 				if fixture.is_empty(): survival.announce("Acércate a una puerta o ventana")
-				elif action=="door_toggle" and not fixture.begins_with("window_") and survival.interiors.fixture(interior_site,fixture)=="open" and (interior.blocks_close(fixture,player.position) or interior_encounter.blocks_close(interior,fixture)):
+				elif action=="door_toggle" and not fixture.begins_with("window_") and survival.interiors.fixture(interior_site,floor_fixture_id(interior_floor,fixture))=="open" and (interior.blocks_close(fixture,player.position) or interior_encounter.blocks_close(interior,fixture)):
 					survival.announce("Aparta el cuerpo del paso")
-				elif survival.interiors.operate_fixture(interior_site,fixture,action):
-					var state: String = survival.interiors.fixture(interior_site,fixture)
+				elif survival.interiors.operate_fixture(interior_site,floor_fixture_id(interior_floor,fixture),action):
+					var state: String = survival.interiors.fixture(interior_site,floor_fixture_id(interior_floor,fixture))
 					interior.set_fixture(fixture,state)
 					world.noise.report_player(pos,"door_force" if action=="door_force" else "door")
 					interior_encounter.hear_at(local_point,7.0 if action=="door_force" else 3.5)
@@ -1084,8 +1182,8 @@ func step_interior(delta: float) -> void:
 		else:
 			survival.announce("Esta acción requiere salir del edificio.")
 	survival.survival_time += clampf(delta,0.0,0.25)
-	var resting: bool = Input.is_physical_key_pressed(KEY_T) and not mobile_controls and actual_speed<0.10 and not melee.active() and interior_encounter.members.is_empty() and survival.interiors.occupation.owner(interior_site)=="player" and interior.entrance_state in ["closed","barred"]
-	survival.needs.step(delta,actual_speed>0.10,false,resting,1.6,0,global_sim.clock.hour(),true)
+	var resting: bool = Input.is_physical_key_pressed(KEY_T) and not mobile_controls and actual_speed<0.10 and not melee.active() and reserved_on_floors(false).is_empty() and survival.interiors.occupation.owner(interior_site)=="player" and survival.interiors.door(interior_site) in ["closed","barred"] and interior_floor!=2
+	survival.needs.step(delta,actual_speed>0.10,false,resting,1.6,Conditions.weather_at(world_seed,global_sim.clock.seconds) if interior_floor==2 else 0,global_sim.clock.hour(),interior_floor!=2)
 	survival.feedback_time = maxf(0.0,survival.feedback_time-delta)
 	if health<=0.0:
 		leave_interior()
@@ -1105,7 +1203,8 @@ func step_interior(delta: float) -> void:
 		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
 		var fixture_hint: String = interior.nearby_fixture(player.position,player)
 		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
-		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
+		status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
+		if interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
 		if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
 		if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
 		var owner: String = occupation_label(interior_site)
@@ -1119,7 +1218,7 @@ func occupation_label(site: String) -> String:
 	return str(humans.factions.membership.factions.get(owner,{}).get("name","Facción"))+" · propiedad"
 
 func claim_interior_refuge(pos: Vector2) -> void:
-	if not interior_encounter.members.is_empty() or not interior_encounter.survivors.members.is_empty():
+	if interior_floor!=0 or not reserved_on_floors(false).is_empty() or not reserved_on_floors(true).is_empty():
 		survival.announce("El edificio debe estar despejado")
 		return
 	# An occupied entrance cannot be claimed before the next coarse tick.
@@ -1135,7 +1234,7 @@ func claim_interior_refuge(pos: Vector2) -> void:
 	survival.announce("Refugio propio establecido")
 
 func reinforce_interior_refuge(pos: Vector2) -> void:
-	if not interior.near_exit(player.position) or not interior_encounter.members.is_empty():
+	if interior_floor!=0 or not interior.near_exit(player.position) or not reserved_on_floors(false).is_empty():
 		survival.announce("Acércate a la entrada y despeja el edificio")
 		return
 	if not survival.interiors.occupation.reinforce(interior_site,survival.inventory,survival.interiors):
@@ -1166,7 +1265,7 @@ func strike_interior_prop(origin: Vector2,direction: Vector2,reach: float,pos: V
 	var id: String = interior.damage.target(interior,origin,direction,reach,true)
 	if id.is_empty(): return
 	if id.begins_with("window_"):
-		if not survival.interiors.operate_fixture(interior_site,id,"door_force"): return
+		if not survival.interiors.operate_fixture(interior_site,floor_fixture_id(interior_floor,id),"door_force"): return
 		interior.set_fixture(id,"broken")
 		var point: Vector3 = interior.fixture_nodes[id].at
 		ambience.audio.play_at("glass_break",interior.to_global(point+Vector3.UP*0.7),-12.0)
@@ -1364,6 +1463,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_4: queued_action = "craft_bandage"
 		KEY_5: queued_action = "craft_bat"
 		KEY_R: queued_action = "claim_interior" if is_instance_valid(interior) else "upgrade"
+		KEY_U:
+			if is_instance_valid(interior): queued_action = "floor_up"
+		KEY_N:
+			if is_instance_valid(interior): queued_action = "floor_down"
 		KEY_B:
 			if is_instance_valid(interior): queued_action = "reinforce_interior"
 		KEY_F2: queued_action = "save"

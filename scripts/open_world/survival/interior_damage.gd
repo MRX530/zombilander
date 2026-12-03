@@ -4,7 +4,7 @@ extends RefCounted
 const STEP: float = 0.25
 const MAX_OFFSET: int = 4
 const MAX_HITS: int = 3
-const IDS: Array[String] = ["chair","coffee_table","dining_table","loose_box","display_shelf"]
+const IDS: Array[String] = ["chair","coffee_table","dining_table","loose_box","display_shelf","basement_box","upper_chair"]
 var props: Dictionary = {}
 var fixed: Array[Rect2] = []
 var revision: int = 0

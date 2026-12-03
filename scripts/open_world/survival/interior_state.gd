@@ -2,11 +2,11 @@ extends RefCounted
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const STATES: Array[String] = ["closed","open","barred","broken"]
-const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate","counter","medicine","cold_storage","fasteners","materials","chemicals","pallets","dispatch","triage","medical_locker","staff_room"]
+const SLOTS: Array[String] = ["pantry","wardrobe","cabinet","cooler","shelves","stockroom","crate","counter","medicine","cold_storage","fasteners","materials","chemicals","pallets","dispatch","triage","medical_locker","staff_room","basement_stock","upper_locker","roof_cache"]
 var doors: Dictionary = {}
 var searched: Dictionary = {}
 # New optional field; old saves have no fixture overrides.
-const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","materials","staff","consultation","window_left","window_right"]
+const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","materials","staff","consultation","window_left","window_right","upper_door","window_upper_left","window_upper_right"]
 var fixtures: Dictionary = {}
 const Damage = preload("res://scripts/open_world/survival/interior_damage.gd")
 var furniture_damage: Dictionary = {}

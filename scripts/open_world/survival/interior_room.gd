@@ -27,6 +27,10 @@ var fixture_nodes: Dictionary = {}
 var entrance_bar: MeshInstance3D
 var reinforcement: Array[MeshInstance3D] = []
 var entrance_state: String = "closed"
+var floor_id: int = 0
+var stair_landing: Vector2 = Vector2.INF
+var stair_sign: Label3D
+const Levels = preload("res://scripts/open_world/survival/interior_levels.gd")
 
 func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,override_plan: int = -1) -> void:
 	position = at
@@ -135,9 +139,96 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 	add_child(atmosphere)
 	atmosphere.setup(room_width,kind,site,seed_value,solid_footprints)
 
+func setup_level(at: Vector3,kind: String,site: String,seed_value: int,level: int) -> void:
+	floor_id = level
+	if level==0:
+		setup(at,kind,site,seed_value)
+		install_stairs()
+		return
+	position = at
+	room_kind = kind
+	variation = Variation.describe(seed_value,site)
+	room_width = 7.0 if kind=="house" else (11.0 if kind=="warehouse" else 9.0)
+	var width: float = room_width
+	var tint := Color("#726d60") if level==-1 else (Color("#8d8a7c") if level==2 else Color("#a89b83"))
+	var slab = box(Vector3(0,-0.15,0),Vector3(width,0.30,8),tint,true)
+	var mat = Photo.architecture("wood_planks" if level==1 and kind=="house" else "plaster_worn",tint.lightened(0.18),2.5)
+	if mat!=null: slab.material_override = mat
+	# The outer walls are sealed on all non-ground floors, including roof parapets.
+	for side in [-1.0,1.0]:
+		box(Vector3(side*width*0.5,0.48,0),Vector3(0.18,0.96,8.0),tint.darkened(0.12),true)
+		box(Vector3(0,0.48,side*4.0),Vector3(width,0.96,0.18),tint.darkened(0.12),true)
+	# Keep the original encounter/navigation API; this entrance is not a world exit.
+	door_mesh = box(Vector3(0,0.48,3.92),Vector3(1.4,0.96,0.12),tint,false)
+	var threshold := StaticBody3D.new()
+	add_child(threshold)
+	threshold.position = door_mesh.position
+	door_shape = collider(threshold,Vector3(1.4,0.96,0.12))
+	entrance_bar = box(Vector3(0,0.7,3.82),Vector3(1.3,0.12,0.08),tint,false)
+	entrance_bar.hide()
+	set_door("closed")
+	if level==-1:
+		zone("Depósito subterráneo",Rect2(-width*0.5+0.1,-3.9,width-0.2,7.8),tint)
+		furniture("bookcaseOpen",Vector3(-width*0.5+0.75,0.75,-1.65),Vector3(0.72,1.5,2.1),Color("#676258"),true,PI*0.5)
+		container("basement_stock","Reserva del sótano",Vector3(width*0.5-0.85,0,-2.6),Vector3(1.05,0.85,1.3),Color("#706047"),["wood","scrap","fuel","dirty_water"])
+		furniture("cardboardBoxClosed",Vector3(-width*0.5+1.0,0.28,1.0),Vector3(0.62,0.56,0.62),Color("#88724e"),true,0.0,"basement_box")
+		box(Vector3(0,0.66,-3.62),Vector3(1.65,1.32,0.36),Color("#575a54"),true)
+	elif level==1:
+		zone("Habitación superior",Rect2(-width*0.5+0.1,-3.9,width-0.2,4.4),tint)
+		zone("Distribuidor",Rect2(-width*0.5+0.1,0.5,width-0.2,3.4),tint.darkened(0.08))
+		partition_x(-0.55,-width*0.5+0.09,-0.75,tint)
+		partition_x(-0.55,0.75,width*0.5-0.09,tint)
+		doorway(Vector3(0,0,-0.55),1.50,"upper_door")
+		make_window("window_left",Vector3(-width*0.5+1.05,0.86,-3.85))
+		make_window("window_right",Vector3(width*0.5-1.05,0.86,-3.85))
+		furniture("bedSingle",Vector3(-width*0.5+0.85,0.38,-2.7),Vector3(1.1,0.76,2.0),Color("#756c58"),true)
+		container("upper_locker","Armario superior",Vector3(width*0.5-0.75,0,-2.55),Vector3(0.92,1.45,1.0),Color("#746a58"),["cloth","food","water","antiseptic"])
+		furniture("chair",Vector3(width*0.5-1.15,0.44,1.15),Vector3(0.44,0.88,0.44),Color("#73634f"),true,0.0,"upper_chair")
+	else:
+		zone("Azotea",Rect2(-width*0.5+0.1,-3.9,width-0.2,7.8),tint)
+		# Ventilation and water tank silhouettes, not extra renewable resources.
+		box(Vector3(-width*0.5+1.05,0.62,-2.5),Vector3(1.45,1.24,1.25),Color("#5f6966"),true)
+		box(Vector3(-width*0.5+1.05,1.28,-2.5),Vector3(1.57,0.08,1.37),Color("#7f8980"),false)
+		for i in range(5):
+			box(Vector3(-width*0.5+0.55+float(i)*0.24,0.70,-1.86),Vector3(0.12,0.63,0.05),Color("#353b37"),false)
+		container("roof_cache","Caja de mantenimiento",Vector3(width*0.5-0.85,0,-2.65),Vector3(1.0,0.7,0.8),Color("#817c66"),["scrap","cloth","wood"])
+	damage.seal(self)
+	atmosphere = Atmosphere.new()
+	add_child(atmosphere)
+	atmosphere.setup(width,kind,site+":"+str(level),seed_value,solid_footprints)
+	install_stairs()
+
+func install_stairs() -> void:
+	stair_landing = Levels.choose_landing(self)
+	if not stair_landing.is_finite(): return
+	# Recessed stairwell entrance: the treads are a cutaway visual, while the
+	# marked landing stays flat and accessible to the existing player controller.
+	var at := Vector3(stair_landing.x,0.025,stair_landing.y)
+	box(at,Vector3(1.08,0.025,0.90),Color("#574d40"),false)
+	for i in range(5):
+		box(at+Vector3(-0.40+float(i)*0.20,0.018+float(i)*0.026,0.0),Vector3(0.19,0.025+float(i)*0.052,0.72),Color("#99836b"),false)
+	stair_sign = Label3D.new()
+	stair_sign.position = at+Vector3(0,0.9,0)
+	stair_sign.text = "Escalera · U / N"
+	stair_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	stair_sign.font_size = 28
+	stair_sign.pixel_size = 0.006
+	stair_sign.modulate = Color("#e6d4a8")
+	add_child(stair_sign)
+
+func near_stairs(at: Vector3) -> bool:
+	var p: Vector3 = to_local(at)
+	return stair_landing.is_finite() and Vector2(p.x,p.z).distance_to(stair_landing)<=1.05
+
 func refresh_atmosphere(hour: float,weather: int,quality: int) -> void:
 	if atmosphere.quality!=quality: atmosphere.set_quality(quality)
 	atmosphere.refresh(hour,weather,fixture_nodes)
+	if floor_id==-1:
+		atmosphere.fill.light_energy = 0.32
+		for light in atmosphere.windows: light.light_energy = 0.0
+	elif floor_id==2:
+		atmosphere.fill.light_energy = lerpf(0.20,1.2,preload("res://scripts/open_world/environment/ambient_conditions.gd").daylight(hour))
+		for light in atmosphere.windows: light.light_energy = 0.0
 
 func pharmacy(walls: Color) -> void:
 	zone("Atención al público",Rect2(-4.4,-0.85,8.8,4.75),Color("#a4b4ae"))
@@ -372,7 +463,7 @@ func nearest(at: Vector3,actor: CollisionObject3D = null) -> Dictionary:
 	return best
 
 func near_exit(at: Vector3) -> bool:
-	return to_local(at).distance_to(ENTRY)<1.55
+	return floor_id==0 and to_local(at).distance_to(ENTRY)<1.55
 
 func highlight(nearby: Dictionary) -> void:
 	var slot: String = nearby.get("slot","")

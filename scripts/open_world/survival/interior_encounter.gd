@@ -22,7 +22,7 @@ var corpses: Array[Dictionary] = []
 var admission_clock: float = 0.0
 var path_clock: float = 0.0
 
-func admit(world,room,entrance: Vector2,player: Vector2,line: Callable) -> String:
+func admit(world,room,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or not room.entrance_state in ["open","broken"]: return ""
 	if player.distance_to(ENTRY)<0.85 or occupied(ENTRY,0.85) or survivors.occupied(ENTRY,0.85): return ""
 	var best: Dictionary = {}
@@ -33,7 +33,7 @@ func admit(world,room,entrance: Vector2,player: Vector2,line: Callable) -> Strin
 			var cell = Vector2i(x,y)
 			if not world.active.has(cell): continue
 			for id in world.active[cell].zombies:
-				if reserved.has(id): continue
+				if reserved.has(id) or excluded.has(id): continue
 				var zombie: Dictionary = world.active[cell].zombies[id]
 				var d: float = zombie.position.distance_to(entrance)
 				if d>ADMISSION_RANGE or (line.is_valid() and not line.call(zombie.position,entrance)): continue
@@ -54,6 +54,28 @@ func admit(world,room,entrance: Vector2,player: Vector2,line: Callable) -> Strin
 	original.cooldown = 0.55
 	world.dirty[best.cell] = true
 	return id
+
+func transfer_pursuer(destination,room,from_landing: Vector2,at: Vector2) -> bool:
+	if destination.members.size()>=LIMIT or not at.is_finite(): return false
+	for id in members.keys():
+		var member: Dictionary = members[id]
+		if member.position.distance_to(from_landing)>1.6 or not bool(member.last_player) or float(member.memory)<=0.0: continue
+		var node: Node3D = member.node
+		node.reparent(room,false)
+		node.position = Vector3(at.x,0,at.y)
+		node.initialized = false
+		member.position = at
+		member.last_seen = at
+		member.path = PackedVector2Array()
+		member.cursor = 0
+		member.windup = 0.0
+		member.cooldown = 0.65
+		destination.members[id] = member
+		destination.reserved[id] = true
+		members.erase(id)
+		reserved.erase(id)
+		return true
+	return false
 
 func occupied(p: Vector2,radius: float,exclude: String = "") -> bool:
 	for id in members:

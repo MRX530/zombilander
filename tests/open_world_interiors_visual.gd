@@ -5,6 +5,7 @@ const State = preload("res://scripts/open_world/survival/interior_state.gd")
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
 const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
 const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
+const Levels = preload("res://scripts/open_world/survival/interior_levels.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -44,6 +45,25 @@ func run() -> void:
 	check(owned.occupation.observe("store",{"faction:b":true},{},2.0,hostile) and owned.occupation.owner("store")=="faction:b","hostile faction capture")
 	check(not owned.occupation.observe("home",{"faction:b":true},{},2.0,hostile),"player refuge protected from silent capture")
 	check(not occupied_save.restore({"occupation":{"home":{"owner":"player","strength":3,"challenger":"","seconds":0.0}}},{"home":{}}),"invalid unbarred reinforcement rejected")
+	var levels: Array[int] = Levels.available("clinic","clinic_test",194)
+	check(levels==[-1,0,1,2] and Levels.adjacent(levels,0,-1)==-1 and Levels.adjacent(levels,2,1)==2,"bounded stable floor graph")
+	var saved_levels = State.new()
+	check(saved_levels.operate_fixture("site","window_upper_left","door_force") and saved_levels.fixture("site","window_left")=="closed","upper window independent")
+	check(restored.restore(saved_levels.snapshot(),{"site":{}}) and restored.fixture("site","window_upper_left")=="broken","upper fixture persists")
+	for level in levels:
+		var floor = Interior.new()
+		root.add_child(floor)
+		floor.setup_level(Vector3(0,60+float(level)*Levels.HEIGHT,0),"clinic","clinic_test",194,level)
+		var floor_routes = Routes.new()
+		floor_routes.update(floor)
+		check(floor.stair_landing.is_finite() and floor_routes.free_point(floor.stair_landing),"accessible stair landing "+str(level))
+		check(floor.near_stairs(floor.to_global(Vector3(floor.stair_landing.x,0.15,floor.stair_landing.y))),"stair interaction in reach")
+		var landing: Vector2 = Levels.spawn(floor,floor_routes,floor.stair_landing,func(_p: Vector2) -> bool: return false)
+		check(landing.is_finite() and floor_routes.free_point(landing),"safe floor arrival")
+		if level!=0:
+			check(not floor.near_exit(floor.to_global(Vector3(0,0.15,3.45))),"no exterior exit above/below ground")
+			check(floor.containers.size()==1 and State.SLOTS.has(floor.containers[0].slot),"stable shared building stock slot")
+		floor.free()
 	var plans: Dictionary = {}
 	for i in range(100):
 		var site: String = "building_%d"%i
