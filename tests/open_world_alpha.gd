@@ -113,7 +113,13 @@ func run() -> void:
 	check(not t.run_held,"release sprint")
 	check(scene.survival_hud.toggle.icon!=null,"backpack icon")
 	var hud = scene.survival_hud
-	check(hud.vitals.size()==5 and is_equal_approx(hud.vitals.hp.value,scene.health),"five live survival gauges")
+	check(hud.vitals.size()==6 and is_equal_approx(hud.vitals.hp.value,scene.health),"survival gauges and noise indicator")
+	scene.world.noise.report_player(Vector2.ZERO,"horn")
+	hud.refresh_noise(scene.world.noise.player_signal())
+	check(hud.vitals.noise.value==52.0 and "claxon" in hud.vital_labels.noise.text,"noise HUD uses the actual hearing radius")
+	scene.world.noise.advance(3.0)
+	hud.refresh_noise(scene.world.noise.player_signal())
+	check(hud.vitals.noise.value==0.0,"noise HUD returns to quiet after expiry")
 	if not hud.mobile_mode:
 		check(hud.quick_buttons.size()==5 and hud.minimap!=null,"desktop quickbar and map")
 		hud.refresh(scene.survival,"",{},0.0)

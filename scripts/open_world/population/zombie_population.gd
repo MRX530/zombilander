@@ -135,7 +135,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 func distant_idle(actor: Dictionary,p: Vector2,context: Dictionary,noise: NoiseField) -> bool:
 	if float(actor.memory)>0.0 or float(actor.get("windup",0.0))>0.0 or float(actor.get("cooldown",0.0))>0.0: return false
 	if p.distance_squared_to(context.get("focus",Vector2.INF))<35.0*35.0: return false
-	if not noise.sounds.is_empty(): return false
+	if noise.audible_at(p): return false
 	for target in context.get("humans",[]):
 		if p.distance_squared_to(target.position)<18.0*18.0: return false
 	return true

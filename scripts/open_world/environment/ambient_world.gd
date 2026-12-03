@@ -23,6 +23,7 @@ func setup(world_seed: int,mobile: bool) -> void:
 	rng.seed = hash([world_seed,0x7ab4])
 	audio = Sfx.new()
 	add_child(audio)
+	audio.streams["horn"] = audio.make_sound(0.33,370.0,345.0,0.04)
 	rain = batch("Rain",Vector3(0.018,0.34,0.018),Color(0.70,0.81,0.87,0.48),48 if mobile else 96)
 	dust = batch("WindborneLeaves",Vector3(0.075,0.018,0.045),Color(0.65,0.57,0.39,0.85),10 if mobile else 22)
 	for i in range(rain.multimesh.instance_count):

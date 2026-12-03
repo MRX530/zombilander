@@ -90,6 +90,8 @@ var health: float:
 	get: return survival.needs.hp
 	set(value): survival.needs.hp = clampf(value,0.0,100.0)
 var noise_clock: float = 0.0
+var horn_cooldown: float = 0.0
+var movement_noise: String = ""
 const PlayerMelee = preload("res://scripts/open_world/population/player_melee.gd")
 var melee = PlayerMelee.new()
 var desktop_fire_held: bool = false
@@ -457,7 +459,8 @@ func _physics_process(delta: float) -> void:
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
-	noise_clock = maxf(0.0,noise_clock-delta)
+	horn_cooldown = maxf(0.0,horn_cooldown-delta)
+	update_movement_noise(pos,delta,actual_speed,sprinting)
 	# Cancel before advancing the contact clock when a modal blocks combat.
 	if survival_hud.bag.visible:
 		_clear_attack_input()
@@ -472,9 +475,6 @@ func _physics_process(delta: float) -> void:
 	if health>0.0:
 		if direction.length_squared()>0.01:
 			aim = Vector2(direction.x,direction.z).normalized()
-			if noise_clock<=0.0:
-				world.report_activity(pos,1,false)
-				noise_clock = 0.8
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
 		var touch_aim: Vector3 = ScreenInput.world_direction(camera,aim_axis)
 		if mobile_controls and touch_aim.length_squared()>0.01: aim = Vector2(touch_aim.x,touch_aim.z).normalized()
@@ -495,7 +495,7 @@ func _physics_process(delta: float) -> void:
 				touch.consume_fire()
 				player_visual.strike(melee.style,melee.windup,melee.duration-melee.windup)
 				ambience.play_effect("swing")
-				world.report_activity(pos,1,true)
+				world.noise.report_player(pos,"melee")
 				aim = melee.direction
 	touch.advance(delta)
 	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
@@ -526,6 +526,12 @@ func _physics_process(delta: float) -> void:
 			if survival.campsystems.built(site,"workbench") and footprint_loaded(point,0.0,Transport.SIZE) and vehicle_clear(proposed,0.0) and survival.transport.restore_vehicle(survival.inventory,point):
 				survival.announce("Vehículo restaurado. Abastécelo y conduce.")
 			else: survival.announce("Necesitas banco, espacio y 10 chatarra, 2 madera, 2 tela")
+		elif action=="horn":
+			if driving and survival.transport.speed_factor()>0.0 and horn_cooldown<=0.0:
+				horn_cooldown = 2.6
+				world.noise.report_player(pos,"horn")
+				ambience.play_effect("horn")
+			elif not driving: survival.announce("El claxon se usa desde el vehículo")
 		elif action in ["drive_vehicle","refuel_vehicle","repair_vehicle"]:
 			vehicle_action(action,pos)
 		elif action in ["door_toggle","door_force","door_bar"]:
@@ -551,14 +557,14 @@ func _physics_process(delta: float) -> void:
 					survival.gain("gathering",1)
 					survival.announce("Recogido: "+str({"raw_meat":"carne cruda","wood":"madera","herbs":"hierbas"}[record.item]))
 					ambience.play_effect("pickup")
-					world.report_activity(pos,1,false)
+					world.noise.report_player(pos,"loot")
 				else: survival.announce("Mochila llena o recurso agotado")
 			elif survival.act(action,pos,humans.supplies):
-				world.report_activity(pos,1,false)
+				world.noise.report_player(pos,"loot")
 				ambience.play_effect("pickup")
 		elif survival.act(action,pos,humans.supplies):
 			if action in ["loot","upgrade","craft_bat","craft_axe","craft_spear"]:
-				world.report_activity(pos,1,false)
+				world.noise.report_player(pos,"loot" if action=="loot" else "build")
 				if action=="loot": ambience.play_effect("pickup")
 			if action.begins_with("equip_") or action in ["craft_bat","craft_axe","craft_spear"]:
 				melee.cancel()
@@ -626,7 +632,7 @@ func _physics_process(delta: float) -> void:
 		zombies.sync_visuals(pos,dt,world.simulation.attacks)
 		visual_fx.refresh_contacts(player,zombies.actors,human_visuals.actors,wildlife.visuals,presenter)
 		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
-	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
+	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,0.0 if driving else travel,sprinting)
 	visual_fx.update_player_contact(player,presenter,not driving)
 	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
@@ -641,6 +647,20 @@ func _physics_process(delta: float) -> void:
 	update_view()
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
+
+func update_movement_noise(at: Vector2,delta: float,speed: float,sprinting: bool,indoors: bool = false) -> void:
+	var kind := ""
+	if driving and survival.transport.speed_factor()>0.0:
+		kind = "engine" if speed>0.30 else "engine_idle"
+	elif speed>0.25 and player.is_on_floor():
+		kind = "inside" if indoors else ("run" if sprinting else "step")
+	noise_clock = maxf(0.0,noise_clock-delta)
+	if kind!=movement_noise:
+		movement_noise = kind
+		noise_clock = 0.0
+	if kind=="" or noise_clock>0.0: return
+	world.noise.report_player(at,kind)
+	noise_clock = 0.75 if driving else (0.42 if sprinting else 0.64)
 
 func update_zone(at: Vector2) -> void:
 	if world_map==null: return
@@ -779,8 +799,8 @@ func operate_door(site: String,action: String,inside: bool) -> void:
 		return
 	var state: String = survival.interiors.door(site)
 	if inside: interior.set_door(state)
-	if action=="door_force":
-		world.report_activity(humans.supplies.active[site].position,1,true,2)
+	world.noise.report_player(humans.supplies.active[site].position,"door_force" if action=="door_force" else "door")
+	ambience.play_effect("house" if action=="door_force" else "creak")
 	var labels := {"closed":"Puerta cerrada","open":"Puerta abierta","barred":"Puerta atrancada","broken":"Puerta forzada"}
 	survival.announce(labels[state])
 
@@ -795,7 +815,7 @@ func enter_interior(pos: Vector2) -> bool:
 	if survival.interiors.door(site)=="barred":
 		survival.announce("Entrada atrancada. Mantén distancia o fuerza la puerta.")
 		return false
-	if survival.interiors.door(site)=="closed": survival.interiors.operate(site,"door_toggle",false)
+	if survival.interiors.door(site)=="closed": operate_door(site,"door_toggle",false)
 	exterior_position = player.position
 	interior_site = site
 	interior = Interior.new()
@@ -861,6 +881,7 @@ func step_interior(delta: float) -> void:
 	player.face_motion(actual_velocity,aim,false,delta)
 	player_visual.animate_explorer(actual_speed,false,delta)
 	var pos: Vector2 = humans.supplies.active[interior_site].position
+	update_movement_noise(pos,delta,actual_speed,false,true)
 	global_sim.step(world,humans,delta)
 	interior_tick += delta
 	if interior_tick>=0.25:
@@ -900,6 +921,7 @@ func step_interior(delta: float) -> void:
 				survival.announce("Acércate a un contenedor")
 			else:
 				var item: String = survival.interiors.loot(interior_site,nearby.slot,nearby.items,action.trim_prefix("loot_") if action!="loot" else "",survival.inventory,humans.supplies)
+				if not item.is_empty(): world.noise.report_player(pos,"inside_loot")
 				interior.show_searched(survival.interiors.searched[interior_site])
 				survival.announce("Recogido: "+item if not item.is_empty() else "Sin suministros disponibles o sin espacio")
 		elif action in ["food","water","bandage","antiseptic","cooked_meat","raw_meat","dirty_water","splint","craft_splint","craft_bandage","craft_antiseptic","craft_bat","craft_axe","craft_spear","equip_bat","equip_axe","equip_spear","profession_medic","profession_builder","profession_hunter"]:
@@ -925,6 +947,7 @@ func step_interior(delta: float) -> void:
 		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
 		survival_hud.camp_actions.hide()
 		survival_hud.map_interior()
+		survival_hud.refresh_noise(world.noise.player_signal())
 		var room_name: String = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
 		status.text = room_name+" · "+(nearby.title+" (E)" if not nearby.is_empty() else "G: salir · J: puerta")
 
@@ -979,6 +1002,7 @@ func update_view() -> void:
 		touch.loot_available = can_loot
 		if touch.enabled: touch.queue_redraw()
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
+	survival_hud.refresh_noise(world.noise.player_signal())
 	var map_position: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
 	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
 	var entrance_hint := ""
@@ -1091,6 +1115,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					world_map.refresh(world_map.position_world,survival.refuge.camps)
 		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"
+		KEY_H: queued_action = "horn"
 		KEY_G: queued_action = "leave_building" if is_instance_valid(interior) else "enter_building"
 		KEY_J: queued_action = "door_toggle"
 		KEY_K: queued_action = "door_bar"

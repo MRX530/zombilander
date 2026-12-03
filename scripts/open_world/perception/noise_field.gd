@@ -2,6 +2,12 @@ extends RefCounted
 ## Noise events are independent from enemy spawning or presentation.
 const MAX_SOUNDS: int = 32
 var sounds: Array[Dictionary] = []
+const PLAYER_NOISE := {
+	"step":Vector2(6,0.9), "run":Vector2(13,1.25), "inside":Vector2(3,0.85),
+	"engine_idle":Vector2(10,1.25), "engine":Vector2(23,1.5), "horn":Vector2(52,2.7),
+	"melee":Vector2(21,2.1), "door":Vector2(9,1.1), "door_force":Vector2(39,2.8),
+	"inside_loot":Vector2(4,1.0), "loot":Vector2(6,0.9), "build":Vector2(14,1.6)
+}
 
 # Game adapters should report actual nearby people, fights and shots, not
 # synthesize enemies from noise. People count increases audibility sublinearly.
@@ -16,16 +22,48 @@ static func hearing_radius(people: int,fighting: bool,shots: int = 0) -> float:
 func report_activity(position: Vector2,people: int,fighting: bool,shots: int = 0) -> float:
 	var reach: float = hearing_radius(people,fighting,shots)
 	if reach<=0.0: return reach
-	if sounds.size()>=MAX_SOUNDS: sounds.pop_front()
-	sounds.append({"position":position,"radius":reach,"remaining":3.0})
+	append_event({"position":position,"radius":reach,"remaining":3.0})
 	return reach
+
+func report_player(position: Vector2,kind: String) -> void:
+	if not PLAYER_NOISE.has(kind): return
+	var profile: Vector2 = PLAYER_NOISE[kind]
+	append_event({"position":position,"radius":profile.x,"remaining":profile.y,
+		"duration":profile.y,"player_kind":kind})
+
+func append_event(event: Dictionary) -> void:
+	if sounds.size()>=MAX_SOUNDS: sounds.pop_front()
+	sounds.append(event)
+
+static func effective_radius(event: Dictionary) -> float:
+	var radius: float = event.radius
+	if not event.has("player_kind"): return radius
+	return radius*clampf(float(event.remaining)/float(event.duration),0.0,1.0)
+
+func player_signal() -> Dictionary:
+	var loudest: Dictionary = {}
+	var reach := 0.0
+	for event in sounds:
+		if not event.has("player_kind"): continue
+		var radius := effective_radius(event)
+		if radius>=reach:
+			reach = radius
+			loudest = {"kind":event.player_kind,"radius":radius}
+	return loudest
+
+func audible_at(position: Vector2) -> bool:
+	for event in sounds:
+		var reach := effective_radius(event)
+		if position.distance_squared_to(event.position)<reach*reach: return true
+	return false
 
 func strongest_at(position: Vector2) -> Dictionary:
 	var best: float = 0.0
 	var selected: Dictionary = {}
 	for event in sounds:
 		var distance: float = position.distance_to(event.position)
-		var score: float = (float(event.radius)-distance)*float(event.remaining)/3.0
+		var score := effective_radius(event)-distance
+		if not event.has("player_kind"): score *= float(event.remaining)/3.0
 		if score>best:
 			best = score
 			selected = event

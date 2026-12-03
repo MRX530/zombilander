@@ -5,6 +5,9 @@ signal diagnostic_requested
 var diagnostic_button: Button
 var streaming_status: Label
 var zone_status: Label
+const NOISE_LABELS := {"step":"pasos","run":"carrera","inside":"pasos dentro","engine_idle":"motor",
+	"engine":"motor en marcha","horn":"claxon","melee":"combate","door":"puerta",
+	"door_force":"puerta forzada","inside_loot":"saqueo interior","loot":"saqueo","build":"trabajo"}
 var diagnostic_status: Label
 var diagnostic_copy: Button
 var diagnostic_report: TextEdit
@@ -64,6 +67,10 @@ func _ready() -> void:
 	summary.hide()
 	for entry in [["hp","Vida",Color("#a9504a")],["stamina","Energía",Color("#b8a66b")],["food","Saciedad",Color("#9aa879")],["water","Hidratación",Color("#739eae")],["rest","Descanso",Color("#9691ab")]]:
 		add_vital(entry[0],entry[1],entry[2])
+	add_vital("noise","Ruido",Color("#bd905b"))
+	vitals.noise.max_value = 55.0
+	vital_labels.noise.custom_minimum_size.x = 64
+	refresh_noise({})
 	context_label = Label.new()
 	context_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -170,7 +177,7 @@ func _ready() -> void:
 	diagnostic_report.custom_minimum_size = Vector2(280,120)
 	diagnostic_report.hide()
 	bag.add_child(diagnostic_report)
-	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Desinfectar herida","antiseptic"],["Fabricar férula","craft_splint"],["Usar férula","splint"],["Profesión: médico","profession_medic"],["Profesión: constructor","profession_builder"],["Profesión: cazador","profession_hunter"],["Fabricar desinfectante (2 hierbas, 1 agua)","craft_antiseptic"],["Comer carne cocida","cooked_meat"],["Comer carne cruda (riesgo)","raw_meat"],["Beber agua sucia (riesgo)","dirty_water"],["Cocinar carne en refugio","cook_meat"],["Preparar carbón en refugio","make_charcoal"],["Purificar agua en refugio","purify_water"],["Recoger agua de lluvia en refugio","collect_rain"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Restaurar vehículo en banco de trabajo","restore_vehicle"],["Subir / bajar vehículo","drive_vehicle"],["Abastecer vehículo","refuel_vehicle"],["Reparar vehículo","repair_vehicle"],["Entrar al edificio / G","enter_building"],["Salir del edificio / G","leave_building"],["Abrir o cerrar / J","door_toggle"],["Atrancar o quitar tranca / K","door_bar"],["Forzar puerta / L","door_force"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
+	for item in [["Descansar (táctil)","rest"],["Recoger / E","loot"],["Comer / 1","food"],["Beber / 2","water"],["Curar / 3","bandage"],["Desinfectar herida","antiseptic"],["Fabricar férula","craft_splint"],["Usar férula","splint"],["Profesión: médico","profession_medic"],["Profesión: constructor","profession_builder"],["Profesión: cazador","profession_hunter"],["Fabricar desinfectante (2 hierbas, 1 agua)","craft_antiseptic"],["Comer carne cocida","cooked_meat"],["Comer carne cruda (riesgo)","raw_meat"],["Beber agua sucia (riesgo)","dirty_water"],["Cocinar carne en refugio","cook_meat"],["Preparar carbón en refugio","make_charcoal"],["Purificar agua en refugio","purify_water"],["Recoger agua de lluvia en refugio","collect_rain"],["Fabricar venda / 4","craft_bandage"],["Reforzar bate / 5","craft_bat"],["Fabricar hacha (2 madera, 3 chatarra, 1 tela)","craft_axe"],["Fabricar lanza (3 madera, 1 chatarra, 1 tela)","craft_spear"],["Equipar bate","equip_bat"],["Equipar hacha","equip_axe"],["Equipar lanza","equip_spear"],["Crear o mejorar refugio / R","upgrade"],["Restaurar vehículo en banco de trabajo","restore_vehicle"],["Subir / bajar vehículo","drive_vehicle"],["Claxon / H","horn"],["Abastecer vehículo","refuel_vehicle"],["Reparar vehículo","repair_vehicle"],["Entrar al edificio / G","enter_building"],["Salir del edificio / G","leave_building"],["Abrir o cerrar / J","door_toggle"],["Atrancar o quitar tranca / K","door_bar"],["Forzar puerta / L","door_force"],["Guardar / F2","save"],["Cargar / F3","load"],["Salir sin guardar / Esc","menu"]]:
 		var button = Button.new()
 		button.text = item[0]
 		button.custom_minimum_size.y = 40
@@ -222,6 +229,11 @@ func add_vital(key: String,caption: String,tint: Color) -> void:
 	line.add_child(value)
 	vitals[key] = bar
 	vital_labels[key] = value
+
+func refresh_noise(signal_value: Dictionary) -> void:
+	var radius: float = signal_value.get("radius",0.0)
+	vitals.noise.value = radius
+	vital_labels.noise.text = "En calma" if radius<0.5 else "%d m · %s" % [roundi(radius),NOISE_LABELS[signal_value.kind]]
 
 func build_desktop_hud() -> void:
 	map_panel = VBoxContainer.new()
