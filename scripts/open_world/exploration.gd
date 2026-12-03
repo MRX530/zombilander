@@ -122,7 +122,7 @@ var world: WorldModel
 var presenter: Presenter
 var player: Explorer
 var camera: Camera3D
-const EXTERIOR_CAMERA_SIZE: float = 21.5
+const EXTERIOR_CAMERA_SIZE: float = 18.5
 var status: Label
 
 func _ready() -> void:
@@ -233,8 +233,8 @@ func _ready() -> void:
 	# Compatibility-safe color adjustment, not a costly screen-space effect.
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.12
-	env.adjustment_saturation = 0.88
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 0.92
 	env.fog_enabled = true
 	env.fog_density = 0.003
 	env.fog_light_color = Color("#91a7b5")
@@ -542,7 +542,7 @@ func _physics_process(delta: float) -> void:
 		survival.transport.yaw = player.rotation.y
 	sync_transport()
 	update_zone(pos)
-	camera.position = player.position+Vector3(13,18,13)
+	camera.position = player.position+Vector3(13,15.5,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	horn_cooldown = maxf(0.0,horn_cooldown-delta)
@@ -1376,7 +1376,7 @@ func resolve_melee(pos: Vector2) -> void:
 	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed))
 
 func update_view() -> void:
-	camera.position = player.position+Vector3(13,18,13)
+	camera.position = player.position+Vector3(13,15.5,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	if hud_clock<0.12 and not status.text.is_empty(): return
 	var hour: float = global_sim.clock.hour()

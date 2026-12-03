@@ -43,6 +43,17 @@ func run() -> void:
 		key(KEY_D,true)
 		for i in range(660 if DisplayServer.get_name()=="headless" else 120): await physics_frame
 		key(KEY_D,false)
+		# The denser town can block the original straight route. Continue with
+		# real keyboard movement in alternative directions until an eviction
+		# is observed; keep the same non-empty detached-cache assertion.
+		if DisplayServer.get_name()=="headless":
+			for code in [KEY_S,KEY_W,KEY_A]:
+				if not scene.presenter.cache.entries.is_empty(): break
+				key(code,true)
+				for i in range(660):
+					await physics_frame
+					if not scene.presenter.cache.entries.is_empty(): break
+				key(code,false)
 		var travel: float = scene.player.position.distance_to(before)
 		check(travel>1.0 and not scene.dead,"actual exterior movement")
 		if DisplayServer.get_name()!="headless":

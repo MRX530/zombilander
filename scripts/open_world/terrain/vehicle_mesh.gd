@@ -9,9 +9,19 @@ const COLORS := {"glass":Color("#344449"),"rubber":Color("#272b29"),"rim":Color(
 static var models: Dictionary = {}
 static var materials: Dictionary = {}
 
-static func material(key: String,variant: int) -> StandardMaterial3D:
+static func material(key: String,variant: int) -> Material:
 	var cache_key: Array = [key,variant if key=="body" else 0]
 	if materials.has(cache_key): return materials[cache_key]
+	if key=="body":
+		var tex: Texture2D = Photo.architecture_texture("metal","albedo")
+		if tex!=null:
+			var finish := ShaderMaterial.new()
+			finish.shader = preload("res://shaders/wreck_paint.gdshader")
+			finish.set_shader_parameter("paint",PAINTS[posmod(variant,PAINTS.size())])
+			finish.set_shader_parameter("metal_map",tex)
+			finish.set_shader_parameter("wear_seed",float(variant))
+			materials[cache_key] = finish
+			return finish
 	var value := StandardMaterial3D.new()
 	value.albedo_color = PAINTS[posmod(variant,PAINTS.size())] if key=="body" else COLORS[key]
 	value.roughness = 0.72 if key=="body" else (0.32 if key=="glass" else 0.91)
@@ -176,6 +186,15 @@ static func trim(g: Dictionary,size: Vector3,kind: String,variant: int) -> void:
 		box(g,"trim",Vector3(s*(w-0.012),high-0.19,l*0.40),Vector3(0.025,0.045,0.24))
 		for i in range(4):
 			if variant>=2: box(g,"rust",Vector3(s*(w-0.025),high-0.30,-l*0.23+float(i)*0.12),Vector3(0.018,0.024,0.09))
+	# Door shut lines and mirrors, inside the declared width envelope.
+	for side in [-1.0,1.0]:
+		var x: float = side*(w-0.012)
+		var door_z: float = l*0.13
+		box(g,"dark",Vector3(x,high-0.18,door_z-0.48),Vector3(0.018,0.35,0.024))
+		box(g,"dark",Vector3(x,high-0.18,door_z+0.51),Vector3(0.018,0.35,0.024))
+		box(g,"dark",Vector3(x,high-0.35,door_z),Vector3(0.018,0.025,0.99))
+		box(g,"dark",Vector3(side*w*0.91,high+0.10,l*0.43),Vector3(w*0.16,0.11,0.19))
+		box(g,"rim",Vector3(side*w*0.91,high+0.10,l*0.43-0.10),Vector3(w*0.12,0.075,0.018))
 	if kind=="pickup":
 		for i in range(7):
 			box(g,"trim",Vector3((float(i)-3)*w*0.19,high+0.045,-l*0.55),Vector3(0.025,0.02,l*0.73))

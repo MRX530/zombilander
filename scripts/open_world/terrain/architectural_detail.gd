@@ -7,6 +7,7 @@ const Architecture = preload("res://scripts/open_world/generation/building_archi
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 static var cube: BoxMesh
 static var materials: Dictionary = {}
+static var ivy_material: StandardMaterial3D
 var groups: Dictionary = {}
 var part_count: int = 0
 const PALETTE := {"trim":Color("#a9a18d"),"wood":Color("#79664f"),"metal":Color("#646c66"),"dark":Color("#353c38"),"cement":Color("#85857b"),"brick":Color("#786356"),"glass":Color("#536764"),"damp":Color("#676d59"),"repair":Color("#948779"),"ochre":Color("#aa8456"),"sage":Color("#648d7a"),"rust":Color("#9b6852"),"slate":Color("#687b80"),"stone":Color("#b4a995")}
@@ -208,7 +209,43 @@ func setup(data: Dictionary,canonical: bool) -> void:
 			if style%3==1:
 				piece("repair",Vector3(wall_x,0.77,-d*0.22),Vector3(0.022,0.64,minf(1.25,d*0.22)))
 		set_meta("weathered_facades",true)
+	if kind=="house": add_ivy(w,d,h,style)
 	finish_batches()
+
+## Leaf geometry follows two wall corners. No collision or new resource nodes.
+func add_ivy(w: float,d: float,h: float,style: int) -> void:
+	if ivy_material==null:
+		ivy_material = StandardMaterial3D.new()
+		ivy_material.vertex_color_use_as_albedo = true
+		ivy_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		ivy_material.roughness = 0.94
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(ivy_material)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([w,d,h,style])
+	for side in [-1.0,1.0]:
+		var length: float = minf(h*0.78,2.6)
+		var along: float = -d*0.40 if style%2==0 else d*0.39
+		for i in range(62):
+			var y: float = rng.randf_range(0.13,length)
+			var z: float = along+sin(y*3.5+style)*0.20+rng.randf_range(-0.45,0.45)*(1.0-y/length*0.55)
+			var center := Vector3(side*(w*0.5+0.055+rng.randf_range(0,0.035)),y,z)
+			var radius: float = rng.randf_range(0.12,0.21)
+			var color: Color = [Color("#49613c"),Color("#607644"),Color("#374b2d"),Color("#7a8250")][i%4]
+			var v := Vector3(0,cos(i*2.4),sin(i*2.4))*radius
+			var cross := Vector3(0,-v.z,v.y)*0.72
+			var peak := center+Vector3(side*0.04,0,0)
+			for points in [[center-v,center-cross,peak],[center-cross,center+v,peak],[center+v,center+cross,peak],[center+cross,center-v,peak]]:
+				for point in points:
+					st.set_color(color)
+					st.set_normal(Vector3(side,0.2,0).normalized())
+					st.add_vertex(point)
+	var node := MeshInstance3D.new()
+	node.name = "FacadeIvy"
+	node.mesh = st.commit()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
 
 func finish_batches() -> void:
 	if cube==null: cube = BoxMesh.new()

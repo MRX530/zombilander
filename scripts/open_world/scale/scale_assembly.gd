@@ -15,6 +15,7 @@ static var mats: Dictionary = {}
 static var cube: BoxMesh
 static var roof_finishes: Dictionary = {}
 static var painted_walls: Dictionary = {}
+static var timber_walls: Dictionary = {}
 var dimensions: Vector3
 var kind: String
 var variant: int
@@ -36,6 +37,17 @@ static func painted_wall(tint: Color) -> Material:
 	painted_walls[tint] = mat
 	return mat
 
+static func timber_wall(tint: Color) -> Material:
+	if timber_walls.has(tint): return timber_walls[tint]
+	var source: Texture2D = Photo.architecture_texture("wood_planks","albedo")
+	if source==null: return painted_wall(tint)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/weathered_clapboard.gdshader")
+	mat.set_shader_parameter("paint",tint)
+	mat.set_shader_parameter("timber",source)
+	timber_walls[tint] = mat
+	return mat
+
 func apply_world_finish() -> void:
 	for child in get_children():
 		var mesh := child as MeshInstance3D
@@ -46,7 +58,8 @@ func apply_world_finish() -> void:
 		# existing lot ID. Do not alter the scale prototype or dimensions.
 		if kind=="house" and has_meta("building_id") and mesh.mesh==cube and mesh.scale.y>1.6 and minf(mesh.scale.x,mesh.scale.z)<0.3:
 			tint = [Color("#c3b697"),Color("#8ba89e"),Color("#b89b81"),Color("#a9ad87"),Color("#b99a94")][posmod(hash(get_meta("building_id")),5)]
-			var paint: Material = painted_wall(tint)
+			var timber: bool = posmod(hash(get_meta("building_id")),5)!=3
+			var paint: Material = timber_wall(tint.lerp(Color("#8b7158"),0.48)) if timber else painted_wall(tint)
 			if paint!=null:
 				mesh.material_override = paint
 				continue
