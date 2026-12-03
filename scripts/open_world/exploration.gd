@@ -64,6 +64,7 @@ var dead: bool = false
 var preparing: bool = true
 var focus_lost: bool = false
 var application_paused: bool = false
+const ChunkClearance = preload("res://scripts/open_world/streaming/chunk_clearance.gd")
 const LoadingOverlay = preload("res://scripts/open_world/streaming/loading_overlay.gd")
 var loading_overlay: LoadingOverlay
 const DeathScreen = preload("res://scripts/open_world/survival/death_screen.gd")
@@ -611,19 +612,18 @@ func _physics_process(delta: float) -> void:
 func stream_speed_limit(planar: Vector3,delta: float,pos: Vector2) -> float:
 	var heading := Vector2(planar.x,planar.z)
 	var reach := maxf(2.0,heading.length()*0.65)
-	var size := Transport.SIZE if driving else Vector3(0.64,1,0.64)
-	var yaw := player.rotation.y if driving else 0.0
-	if heading.is_zero_approx() or footprint_loaded(pos+heading.normalized()*reach,yaw,size):
+	if heading.is_zero_approx():
 		survival_hud.streaming_status.hide()
 		return 1.0
-	survival_hud.streaming_status.show()
-	var near := 0.0
-	var far := reach
-	for i in range(8):
-		var distance := (near+far)*0.5
-		if footprint_loaded(pos+heading.normalized()*distance,yaw,size): near = distance
-		else: far = distance
-	return minf(near/reach,near/maxf(0.001,heading.length()*delta))
+	var half := Vector2(0.32,0.32)
+	if driving:
+		var yaw := player.rotation.y
+		var c := absf(cos(yaw))
+		var s := absf(sin(yaw))
+		half = Vector2(c*Transport.SIZE.x+s*Transport.SIZE.z,s*Transport.SIZE.x+c*Transport.SIZE.z)*0.5
+	var clear := ChunkClearance.distance(presenter.presented,pos,heading.normalized(),reach,half)
+	survival_hud.streaming_status.visible = clear<reach
+	return minf(clear/reach,clear/maxf(0.001,heading.length()*delta))
 
 func footprint_loaded(at: Vector2,heading: float,size: Vector3) -> bool:
 	var basis = Basis(Vector3.UP,heading)

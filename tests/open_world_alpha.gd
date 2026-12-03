@@ -28,6 +28,14 @@ func run() -> void:
 	var slow: float = scene.stream_speed_limit(Vector3.RIGHT*3.2,1.0/60.0,edge)
 	check(slow>0 and slow<1 and scene.survival_hud.streaming_status.visible,"cold edge slows with visible feedback")
 	check(scene.stream_speed_limit(Vector3.LEFT*3.2,1.0/60.0,edge)==1.0,"turning away immediately restores speed")
+	var diagonal := Vector3(1,0,1).normalized()*3.2
+	check(scene.stream_speed_limit(diagonal,1.0/60.0,Vector2(31.66,31.4))<0.1,"diagonal sweep catches an unloaded side cell between two ready cells")
+	scene.driving = true
+	scene.player.rotation.y = PI*0.5
+	var drive_limit: float = scene.stream_speed_limit(Vector3.RIGHT*9.0,1.0/60.0,Vector2(30,16))
+	check(drive_limit>0.0 and drive_limit<0.1,"turned vehicle brakes for its leading bumper")
+	scene.driving = false
+	scene.player.rotation.y = 0.0
 	scene.presenter.presented[neighbor] = old_neighbor
 	check(scene.stream_speed_limit(Vector3.RIGHT*3.2,1.0/60.0,edge)==1.0 and not scene.survival_hud.streaming_status.visible,"ready neighbor restores full input")
 	var heading_before: float = scene.player.rotation.y

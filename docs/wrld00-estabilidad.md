@@ -25,3 +25,7 @@ Base GFX12b + cf11d63, Windows, Godot 4.7.2 estable, OpenGL Compatibility, Quadr
 **Pruebas.** open_world_alpha comprueba ralentización positiva, aviso, giro de vuelta y recuperación del paso; open_world_survivors verifica un cambio de destino con segmentos válidos, invalidaciones y metas sólidas. Ambas suites se ejecutan en CI, y se incorpora survivors al trabajo nativo de Windows. En el equipo local pasaron integración de Mundo Abierto, 626 comprobaciones de supervivientes, 64 de optimización y 34 de persistencia.
 
 **Abierto.** P95 ≤20 ms, ausencia de tirones graves, reproducción de la ruta histórica y aceptación humana del comportamiento con vehículo. Un panel de diagnóstico o un ensayo sintético de colisión no acreditan la sensación de una partida humana.
+
+## Cruces diagonales y vehículos
+
+El límite de velocidad inspecciona todo el recorrido de la huella del personaje o del vehículo. Esto incluye un chunk lateral que la huella puede tocar brevemente en una diagonal aunque el inicio y el destino estén en chunks listos. Para el vehículo se usa un rectángulo conservador alineado con la cuadrícula que incluye el largo del parachoques según el giro. La suite open_world_alpha comprueba los dos casos.
