@@ -355,6 +355,12 @@ jobs:
           mkdir -p build/evidence/int1906
           timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_interior_play.gd -- --output="$PWD/build/evidence/int1906" 2>&1 | tee build/evidence/int1906/play.log
           if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1906/play.log; then exit 1; fi
+      - name: Test ART01 residential roof geometry and collision invariants
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art01
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_residential_art.gd 2>&1 | tee build/evidence/art01/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art01/geometry.log; then exit 1; fi
       - name: Test INT19.05 exterior gameplay and deterministic viewpoints
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

@@ -21,10 +21,11 @@ static func material(key: String) -> Material:
 	materials[key] = value
 	return value
 
-func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0) -> void:
+func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0,pitch: float = 0.0) -> void:
 	if part_count>=150: return
 	if not groups.has(key): groups[key] = []
-	groups[key].append(Transform3D(Basis(Vector3.UP,yaw).scaled(size),at))
+	var basis: Basis = Basis(Vector3.UP,yaw).scaled(size) if pitch==0.0 else Basis(Vector3.RIGHT,pitch)*Basis.from_scale(size)
+	groups[key].append(Transform3D(basis,at))
 	part_count += 1
 
 func opening(x: float,y: float,z: float,w: float,h: float,grille: bool) -> void:
@@ -118,6 +119,34 @@ func setup(data: Dictionary,canonical: bool) -> void:
 		sign_label.double_sided = false
 		add_child(sign_label)
 		set_meta("landmark_sign",landmark.sign)
+	# Residential side relief is visual-only. Vents are not interactable windows.
+	if kind=="house" and profile.paired:
+		# Wall-mounted shade canopies add a different front silhouette. Their
+		# underside is above the existing door clearance; no ground supports.
+		var awning_y: float = minf(h-0.12,door.y+0.32)
+		if style%3==0:
+			piece("cement",Vector3(0,awning_y,z+0.25),Vector3(door.x+0.56,0.13,0.55))
+		elif style%3==1:
+			piece("metal",Vector3(0,awning_y,z+0.25),Vector3(door.x+0.62,0.075,0.60),0.0,0.16)
+			for s in [-1.0,1.0]:
+				piece("dark",Vector3(s*(door.x*0.5+0.19),awning_y-0.08,z+0.22),Vector3(0.055,0.09,0.43))
+		else:
+			for s in [-1.0,1.0]:
+				piece("metal",Vector3(s*float(profile.window_offset),profile.window_y+profile.window_height*0.5+0.18,z+0.20),Vector3(profile.window_width+0.24,0.075,0.44),0.0,0.20)
+		set_meta("residential_shade_style",style%3)
+		for side in [-1.0,1.0]:
+			var wx: float = side*(w*0.5+0.045)
+			var wz: float = -d*0.20 if style%2==0 else d*0.22
+			var vent_y: float = minf(h-0.50,1.75)
+			piece("trim",Vector3(wx,vent_y,wz),Vector3(0.075,0.88,1.25))
+			piece("dark",Vector3(wx+side*0.045,vent_y,wz),Vector3(0.04,0.72,1.08))
+			for i in range(7):
+				piece("wood" if style%2==0 else "metal",Vector3(wx+side*0.085,vent_y-0.30+float(i)*0.10,wz),Vector3(0.055,0.065,1.05))
+			piece("cement",Vector3(wx+side*0.06,vent_y-0.48,wz),Vector3(0.15,0.09,1.34))
+			for end in [-1.0,1.0]:
+				piece("trim",Vector3(wx,h*0.5,end*(d*0.5-0.13)),Vector3(0.085,h-0.05,0.19))
+			piece("cement",Vector3(wx,0.16,0),Vector3(0.07,0.30,d-0.10))
+		set_meta("residential_side_relief",true)
 	# Side and rear walls need readable weathering from the isometric camera.
 	# Keep every mark shallow, outside existing openings; no solid geometry.
 	if kind in ["house","shop","warehouse"]:

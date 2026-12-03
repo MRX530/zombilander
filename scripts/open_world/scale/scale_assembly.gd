@@ -5,6 +5,7 @@ const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd
 const ScaleSpec = preload("res://scripts/open_world/scale/scale_spec.gd")
 const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Nature = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const ResidentialRoofs = preload("res://scripts/open_world/terrain/residential_roofs.gd")
 const Character = preload("res://scripts/character_visual.gd")
 const UNIT = Vector3.ONE
 const GLASS = Color("#263c42")
@@ -13,6 +14,7 @@ const PAINT = Color("#d3c3a1")
 static var mats: Dictionary = {}
 static var cube: BoxMesh
 static var roof_finishes: Dictionary = {}
+static var painted_walls: Dictionary = {}
 var dimensions: Vector3
 var kind: String
 var variant: int
@@ -23,6 +25,17 @@ var world_detail: Node3D
 func set_world_detail(enabled: bool) -> void:
 	if is_instance_valid(world_detail): world_detail.visible = enabled
 
+static func painted_wall(tint: Color) -> Material:
+	if painted_walls.has(tint): return painted_walls[tint]
+	var source: Texture2D = Photo.architecture_texture("plaster_worn","albedo")
+	if source==null: return Photo.architecture("plaster_worn",tint,2.0)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/residential_paint.gdshader")
+	mat.set_shader_parameter("paint",tint)
+	mat.set_shader_parameter("plaster",source)
+	painted_walls[tint] = mat
+	return mat
+
 func apply_world_finish() -> void:
 	for child in get_children():
 		var mesh := child as MeshInstance3D
@@ -32,13 +45,21 @@ func apply_world_finish() -> void:
 		# A bounded palette of faded Caribbean exterior paints, based on the
 		# existing lot ID. Do not alter the scale prototype or dimensions.
 		if kind=="house" and has_meta("building_id") and mesh.mesh==cube and mesh.scale.y>1.6 and minf(mesh.scale.x,mesh.scale.z)<0.3:
-			tint = [Color("#c1b29a"),Color("#9caeaa"),Color("#b8a48d"),Color("#b2b6a2"),Color("#b2a29e")][posmod(hash(get_meta("building_id")),5)]
+			tint = [Color("#c3b697"),Color("#8ba89e"),Color("#b89b81"),Color("#a9ad87"),Color("#b99a94")][posmod(hash(get_meta("building_id")),5)]
+			var paint: Material = painted_wall(tint)
+			if paint!=null:
+				mesh.material_override = paint
+				continue
 		if kind=="house" and mesh.mesh is PrismMesh:
 			var size: Vector3 = mesh.mesh.size
-			var authored := Nature.fit("roof",size)
+			var roof_style: int = ResidentialRoofs.style_for(str(get_meta("building_id","")))
+			var authored := ResidentialRoofs.roof(size,roof_style)
+			if authored==null: authored = Nature.fit("roof",size)
 			if authored!=null:
 				authored.position = mesh.position-Vector3.UP*size.y*0.5
-				for i in range(authored.mesh.get_surface_count()):
+				authored.set_meta("roof_style",ResidentialRoofs.NAMES[roof_style])
+				set_meta("residential_roof_style",ResidentialRoofs.NAMES[roof_style])
+				for i in range(authored.mesh.get_surface_count() if roof_style==0 else 0):
 					var original = authored.mesh.surface_get_material(i)
 					if not original is StandardMaterial3D: continue
 					if not roof_finishes.has(original):
