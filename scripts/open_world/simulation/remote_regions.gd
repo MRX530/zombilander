@@ -19,14 +19,40 @@ var processed: int = 0
 var last_processed: int = 0
 var last_scanned: int = 0
 var last_backlog: float = 0.0
+## Target a complete sweep every eight simulated seconds. A fractional credit
+## amortizes work over physics calls rather than a burst at each clock tick.
+const SWEEP_SECONDS: float = 8.0
+const MAX_SCAN_RATE: float = 2048.0 # 128 x 128 maximum finite world / 8
+var scan_credit: float = 0.0
+var evolved_at: Dictionary = {}
+
+func schedule(world: WorldModel,humans: Humans,now: int,delta: float,journal: Journal) -> void:
+	if not is_finite(delta) or delta<=0.0: return
+	var known_count: int = world.state.known_cells.size()
+	if known_count==0:
+		scan_credit = 0.0
+		return
+	var rate: float = minf(MAX_SCAN_RATE,maxf(4.0,float(known_count)/SWEEP_SECONDS))
+	# A large delta is bounded like WorldClock; ordinary physics frames get
+	# only their proportional share. No wall-clock deadline affects results.
+	var bounded_delta: float = minf(delta,4.0)
+	scan_credit = minf(float(known_count),scan_credit+bounded_delta*rate)
+	var quota: int = mini(known_count,floori(scan_credit))
+	if quota==0: return
+	scan_credit -= float(quota)
+	_scan(world,humans,now,journal,quota,quota,true)
+
 
 func tick(world: WorldModel,humans: Humans,now: int,journal: Journal,budget: int = 4) -> void:
+	_scan(world,humans,now,journal,maxi(0,budget)*4,budget,false)
+
+func _scan(world: WorldModel,humans: Humans,now: int,journal: Journal,scan_budget: int,evolve_budget: int,proportional: bool) -> void:
 	last_processed = 0
 	last_scanned = 0
 	last_backlog = 0.0
 	var known: Array[Vector2i] = world.state.known_cells
-	var limit: int = mini(known.size(),maxi(0,budget)*4)
-	while last_scanned<limit and last_processed<budget:
+	var limit: int = mini(known.size(),scan_budget)
+	while last_scanned<limit and last_processed<evolve_budget:
 		if cursor>=known.size(): cursor = 0
 		var cell: Vector2i = known[cursor]
 		cursor += 1
@@ -36,9 +62,15 @@ func tick(world: WorldModel,humans: Humans,now: int,journal: Journal,budget: int
 		last_backlog = maxf(last_backlog,float(now)-prior)
 		if world.changed[cell].is_empty() and humans.dormant.get(cell,{}).is_empty():
 			world.state.remote_since[cell] = float(now)
+			if proportional: humans.factions.territory.contests.erase(cell)
 			continue
 		var dt: float = clampf(float(now)-prior,0.0,MAX_ELAPSED)
 		if dt<=0.0: continue
+		# During catch-up a small world can wrap several times in one second.
+		# Never move a sector clock twice while its actors reject duplicate ticks.
+		if proportional:
+			if int(evolved_at.get(cell,-1))==now: continue
+			evolved_at[cell] = now
 		world.state.remote_since[cell] = prior+dt
 		evolve(world,humans,cell,now,dt,journal)
 		last_processed += 1
@@ -92,7 +124,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 		var a: Dictionary = people[id]
 		if int(a.get("remote_tick",-1))==now: continue
 		a["remote_tick"] = now
-		var elapsed: float = minf(dt,maxf(0.0,float(now)-float(a.get("remote_at",now-dt))))
+		var elapsed: float = minf(MAX_ELAPSED if humans.shelter_enabled() else dt,maxf(0.0,float(now)-float(a.get("remote_at",now-dt))))
 		a["remote_at"] = float(a.get("remote_at",now-dt))+elapsed
 		if elapsed<=0.0: continue
 		processed_people[id] = true
@@ -178,7 +210,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 		var z: Dictionary = zombies[id]
 		if int(z.get("remote_tick",-1))==now: continue
 		z["remote_tick"] = now
-		var elapsed: float = minf(dt,maxf(0.0,float(now)-float(z.get("remote_at",now-dt))))
+		var elapsed: float = minf(MAX_ELAPSED if humans.shelter_enabled() else dt,maxf(0.0,float(now)-float(z.get("remote_at",now-dt))))
 		z["remote_at"] = float(z.get("remote_at",now-dt))+elapsed
 		if elapsed<=0.0: continue
 		z.memory = maxf(0.0,float(z.memory)-elapsed)

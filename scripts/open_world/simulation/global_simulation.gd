@@ -16,17 +16,19 @@ var budget: int = 4
 
 func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},occupied: String = "") -> void:
 	var count: int = clock.advance(delta)
+	var proportional: bool = world.profile!=null and world.profile.population_revision>=3
 	for i in range(count):
 		var tick: int = clock.seconds-count+i+1
 		world.state.simulation_time = float(tick)
-		if world.profile!=null and world.profile.population_revision>=3 and tick%3==1:
+		if proportional and tick%3==1:
 			var bounds: Rect2i = world.profile.bounds
 			var index: int = tick/3
 			var cell: Vector2i = autonomous_cell(bounds,world.world_seed,index)
 			humans.seed_remote(world,cell)
-		remote.tick(world,humans,tick,journal,budget)
+		if not proportional: remote.tick(world,humans,tick,journal,budget)
 		incidents.tick(world,humans.supplies,tick,journal,camps,occupied)
 		expeditions.tick(world,humans.supplies,tick,fposmod(8.0+float(tick)*24.0/1200.0,24.0),journal)
+	if proportional: remote.schedule(world,humans,clock.seconds,delta,journal)
 
 ## Serpentine permutation covers the entire finite map once per cycle.
 ## Adjacent sectors initialize together rather than isolated random islands.
