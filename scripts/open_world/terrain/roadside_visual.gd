@@ -92,6 +92,14 @@ static func alternate(name: String) -> PackedScene:
 
 func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = false) -> void:
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
+	# Parked variants use distinct authored silhouettes, not rescaled copies.
+	# Keep the moving pickup unchanged to preserve its heading and collider.
+	var alternate_name: String = ""
+	if parked and VEHICLES.has(kind) and variant%2==1:
+		var candidate: PackedScene = alternate(ALTERNATES[kind])
+		if candidate!=null:
+			packed = candidate
+			alternate_name = ALTERNATES[kind]
 	# Use complete authored vehicle geometry instead of the open procedural shell.
 	# The original collision envelope and transport state are unchanged.
 	if packed==null:
@@ -134,7 +142,8 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 			if original is StandardMaterial3D:
 				var tone: Color = [Color("#c9c5b9"),Color("#b4c1b6"),Color("#c3b5a6"),Color("#aab5bf")][variant]
 				var painted: bool = VEHICLES.has(kind) and original.albedo_texture!=null and original.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
-				var key: Array = [original,variant,painted,parked]
+				var is_wheel: bool = "wheel" in String(part.name).to_lower()
+				var key: Array = [original,variant,painted,parked,is_wheel]
 				if painted:
 					if not muted_materials.has(key):
 						var illustrated = ShaderMaterial.new()
@@ -144,6 +153,7 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 						illustrated.set_shader_parameter("paint_tone",original.albedo_color*tone)
 						illustrated.set_shader_parameter("wear_phase",float(variant)*0.173)
 						illustrated.set_shader_parameter("abandonment",0.80 if parked else 0.0)
+						illustrated.set_shader_parameter("wheel_surface",is_wheel)
 						muted_materials[key] = illustrated
 					part.set_surface_override_material(i,muted_materials[key])
 					continue
@@ -154,9 +164,10 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 					muted_materials[key] = material
 				part.set_surface_override_material(i,muted_materials[key])
 	if VEHICLES.has(kind):
-		set_meta("vehicle_mesh_revision",14)
+		set_meta("vehicle_mesh_revision",16)
+		set_meta("vehicle_source",alternate_name if not alternate_name.is_empty() else "apocalypse/"+kind)
 		set_meta("authored_vehicle",kind)
-		if parked and kind=="sports" and variant>=2:
+		if parked and kind=="sports" and variant==2:
 			realistic_visual = Realistic.fit(self,"covered_car",size)
 			if realistic_visual!=null:
 				replacement_parts.assign(render_parts)

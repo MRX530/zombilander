@@ -331,6 +331,9 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 func architectural_window(id: String,at: Vector3,extent: Vector2) -> void:
 	var first: int = get_child_count()
 	make_window(id,at)
+	var cutaway := Node3D.new()
+	cutaway.name = "FrontCutaway_"+id
+	var foreground: Array[MeshInstance3D] = []
 	for i in range(first,get_child_count()):
 		var node := get_child(i) as MeshInstance3D
 		if node==null: continue
@@ -338,7 +341,16 @@ func architectural_window(id: String,at: Vector3,extent: Vector2) -> void:
 		# Mirror the existing rear-facing visual into the facade-facing cutaway.
 		node.position = at+Vector3(offset.x*extent.x/1.17,offset.y if node.position.y<0.1 else offset.y*extent.y/0.45,-offset.z)
 		if node.position.y>=0.1: node.scale = Vector3(extent.x/1.17,extent.y/0.45,1)
+		if node.position.y>=0.1: foreground.append(node)
+	add_child(cutaway)
+	# The canonical indoor camera is on the front side: never draw tall window
+	# geometry in that cutaway. Keep ground shards and fixture state independent.
+	for node in foreground: node.reparent(cutaway)
+	cutaway.hide()
 	fixture_nodes[id].width = extent.x
+	fixture_nodes[id].cutaway = cutaway
+	var sill := box(Vector3(at.x,0.71 if floor_id==0 else 1.11,at.z),Vector3(extent.x,0.035,0.22),Color("#777367"),false)
+	sill.set_meta("front_window_sill",true)
 
 func entry_point() -> Vector2:
 	return Vector2(0,room_depth*0.5-0.65)

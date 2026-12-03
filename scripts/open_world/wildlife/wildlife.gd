@@ -5,7 +5,7 @@ const Visual = preload("res://scripts/open_world/wildlife/animal_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const INTERVAL: float = 0.20
 const LIMIT: int = 12
-const SPECIES = ["dog","chicken","pig"]
+const SPECIES = ["dog","chicken","chicken"] # preserve old seed slots; pig replaced by poultry
 var animals: Dictionary = {}
 var visuals: Dictionary = {}
 var pool: Array[Node3D] = []
@@ -37,8 +37,9 @@ func sync(terrain,routes) -> void:
 		var rng = RandomNumberGenerator.new()
 		rng.seed = hash([seed_value,cell.x,cell.y,0xa719])
 		if rng.randf()>0.66: continue
-		var kind: String = SPECIES[rng.randi_range(0,2)]
-		var count: int = 2 if kind=="chicken" else 1
+		var species_slot: int = rng.randi_range(0,SPECIES.size()-1)
+		var kind: String = SPECIES[species_slot]
+		var count: int = 2 if species_slot==1 else 1
 		for i in range(count):
 			if animals.size()>=LIMIT: break
 			var id: String = "animal:%d:%d:%d" % [cell.x,cell.y,i]

@@ -40,7 +40,7 @@ func run() -> void:
 				fitted.free()
 		var covered = Roadside.new()
 		root.add_child(covered)
-		covered.make_vehicle("sports",VehicleMesh.SIZES.sports,3,true)
+		covered.make_vehicle("sports",VehicleMesh.SIZES.sports,2,true)
 		check(is_instance_valid(covered.realistic_visual) and covered.get_meta("realistic_replacement","")=="covered_car","parked variant uses authored car")
 		if is_instance_valid(covered.realistic_visual):
 			check(covered.realistic_visual.visible and not covered.render_parts[0].visible,"exclusive initial detail")
@@ -71,7 +71,7 @@ func run() -> void:
 		root.add_child(car)
 		var dims: Vector3 = VehicleMesh.SIZES[kind]
 		car.make_vehicle(kind,dims,0)
-		check(car.get_meta("vehicle_mesh_revision",0)==14 and car.get_meta("authored_vehicle","")==kind and not car.render_parts.is_empty(),"complete authored vehicle "+kind)
+		check(car.get_meta("vehicle_mesh_revision",0)==16 and car.get_meta("authored_vehicle","")==kind and not car.render_parts.is_empty(),"complete authored vehicle "+kind)
 		var bounds := AABB()
 		var found: bool = false
 		var triangles: int = 0
@@ -99,7 +99,7 @@ func run() -> void:
 			var car = Roadside.new()
 			root.add_child(car)
 			car.make_vehicle(kind,Vector3(2,2,5),3,true)
-			check(car.get_meta("vehicle_mesh_revision",0)==14 and not car.render_parts.is_empty(),"parked detailed vehicle "+kind)
+			check(car.get_meta("vehicle_mesh_revision",0)==16 and not car.render_parts.is_empty(),"parked detailed vehicle "+kind)
 			car.set_detail(2)
 			for part in car.near_details: check(not part.visible,"wreck detail culled")
 			car.free()
