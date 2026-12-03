@@ -317,7 +317,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX10-desktop-hud","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX11-contact-and-atmosphere","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -593,6 +593,7 @@ func _physics_process(delta: float) -> void:
 		visual_fx.refresh_contacts(player,zombies.actors,human_visuals.actors,wildlife.visuals,presenter)
 		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,travel,sprinting)
+	visual_fx.update_player_contact(player,presenter,not driving)
 	visual_fx.step(delta)
 	profile_mark = capture.mark("ambient_effects",profile_mark)
 	# Face the actual travel vector while moving; mouse aim remains independent
@@ -808,7 +809,8 @@ func resolve_melee(pos: Vector2) -> void:
 	ambience.play_effect("hit")
 	var at: Vector2 = hit_info.position
 	var local_hit: Vector2 = presenter.origin.to_local(at)
-	visual_fx.burst(Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y),true)
+	var hit_at = Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y)
+	visual_fx.burst(hit_at,true,hit_at-player.position)
 	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed))
 
 func update_view() -> void:
@@ -819,10 +821,11 @@ func update_view() -> void:
 	var daylight: float = Conditions.daylight(hour)
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
 	var attenuation: float = [1.0,0.82,0.60,0.42][weather]
-	sun.light_energy = lerpf(0.13,1.32,daylight)*attenuation
+	sun.rotation_degrees = Conditions.sun_rotation(hour)
+	sun.light_energy = lerpf(0.12,1.42,daylight)*attenuation
 	sun.light_color = Conditions.sun_color(hour,weather)
 	environment.ambient_light_color = Conditions.ambient_color(hour,weather)
-	environment.ambient_light_energy = lerpf(0.29,0.43,daylight)*lerpf(0.84,1.0,attenuation)
+	environment.ambient_light_energy = lerpf(0.27,0.39,daylight)*lerpf(0.92,1.0,attenuation)
 	environment.background_color = Conditions.sky(hour,weather)
 	environment.fog_light_color = environment.background_color
 	environment.fog_density = Conditions.fog_density(hour,weather)

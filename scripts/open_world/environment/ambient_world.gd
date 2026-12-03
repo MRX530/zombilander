@@ -68,8 +68,11 @@ func step(delta: float,player: Vector3,world_pos: Vector2,presenter,hour: float,
 	var night: bool = hour<6.0 or hour>=19.0
 	audio.ambience(night,weather,delta)
 	step_distance += maxf(0.0,travel)
-	if step_distance>=1.45:
-		step_distance = fmod(step_distance,1.45)
+	# Walking has shorter steps than a sprint. Audio tracks actual distance,
+	# independent of physics frame rate; no AI noise event is generated.
+	var step_length: float = 0.78 if running else 0.60
+	if step_distance>=step_length:
+		step_distance = fmod(step_distance,step_length)
 		audio.play_at("step",player,-19.0 if running else -24.0)
 	nature_clock -= delta
 	if nature_clock<=0.0:

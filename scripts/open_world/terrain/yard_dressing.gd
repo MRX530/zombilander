@@ -6,6 +6,7 @@ const MeshBuilder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const MAX_ACCENTS: int = 18
 const MAX_MARKS: int = 24
+const MAX_CONTACT_MARKS: int = 18
 const TYPES: Array[String] = ["crate","cinder","trash","pallet","tires"]
 static var mark_material: StandardMaterial3D
 var records: Array[Dictionary] = []
@@ -108,13 +109,31 @@ func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Ar
 		batch.multimesh = mm
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
-	if not marks.is_empty(): build_marks(origin,field)
+	# Additional contact occlusion for static structures and parked vehicles.
+	# Shares the existing flat detail mesh; no extra draw batch per chunk.
+	var contact_marks: Array[Dictionary] = []
+	for building in buildings:
+		if contact_marks.size()>=MAX_CONTACT_MARKS: break
+		var half: Vector2 = building.footprint*0.5
+		var front: Vector2 = building.facing
+		var side: Vector2 = Vector2(-front.y,front.x)
+		var depth: float = half.x if absf(front.x)>0.5 else half.y
+		var width: float = half.y if absf(front.x)>0.5 else half.x
+		for sign_value in [-1.0,1.0]:
+			if contact_marks.size()>=MAX_CONTACT_MARKS: break
+			contact_marks.append({"position":building.position+side*float(sign_value)*(width+0.08),"axis":front,"size":Vector2(0.52,depth+0.20),"tone":Color(0.035,0.045,0.035,0.42)})
+	for prop in props:
+		if contact_marks.size()>=MAX_CONTACT_MARKS: break
+		if not prop.kind in ["pickup","sports","truck","dumpster","barrel"]: continue
+		var axis = Vector2(sin(float(prop.yaw)),cos(float(prop.yaw)))
+		contact_marks.append({"position":prop.position,"axis":axis,"size":Vector2(float(prop.size.x)*0.64,float(prop.size.z)*0.56),"tone":Color(0.035,0.045,0.035,0.54)})
+	if not marks.is_empty() or not contact_marks.is_empty(): build_marks(origin,field,contact_marks)
 
 func mark_vertex(st: SurfaceTool,origin: Vector2,field,p: Vector2,tone: Color) -> void:
 	st.set_color(tone)
 	st.add_vertex(Vector3(p.x-origin.x,surface_height(field,p)+0.04,p.y-origin.y))
 
-func build_marks(origin: Vector2,field) -> void:
+func build_marks(origin: Vector2,field,contacts: Array[Dictionary] = []) -> void:
 	if mark_material==null:
 		mark_material = StandardMaterial3D.new()
 		mark_material.vertex_color_use_as_albedo = true
@@ -124,7 +143,9 @@ func build_marks(origin: Vector2,field) -> void:
 		mark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for record in marks:
+	var all_marks: Array[Dictionary] = marks.duplicate()
+	all_marks.append_array(contacts)
+	for record in all_marks:
 		var p: Vector2 = record.position
 		var forward: Vector2 = record.axis.normalized()
 		var side = Vector2(-forward.y,forward.x)
@@ -136,9 +157,19 @@ func build_marks(origin: Vector2,field) -> void:
 			var b: float = TAU*float(i+1)/12.0
 			var q: Vector2 = p+side*cos(a)*size.x+forward*sin(a)*size.y
 			var r: Vector2 = p+side*cos(b)*size.x+forward*sin(b)*size.y
+			# Two radial bands follow the terrain more closely than one large fan.
+			var qm: Vector2 = p.lerp(q,0.5)
+			var rm: Vector2 = p.lerp(r,0.5)
+			var mid: Color = tone.lerp(edge,0.36)
 			mark_vertex(st,origin,field,p,tone)
+			mark_vertex(st,origin,field,qm,mid)
+			mark_vertex(st,origin,field,rm,mid)
+			mark_vertex(st,origin,field,qm,mid)
 			mark_vertex(st,origin,field,q,edge)
 			mark_vertex(st,origin,field,r,edge)
+			mark_vertex(st,origin,field,qm,mid)
+			mark_vertex(st,origin,field,r,edge)
+			mark_vertex(st,origin,field,rm,mid)
 	st.generate_normals()
 	var visual = MeshInstance3D.new()
 	visual.mesh = st.commit()

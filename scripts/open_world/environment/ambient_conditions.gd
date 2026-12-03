@@ -27,6 +27,14 @@ static func ambient_color(hour: float,weather: int) -> Color:
 	var color: Color = Color("#849ab7").lerp(Color("#bccbd4"),daylight(hour))
 	return color.lerp(Color("#a3afbc"),0.45 if weather>=2 else 0.0)
 
+## Continuous directional light: long morning/evening shadows, overhead
+## daylight and a soft, cool night. Presentation only, no clock changes.
+static func sun_rotation(hour: float) -> Vector3:
+	var t: float = clampf((hour-6.0)/12.0,0.0,1.0)
+	var elevation: float = lerpf(24.0,58.0,sin(t*PI))
+	if hour<6.0 or hour>18.0: return Vector3(-42.0,-125.0,0.0)
+	return Vector3(-elevation,lerpf(-112.0,37.0,t),0.0)
+
 static func wetness(weather: int) -> float:
 	return [0.0,0.0,0.65,1.0][clampi(weather,0,3)]
 
