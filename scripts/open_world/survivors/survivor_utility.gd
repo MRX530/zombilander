@@ -25,9 +25,11 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 	# Safety override preserves live combat semantics until AI07.
 	if threat.is_finite() and p.distance_squared_to(threat)<81.0:
 		return Legacy.choose(actor,threat,allies,supplies,assignment,hour)
+	if not assignment.is_empty():
+		return Routine.choose(actor,assignment,hour,supplies)
 	var options: Array[Dictionary] = []
-	var home: Vector2 = assignment.get("home",actor.home)
-	var job: String = assignment.get("job",actor.role)
+	var home: Vector2 = actor.home
+	var job: String = actor.role
 	var night: bool = hour>=20.0 or hour<6.0
 	var guard_shift: bool = job=="guard" and night
 	var fatigue: float = clampf(float(actor.fatigue)/100.0,0.0,1.0)
@@ -42,18 +44,11 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 	offer(options,{"task":"rest","goal":home},rest_score)
 	# Routine action preserves existing guard shifts and assigned locations.
 	var routine: Dictionary
-	if assignment.is_empty():
-		if actor.task=="patrol" and p.distance_squared_to(actor.goal)>0.49:
-			routine = {"task":"patrol","goal":actor.goal}
-		else:
-			var angle: float = float(posmod(hash([actor.id,int(actor.clock/4.0)]),360))*PI/180.0
-			routine = {"task":"patrol","goal":home+Vector2.from_angle(angle)*6.0}
-	elif job=="guard":
-		var bounds: Rect2 = assignment.bounds.grow(1.5)
-		var corners: Array[Vector2] = [bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]
-		routine = {"task":"patrol","goal":corners[posmod(hash(actor.id)+floori(float(actor.clock)/12.0),4)]}
+	if actor.task=="patrol" and p.distance_squared_to(actor.goal)>0.49:
+		routine = {"task":"patrol","goal":actor.goal}
 	else:
-		routine = {"task":"patrol","goal":home}
+		var angle: float = float(posmod(hash([actor.id,int(actor.clock/4.0)]),360))*PI/180.0
+		routine = {"task":"patrol","goal":home+Vector2.from_angle(angle)*6.0}
 	var duty: float = 0.26+0.10*courage+(0.13 if job=="guard" else 0.0)
 	if night and not guard_shift: duty -= 0.12
 	offer(options,routine,duty)
@@ -69,7 +64,7 @@ static func choose(actor: Dictionary,threat: Vector2,allies: int,supplies: Suppl
 		var score: float = (0.22 if stock==0 else 0.12)+need*need*0.80+(0.12 if reserve else 0.0)-travel_penalty
 		if stock==0 and need>=0.85: score += 0.20
 		offer(options,{"task":"scavenge","goal":goal,"resource":resource,"site":site},score)
-	if not trade.is_empty() and assignment.is_empty():
+	if not trade.is_empty():
 		var deficit: float = thirst if actor.water==0 else hunger
 		offer(options,trade,0.25+deficit*0.60-minf(0.16,p.distance_to(trade.goal)*0.012))
 	# Critical exhaustion takes precedence except for live danger above.

@@ -6,11 +6,13 @@ var nodes: Dictionary = {}
 var levels: Dictionary = {}
 var module_keys: Dictionary = {}
 var terrain: TerrainPresenter
+var lantern_material: StandardMaterial3D
 
 func setup(value: TerrainPresenter) -> void:
 	terrain = value
 
-func sync(model: Survival,supplies: Supplies) -> void:
+func sync(model: Survival,supplies: Supplies,hour: float = 12.0) -> void:
+	var lit := hour>=18.0 or hour<6.0
 	for id in nodes.keys():
 		if not supplies.active.has(id) or not model.refuge.camps.has(id):
 			var node: Node3D = nodes[id]
@@ -38,9 +40,24 @@ func sync(model: Survival,supplies: Supplies) -> void:
 				add_box(node,Vector3(0.7,0.45,0),Vector3(0.12,0.9,1.65),Color("#81705b"))
 			for module in modules:
 				add_module(node,module)
+			var lantern := MeshInstance3D.new()
+			var glass := SphereMesh.new()
+			glass.radius = 0.105
+			glass.height = 0.21
+			lantern.mesh = glass
+			if lantern_material==null:
+				lantern_material = StandardMaterial3D.new()
+				lantern_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				lantern_material.albedo_color = Color("#ffba63")
+			lantern.material_override = lantern_material
+			lantern.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lantern.position = Vector3(0.35,0.82,-0.5)
+			node.add_child(lantern)
+			node.set_meta("lantern",lantern)
 			nodes[id] = node
 			levels[id] = level
 			module_keys[id] = signature
+		nodes[id].get_meta("lantern").visible = lit
 		var p: Vector2 = supplies.active[id].position
 		var local: Vector2 = terrain.origin.to_local(p)
 		nodes[id].position = Vector3(local.x,terrain.field.height_at(p.x,p.y),local.y)

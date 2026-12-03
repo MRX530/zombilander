@@ -368,7 +368,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 				var trade: Dictionary = factions.trade_goal(actor,active,entity_index.query(p,10.0))
 				if not trade.is_empty(): decision = trade
 			if profiler!=null: timing = profiler.mark("ai.human.trade_search",timing)
-			if functional_jobs and threat.is_empty() and not assignment.is_empty():
+			if functional_jobs and threat.is_empty() and not assignment.is_empty() and decision.task not in ["rest","return_home"]:
 				var job_trade: Dictionary = {}
 				if assignment.job=="merchant": job_trade = factions.trade_goal(actor,active,entity_index.query(p,10.0))
 				var group_plan: Dictionary = strategy.for_actor(actor,assignment) if collective else {}
@@ -395,6 +395,8 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 			decision.goal = active[decision.partner].position
 		actor.task = decision.task
 		actor.goal = decision.goal
+		if not assignment.is_empty() and actor.task in ["patrol","watch","inspect"] and not available.has(Grid.cell_at(actor.goal)):
+			actor.goal = assignment.home
 		if actor.task!="fight": pending_strikes.erase(id)
 		if cooperative and actor.task=="assist" and active.has(decision.patient) and p.distance_squared_to(actor.goal)<=4.0 and (not line.is_valid() or bool(line.call(p,actor.goal))):
 			if Decisions.aid(actor,active[decision.patient],str(assignment.get("job",actor.role))):
@@ -404,7 +406,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		elif functional_jobs and actor.task=="deliver" and p.distance_squared_to(actor.goal)<1.0:
 			jobs.deliver(actor,decision,supplies)
 			if stagger: scheduler.remove(id)
-		elif functional_jobs and actor.task=="inspect" and p.distance_squared_to(actor.goal)<1.0:
+		elif functional_jobs and actor.task=="inspect" and p.distance_squared_to(decision.goal)<1.0:
 			jobs.inspect(actor)
 			if stagger: scheduler.remove(id)
 		elif functional_jobs and actor.task=="watch" and p.distance_squared_to(actor.goal)<0.49:

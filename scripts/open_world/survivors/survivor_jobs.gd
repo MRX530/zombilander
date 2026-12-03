@@ -1,4 +1,5 @@
 extends RefCounted
+const Routine = preload("res://scripts/open_world/survivors/resident_routine.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
 const MAX_STOCK: int = 12
 var deliveries: int = 0
@@ -15,8 +16,7 @@ func choose(actor: Dictionary,assignment: Dictionary,supplies: Supplies,trade: D
 	var job: String = assignment.job
 	var home: String = assignment.building
 	if not supplies.active.has(home): return {}
-	var night: bool = hour>=20.0 or hour<6.0
-	if night and job!="guard": return {}
+	if Routine.off_duty(hour,job): return {}
 	if job=="guard" and group_plan.get("priority","")=="defense":
 		var warning: Vector2 = group_plan.goal
 		# Move to a nearby observation point, not blindly to the reported enemy.
@@ -44,12 +44,9 @@ func choose(actor: Dictionary,assignment: Dictionary,supplies: Supplies,trade: D
 				if source!="": return {"task":"scavenge","goal":supplies.active[source].position,"site":source,"resource":resource}
 	if float(actor.clock)<float(next_work.get(actor.id,0.0)): return {}
 	if job=="worker":
-		return {"task":"inspect","goal":supplies.active[home].position,"site":home}
+		return {"task":"inspect","goal":supplies.active[home].get("work_position",supplies.active[home].position),"site":home}
 	if job=="guard":
-		var bounds: Rect2 = assignment.bounds.grow(1.5)
-		var corners: Array[Vector2] = [bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]
-		var i: int = posmod(hash(actor.id)+floori(float(actor.clock)/8.0),4)
-		return {"task":"watch","goal":corners[i]}
+		return {"task":"watch","goal":Routine.patrol_point(actor,assignment)}
 	return {}
 
 func deliver(actor: Dictionary,decision: Dictionary,supplies: Supplies) -> bool:

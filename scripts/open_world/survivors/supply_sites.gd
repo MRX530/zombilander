@@ -26,7 +26,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 					var levels: Dictionary = SPECIALTY_STOCK.get(interior_kind,{})
 					for item in levels: stores[id][item] += levels[item]
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"cell":cell,"kind":building.kind,"interior_kind":interior_kind}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing

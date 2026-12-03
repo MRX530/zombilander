@@ -3,6 +3,7 @@ const Roster = preload("res://scripts/open_world/survivors/settlement_residents.
 const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const World = preload("res://scripts/open_world/chunk_world.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
+const Utility = preload("res://scripts/open_world/survivors/survivor_utility.gd")
 const Decisions = preload("res://scripts/open_world/survivors/survivor_decisions.gd")
 const Clock = preload("res://scripts/open_world/simulation/world_clock.gd")
 const Sim = preload("res://scripts/open_world/simulation/global_simulation.gd")
@@ -103,6 +104,33 @@ func run() -> void:
 	check(day.task=="patrol" and evening.goal==r.home and night.task=="rest","day, evening and night schedules")
 	r.job = "guard"
 	check(Decisions.choose(actor,Vector2.INF,0,humans.supplies,r,clock.hour()).task=="patrol","night guard patrol")
+	# The weighted production decision path follows the same shift as the
+	# regular simulation path, including departure and the trip back.
+	r.job = "merchant"
+	var work: Vector2 = r.home+Vector2(2.6,0)
+	humans.supplies.active[r.building]["work_position"] = work
+	check(Utility.choose(actor,Vector2.INF,0,humans.supplies,r,10.0,{}).goal==work,"worker walks to the daytime frontage")
+	check(Utility.choose(actor,Vector2.INF,0,humans.supplies,r,19.0,{}).task=="return_home","weighted decisions return at dusk")
+	check(Utility.choose(actor,Vector2.INF,0,humans.supplies,r,22.0,{}).task=="rest","weighted decisions rest overnight")
+	check(humans.jobs.choose(actor,r,humans.supplies,{"task":"trade","goal":work},19.0).is_empty(),"trade cannot override the trip home")
+	var patrol: Dictionary = Utility.choose(actor,Vector2.INF,0,humans.supplies,r.merged({"job":"guard"},true),22.0,{})
+	check(patrol.task=="patrol" and r.home.distance_to(patrol.goal)<9.0,"night watch stays near its post")
+	var fixture = World.new(194,1)
+	fixture.load_cell(Vector2i.ZERO)
+	fixture.active[Vector2i.ZERO].zombies.clear()
+	var local = Humans.new(194)
+	var worker_id := "test:shift"
+	var home := Vector2(12,12)
+	var resident: Dictionary = r.merged({"home":home,"building":"test:site","job":"merchant"},true)
+	var worker: Dictionary = actor.duplicate(true)
+	worker.merge({"id":worker_id,"position":home,"home":home,"goal":home},true)
+	local.active[worker_id] = worker
+	local.resident_assignments[worker_id] = resident
+	local.supplies.active[resident.building] = {"position":home,"work_position":home+Vector2(2.6,0)}
+	local.step(fixture,fixture.active,{"hour":10.0,"utility_decisions":true,"functional_jobs":true},0.25)
+	var departed: Vector2 = worker.position
+	local.step(fixture,fixture.active,{"hour":19.0,"utility_decisions":true,"functional_jobs":true},0.25)
+	check(departed.x>home.x and worker.position==home and worker.task=="return_home","live worker moves out and heads back on clock change")
 	var start: int = humans.roster.builds
 	for i in range(20): humans.sync(world,world.active)
 	check(humans.roster.builds==start,"unchanged streaming set does not query catalog")

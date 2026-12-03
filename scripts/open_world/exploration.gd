@@ -572,7 +572,7 @@ func _physics_process(delta: float) -> void:
 	if simulation_debt>=SIMULATION_INTERVAL:
 		var dt: float = minf(simulation_debt,0.15)
 		simulation_debt -= dt
-		camp_visuals.sync(survival,humans.supplies)
+		camp_visuals.sync(survival,humans.supplies,global_sim.clock.hour())
 		profile_mark = capture.mark("camp_visuals",profile_mark)
 		context["distance_lod"] = true
 		context["focus"] = pos

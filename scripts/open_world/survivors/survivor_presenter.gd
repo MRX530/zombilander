@@ -3,6 +3,10 @@ const Visual = preload("res://scripts/character_visual.gd")
 const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 const Population = preload("res://scripts/open_world/survivors/survivor_population.gd")
 const TerrainPresenter = preload("res://scripts/open_world/terrain/chunk_presenter.gd")
+const ACTIVITY := {"return_home":"Volviendo al refugio","scavenge":"Buscando suministros",
+	"inspect":"Trabajando","watch":"Vigilando","trade":"Comerciando","assist":"Atendiendo a un aliado",
+	"deliver":"Repartiendo suministros","flee":"Huyendo","fight":"Defendiéndose"}
+const DAY_DUTY := {"worker":"Trabajando","merchant":"Atendiendo el comercio","medic":"De guardia médica","guard":"Patrullando"}
 var actors: Dictionary = {}
 var pool: Array[Node3D] = []
 var capacity: int = 10
@@ -24,8 +28,11 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		if a.distance!=b.distance: return a.distance<b.distance
 		return a.id<b.id)
 	var wanted: Dictionary = {}
+	var labeled: Dictionary = {}
 	for i in range(mini(capacity,candidates.size())):
 		wanted[candidates[i].id] = true
+	for i in range(mini(3,candidates.size())):
+		if candidates[i].distance<=64.0: labeled[candidates[i].id] = true
 	for id in actors.keys():
 		if not wanted.has(id):
 			var node: Node3D = actors[id]
@@ -65,6 +72,14 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				var visual = Visual.new()
 				body.add_child(visual)
 				visual.configure(false,variant)
+				var activity := Label3D.new()
+				activity.position.y = 2.05
+				activity.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				activity.font_size = 24
+				activity.pixel_size = 0.006
+				activity.modulate = Color("#f0e7ca")
+				activity.hide()
+				body.add_child(activity)
 			body.position = at
 			var initial_yaw: float = atan2(-actor.facing.x,-actor.facing.y)
 			body.rotation.y = initial_yaw
@@ -78,6 +93,12 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		var previous: Vector3 = body.get_meta("target_position",at)
 		var moving: bool = previous.distance_to(at)>0.005
 		body.set_meta("target_position",at)
+		var activity: Label3D = body.get_child(1)
+		var resident: Dictionary = population.resident_assignments.get(id,{})
+		activity.visible = labeled.has(id) and not resident.is_empty()
+		if activity.visible:
+			var resting: bool = actor.task=="rest"
+			activity.text = ("Descansando" if p.distance_squared_to(actor.goal)<1.0 else "Volviendo al refugio") if resting else ACTIVITY.get(actor.task,DAY_DUTY.get(resident.job,"En el refugio"))
 		var facing: Vector2 = actor.facing
 		body.set_meta("target_yaw",atan2(-facing.x,-facing.y))
 		if body.position.distance_to(at)>3.0: body.position = at
