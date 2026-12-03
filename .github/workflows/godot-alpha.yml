@@ -355,6 +355,21 @@ jobs:
           mkdir -p build/evidence/int1906
           timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_interior_play.gd -- --output="$PWD/build/evidence/int1906" 2>&1 | tee build/evidence/int1906/play.log
           if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1906/play.log; then exit 1; fi
+      - name: Test ART02 domestic yard placement and navigation
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art02
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_residential_yards.gd 2>&1 | tee build/evidence/art02/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art02/geometry.log; then exit 1; fi
+      - name: Test ART02 graphical domestic yards
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art02/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_yard_play.gd -- --output="$PWD/build/evidence/art02/graphical" 2>&1 | tee build/evidence/art02/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/art02/play.log; then exit 1; fi
+          test -s build/evidence/art02/graphical/yard.png
       - name: Test ART01 residential roof geometry and collision invariants
         run: |
           set -o pipefail

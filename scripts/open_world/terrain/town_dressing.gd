@@ -1,5 +1,6 @@
 extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const ResidentialYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
 const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
@@ -66,9 +67,6 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			var curb: float = roads.centerline(1,0,door.x)+signf(door.y-roads.centerline(1,0,door.x))*5.5
 			if absf(curb-door.y)>0.35:
 				path(chunk,field,origin,door.x,minf(curb,door.y),maxf(curb,door.y),1.15)
-		if descriptor.kind=="house":
-			var back: Vector2 = descriptor.yard
-			if back.is_finite(): yard(chunk,field,origin,back,descriptor.facing)
 		if descriptor.kind in ["shop","church"]:
 			var front: Vector2 = descriptor.facing
 			var ground_position: Vector2 = descriptor.position+front*(float(descriptor.door_depth)+0.08)
@@ -79,6 +77,10 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			sign.position = Vector3(ground_position.x-origin.x,float(descriptor.floor_y)+2.80,ground_position.y-origin.y)
 			sign.rotation.y = descriptor.yaw
 			chunk.add_child(sign)
+
+	for area in ResidentialYards.patios(cell,data,roads):
+		surface(chunk,field,origin,area,Color("#928a78"),0.058)
+	ResidentialYards.decorate(chunk,cell,data,field,roads)
 
 static func paving_material(tint: Color) -> Material:
 	if paving_cache.has(tint): return paving_cache[tint]
@@ -100,10 +102,16 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	rng.seed = hash([seed_value,cell,0x1905])
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	var park: Dictionary = data.plaza
+	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
+	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
 	for i in range(196):
 		var p: Vector2 = origin+Vector2((float(i%14)+rng.randf_range(0.15,0.85))*32.0/14.0,(float(i/14)+rng.randf_range(0.15,0.85))*32.0/14.0)
 		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
 		if cell.x==1 and absf(p.x-48.0)<2.1: continue
+		var occupied: bool = false
+		for area in paved:
+			if area.grow(0.18).has_point(p): occupied = true
+		if occupied: continue
 		var in_bed: bool = false
 		if not park.is_empty():
 			var relative: Vector2 = p-park.position
@@ -171,25 +179,6 @@ static func add_surface(chunk: Node3D,mesh: ImmediateMesh) -> void:
 	node.mesh = mesh
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
-
-static func yard(chunk: Node3D,field: Heights,origin: Vector2,center: Vector2,front: Vector2) -> void:
-	var side := Vector2(front.y,-front.x)
-	var angle := atan2(front.x,front.y)
-	var tile := Rect2(origin,Vector2.ONE*Grid.CHUNK_SIZE).grow(-0.3)
-	for index in range(7):
-		var at := center+side*(float(index)-3.0)*0.61
-		if tile.has_point(at): block(chunk,field,origin,at,Vector3(0.08,0.82,0.09),0.41,Color("#8b8061"),angle)
-	for h in [0.28,0.63]:
-		for index in range(6):
-			var at := center+side*(float(index)-2.5)*0.61
-			if tile.has_point(at+side*0.31) and tile.has_point(at-side*0.31):
-				block(chunk,field,origin,at,Vector3(0.62,0.08,0.08),h,Color("#756b51"),angle)
-	var line_at := center+front*0.94
-	if tile.has_point(line_at+side*1.15) and tile.has_point(line_at-side*1.15):
-		for sign_value in [-1,1]:
-			block(chunk,field,origin,line_at+side*1.10*sign_value,Vector3(0.07,1.75,0.07),0.875,Color("#7c6b50"))
-		block(chunk,field,origin,line_at,Vector3(2.20,0.028,0.028),1.66,Color("#625b48"),angle)
-		block(chunk,field,origin,line_at,Vector3(0.74,0.52,0.04),1.42,Color("#c9b992"),angle)
 
 static func fixture_collision(chunk: Node3D,field: Heights,origin: Vector2,at: Vector2,size: Vector3,height: float) -> void:
 	var body := StaticBody3D.new()
