@@ -72,6 +72,16 @@ func run() -> void:
 	t.end(4)
 	check(not t.run_held,"release sprint")
 	check(scene.survival_hud.toggle.icon!=null,"backpack icon")
+	var hud = scene.survival_hud
+	check(hud.vitals.size()==5 and is_equal_approx(hud.vitals.hp.value,scene.health),"five live survival gauges")
+	if not hud.mobile_mode:
+		check(hud.quick_buttons.size()==5 and hud.minimap!=null,"desktop quickbar and map")
+		hud.refresh(scene.survival,"",{},0.0)
+		check(hud.quick_buttons.food.disabled==(scene.survival.inventory.count("food")==0),"quickbar uses inventory")
+		hud.refresh_map(Vector2(48,48),Vector2.UP,scene.presenter,scene.survival.refuge.camps)
+		check(hud.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"map does not intercept combat input")
+		hud.map_interior()
+		check(hud.minimap.indoors,"map interior state")
 	check(scene.status.get_parent()==scene.survival_hud.header_text and scene.status.mouse_filter==Control.MOUSE_FILTER_IGNORE,"status consolidated into non-blocking header")
 	check(scene.survival_hud.hud_column.size.x<=420.0 and scene.survival_hud.bag_scroll.follow_focus,"bounded backpack layout")
 	t.end(1)

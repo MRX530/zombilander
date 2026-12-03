@@ -317,7 +317,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX09-environment-composition","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX10-desktop-hud","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -791,7 +791,8 @@ func step_interior(delta: float) -> void:
 		touch.queue_redraw()
 		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0)
 		survival_hud.camp_actions.hide()
-		status.text = "Interior · Vida %d · %d FPS" % [int(health),Engine.get_frames_per_second()]
+		survival_hud.map_interior()
+		status.text = "Interior · %d FPS" % Engine.get_frames_per_second()
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -842,7 +843,9 @@ func update_view() -> void:
 		touch.loot_available = can_loot
 		if touch.enabled: touch.queue_redraw()
 	survival_hud.refresh(survival,site,humans.supplies.stores.get(site,{}),survival.refuge.rest_bonus(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z))))
-	status.text = "Día %d · %02d:00 · Vida %d · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),int(health),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
+	var map_position: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+	survival_hud.refresh_map(map_position,Vector2(-sin(player.rotation.y),-cos(player.rotation.y)),presenter,survival.refuge.camps)
+	status.text = "Día %d · %02d:00 · %d FPS" % [global_sim.clock.day(),int(global_sim.clock.hour()),Engine.get_frames_per_second()] if health>0.0 else "Has muerto · Carga una partida o vuelve al menú."
 
 func living_save(payload: Dictionary) -> bool:
 	return SessionSnapshot.validate_living(payload)

@@ -21,6 +21,15 @@ var loot_item: OptionButton
 var camp_actions: VBoxContainer
 var mobile_mode: bool = false
 var toggle: Button
+const LocalMap = preload("res://scripts/open_world/survival/local_minimap.gd")
+var minimap: LocalMap
+var map_panel: VBoxContainer
+var vitals: Dictionary = {}
+var vital_labels: Dictionary = {}
+var quick_bar: HBoxContainer
+var quick_buttons: Dictionary = {}
+var weapon_label: Label
+var hud_status: Label
 const ICONS = {
 	"rest":preload("res://assets/ui/open_world/rest.svg"),
 	"save":preload("res://assets/ui/open_world/save.svg"),
@@ -50,6 +59,9 @@ func _ready() -> void:
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.add_theme_color_override("font_color",Color("#d7d4bc"))
 	header_text.add_child(summary)
+	summary.hide()
+	for entry in [["hp","Vida",Color("#a9504a")],["stamina","Energía",Color("#b8a66b")],["food","Saciedad",Color("#9aa879")],["water","Hidratación",Color("#739eae")],["rest","Descanso",Color("#9691ab")]]:
+		add_vital(entry[0],entry[1],entry[2])
 	context_label = Label.new()
 	context_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -163,8 +175,96 @@ func _ready() -> void:
 		var control = item as Button
 		control.clip_text = true
 		if control.tooltip_text.is_empty(): control.tooltip_text = control.text
+	if not mobile_mode: build_desktop_hud()
 	get_viewport().size_changed.connect(layout_column)
 	layout_column()
+
+func add_vital(key: String,caption: String,tint: Color) -> void:
+	var line = HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_text.add_child(line)
+	var name_label = Label.new()
+	name_label.text = caption
+	name_label.custom_minimum_size.x = 86
+	name_label.add_theme_font_size_override("font_size",12)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(name_label)
+	var bar = ProgressBar.new()
+	bar.max_value = 100.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(70,8)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = tint
+	fill.set_corner_radius_all(2)
+	var back = StyleBoxFlat.new()
+	back.bg_color = Color("#30372f")
+	back.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("fill",fill)
+	bar.add_theme_stylebox_override("background",back)
+	line.add_child(bar)
+	var value = Label.new()
+	value.custom_minimum_size.x = 30
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.add_theme_font_size_override("font_size",12)
+	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(value)
+	vitals[key] = bar
+	vital_labels[key] = value
+
+func build_desktop_hud() -> void:
+	map_panel = VBoxContainer.new()
+	map_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_panel.add_theme_constant_override("separation",3)
+	add_child(map_panel)
+	minimap = LocalMap.new()
+	map_panel.add_child(minimap)
+	var caption = Label.new()
+	caption.text = "ENTORNO LOCAL · 84 m"
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.add_theme_font_size_override("font_size",11)
+	caption.add_theme_color_override("font_color",Color("#dfdfc9"))
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_panel.add_child(caption)
+	var quick_panel = PanelContainer.new()
+	quick_panel.name = "QuickAccess"
+	quick_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quick_panel.add_theme_stylebox_override("panel",panel_style(Color(0.075,0.10,0.09,0.91)))
+	add_child(quick_panel)
+	var column = VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quick_panel.add_child(column)
+	weapon_label = Label.new()
+	weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	weapon_label.add_theme_font_size_override("font_size",13)
+	weapon_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(weapon_label)
+	quick_bar = HBoxContainer.new()
+	quick_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quick_bar.add_theme_constant_override("separation",5)
+	column.add_child(quick_bar)
+	for entry in [["food","1","Comer"],["water","2","Beber"],["bandage","3","Venda"],["craft_bandage","4","Fabricar venda"],["craft_bat","5","Reforzar bate"]]:
+		var action: String = entry[0]
+		var button = Button.new()
+		button.custom_minimum_size = Vector2(90,42)
+		button.focus_mode = Control.FOCUS_NONE
+		button.tooltip_text = entry[2]
+		button.add_theme_font_size_override("font_size",12)
+		button.add_theme_stylebox_override("normal",panel_style(Color("#29382e")))
+		button.add_theme_stylebox_override("hover",panel_style(Color("#41513b")))
+		button.add_theme_stylebox_override("disabled",panel_style(Color("#262c27")))
+		button.pressed.connect(func(): action_requested.emit(action))
+		quick_bar.add_child(button)
+		quick_buttons[action] = button
+	bag.visibility_changed.connect(layout_column)
+
+func refresh_map(at: Vector2,facing: Vector2,presenter,camps: Dictionary) -> void:
+	if is_instance_valid(minimap) and map_panel.visible: minimap.refresh(at,facing,presenter,camps)
+
+func map_interior() -> void:
+	if is_instance_valid(minimap): minimap.set_indoor()
 
 static func panel_style(tint: Color) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
@@ -179,16 +279,24 @@ static func panel_style(tint: Color) -> StyleBoxFlat:
 	return style
 
 func attach_status(status: Label) -> void:
+	hud_status = status
 	status.reparent(header_text,false)
 	header_text.move_child(status,0)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color",Color("#f3e8d1"))
-	status.add_theme_font_size_override("font_size",18)
+	status.add_theme_font_size_override("font_size",15)
 
 func layout_column() -> void:
 	var available: Vector2 = get_viewport_rect().size
-	hud_column.size = Vector2(minf(398.0,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
+	hud_column.size = Vector2(minf(298.0,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
+	if is_instance_valid(map_panel):
+		map_panel.visible = available.x>=740.0 and available.y>=360.0 and not bag.visible
+		map_panel.position = Vector2(available.x-180.0,12.0)
+		var panel: Control = get_node("QuickAccess")
+		panel.visible = available.x>=600.0 and available.y>=320.0 and not bag.visible
+		panel.size = panel.get_combined_minimum_size()
+		panel.position = Vector2((available.x-panel.size.x)*0.5,available.y-panel.size.y-12.0)
 
 func toggle_bag() -> void:
 	bag.visible = not bag.visible
@@ -197,6 +305,25 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float)
 	var n = model.needs
 	var inv = model.inventory
 	summary.text = "Hambre %d · Sed %d · Fatiga %d · Energía %d" % [int(n.hunger),int(n.thirst),int(n.fatigue),int(n.stamina)]
+	var values = {"hp":n.hp,"stamina":n.stamina,"food":100.0-n.hunger,"water":100.0-n.thirst,"rest":100.0-n.fatigue}
+	for key in values:
+		vitals[key].value = clampf(float(values[key]),0.0,100.0)
+		vital_labels[key].text = str(int(values[key]))
+	if is_instance_valid(quick_bar):
+		weapon_label.text = "%s · Estado %d%%" % [model.weapon_profile().label,int(model.durability[model.equipped])]
+		var food: int = inv.count("food")
+		var water: int = inv.count("water")
+		var bandage: int = inv.count("bandage")
+		quick_buttons.food.text = "1 · Comer\\n%d" % food
+		quick_buttons.water.text = "2 · Beber\\n%d" % water
+		quick_buttons.bandage.text = "3 · Venda\\n%d" % bandage
+		quick_buttons.craft_bandage.text = "4 · Fabricar\\nVenda"
+		quick_buttons.craft_bat.text = "5 · Reforzar\\nBate"
+		quick_buttons.food.disabled = food==0
+		quick_buttons.water.disabled = water==0
+		quick_buttons.bandage.disabled = bandage==0
+		quick_buttons.craft_bandage.disabled = inv.count("cloth")<2
+		quick_buttons.craft_bat.disabled = inv.count("wood")<2 or inv.count("scrap")<2 or inv.count("cloth")<1 or inv.count("reinforced_bat")>0
 	var detail: String = "Busca recursos en edificios, árboles y plantas."
 	if site!="":
 		detail = "E: recoger | R: refugio | Comida %d Agua %d Madera %d Chatarra %d Tela %d" % [int(stock.get("food",0)),int(stock.get("water",0)),int(stock.get("wood",0)),int(stock.get("scrap",0)),int(stock.get("cloth",0))]
