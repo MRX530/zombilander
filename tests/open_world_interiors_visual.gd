@@ -3,6 +3,7 @@ const Interior = preload("res://scripts/open_world/survival/interior_room.gd")
 const Furniture = preload("res://scripts/open_world/survival/interior_furniture.gd")
 const State = preload("res://scripts/open_world/survival/interior_state.gd")
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
+const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -87,6 +88,41 @@ func run() -> void:
 					check(signature[slot].position==Variation.point(baseline[slot].position,1),"mirrored slot "+slot)
 			for slot in baseline: check(signature.has(slot) and signature[slot].items==baseline[slot].items,"preserved loot identity "+slot)
 			room.free()
+	var damaged = Interior.new()
+	root.add_child(damaged)
+	damaged.setup(Vector3.ZERO,"house","damage_test",194,0)
+	var routes = Routes.new()
+	routes.update(damaged)
+	var before: int = routes.rebuilds
+	var initial: Rect2 = damaged.damage.live_rect("coffee_table")
+	var nobody: Array[Vector2] = []
+	var moved: bool = false
+	for dir in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		if damaged.damage.push(damaged,"coffee_table",dir,nobody):
+			moved = true
+			break
+	check(moved and damaged.damage.live_rect("coffee_table")!=initial,"furniture moves into clear space")
+	routes.update(damaged)
+	check(routes.rebuilds>before,"moving furniture invalidates routes")
+	check(not damaged.damage.push(damaged,"coffee_table",Vector2.ZERO,nobody),"zero push rejected")
+	for i in range(3): check(damaged.damage.strike(damaged,"coffee_table"),"furniture damage")
+	await physics_frame
+	check(not damaged.damage.props.coffee_table.node.visible and damaged.damage.props.coffee_table.node.get_child(0).get_child(0).disabled,"destroyed furniture loses collision")
+	check(not damaged.damage.strike(damaged,"coffee_table"),"no repeated destruction")
+	var damage_state = State.new()
+	damage_state.set_prop("site","coffee_table",damaged.damage.record("coffee_table"))
+	var loaded = State.new()
+	check(loaded.restore(damage_state.snapshot(),{"site":{}}),"damage save roundtrip")
+	var reopened = Interior.new()
+	root.add_child(reopened)
+	reopened.setup(Vector3(20,0,0),"house","damage_test",194,0)
+	check(reopened.damage.restore(reopened,loaded.furniture_damage.site),"apply stored damage")
+	check(reopened.damage.record("coffee_table")==damaged.damage.record("coffee_table") and not reopened.damage.props.coffee_table.node.visible,"destruction persists on reentry")
+	check(not loaded.restore({"furniture_damage":{"site":{"coffee_table":{"offset":Vector2i(100,0),"hits":0}}}},{"site":{}}),"invalid offset rejected")
+	reopened.set_fixture("window_left","broken")
+	check(reopened.fixture_nodes.window_left.glass[0].visible,"broken glass debris visible")
+	damaged.free()
+	reopened.free()
 	print("Interior visuals: %d failures"%failures)
 	quit(0 if failures==0 else 1)
 

@@ -861,6 +861,9 @@ func enter_interior(pos: Vector2) -> bool:
 	interior.setup(Vector3(exterior_position.x,60.0,exterior_position.z),humans.supplies.active[site].interior_kind,site,world_seed)
 	interior.set_door(survival.interiors.door(site))
 	interior.restore_fixtures(survival.interiors.fixtures.get(site,{}))
+	if not interior.damage.restore(interior,survival.interiors.furniture_damage.get(site,{})):
+		push_warning("Invalid furniture arrangement for "+site+"; using safe layout")
+		survival.interiors.furniture_damage.erase(site)
 	interior.show_searched(survival.interiors.searched.get(site,{}))
 	interior_encounter = InteriorEncounter.new()
 	interior_tick = 0.0
@@ -885,7 +888,7 @@ func enter_interior(pos: Vector2) -> bool:
 	refresh_interior_light()
 	ambience.enter_interior()
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual,expeditions]: adapter.hide()
-	survival.announce("E: registrar · G: salir · J: puerta · K: atrancar · L: forzar")
+	survival.announce("E: registrar · H: empujar · G: salir · J/K/L: puertas")
 	return true
 
 func leave_interior() -> void:
@@ -961,6 +964,8 @@ func step_interior(delta: float) -> void:
 			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
 			ambience.audio.play_at("hit",at,-13.0)
 			visual_fx.burst(at,true,at-player.position)
+		else:
+			strike_interior_prop(local_point,melee.direction,melee.reach,pos)
 	if requested and can_attack and not melee.active() and not contact:
 		if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
 			desktop_fire_buffer = 0.0
@@ -1035,6 +1040,8 @@ func step_interior(delta: float) -> void:
 					ambience.play_effect("house" if action=="door_force" else "creak")
 					survival.announce(interior.fixture_title(fixture)+": "+{"closed":"cerrada","open":"abierta","barred":"atrancada","broken":"rota"}[state])
 				else: survival.announce("No se puede operar en su estado actual")
+		elif action=="push_furniture":
+			if not melee.active(): push_interior_prop(local_point,aim,pos)
 		elif action=="save" or action=="load":
 			survival.announce("Sal del edificio para guardar o cargar")
 		elif action=="loot" or action.begins_with("loot_"):
@@ -1073,7 +1080,39 @@ func step_interior(delta: float) -> void:
 		var fixture_hint: String = interior.nearby_fixture(player.position,player)
 		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
+		if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
 		if not interior_encounter.members.is_empty(): status.text += " · Infectados: %d"%interior_encounter.members.size()
+
+func push_interior_prop(origin: Vector2,direction: Vector2,pos: Vector2) -> void:
+	var id: String = interior.damage.target(interior,origin,direction,1.25,false)
+	var actors: Array[Vector2] = [origin]
+	for entry in interior_encounter.members.values(): actors.append(entry.position)
+	if id.is_empty() or not interior.damage.push(interior,id,direction,actors):
+		survival.announce("No hay espacio para empujar")
+		return
+	survival.interiors.set_prop(interior_site,id,interior.damage.record(id))
+	world.noise.report_player(pos,"door")
+	ambience.audio.play_at("creak",player.position,-17.0)
+	survival.announce("Mueble desplazado")
+
+func strike_interior_prop(origin: Vector2,direction: Vector2,reach: float,pos: Vector2) -> void:
+	var id: String = interior.damage.target(interior,origin,direction,reach,true)
+	if id.is_empty(): return
+	if id.begins_with("window_"):
+		if not survival.interiors.operate_fixture(interior_site,id,"door_force"): return
+		interior.set_fixture(id,"broken")
+		var point: Vector3 = interior.fixture_nodes[id].at
+		ambience.audio.play_at("glass_break",interior.to_global(point+Vector3.UP*0.7),-12.0)
+		survival.announce("Cristal roto")
+	else:
+		if not interior.damage.strike(interior,id): return
+		var record: Dictionary = interior.damage.record(id)
+		survival.interiors.set_prop(interior_site,id,record)
+		var node: Node3D = interior.damage.props[id].node
+		ambience.audio.play_at("wood_break" if record.hits>=3 else "hit",node.global_position,-13.0)
+		survival.announce("Mueble destruido" if record.hits>=3 else "Mueble dañado")
+	survival.wear_weapon()
+	world.noise.report_player(pos,"door_force")
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}
@@ -1244,7 +1283,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					world_map.refresh(world_map.position_world,survival.refuge.camps)
 		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"
-		KEY_H: queued_action = "horn"
+		KEY_H: queued_action = "push_furniture" if is_instance_valid(interior) else "horn"
 		KEY_G: queued_action = "leave_building" if is_instance_valid(interior) else "enter_building"
 		KEY_J: queued_action = "door_toggle"
 		KEY_K: queued_action = "door_bar"

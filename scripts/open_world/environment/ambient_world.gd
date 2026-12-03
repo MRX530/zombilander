@@ -31,6 +31,8 @@ func setup(world_seed: int,mobile: bool) -> void:
 	audio.streams["step_concrete"] = audio.make_sound(0.11,105.0,52.0,0.76)
 	audio.streams["indoor_drip"] = audio.make_sound(0.15,960.0,220.0,0.08)
 	audio.streams["indoor_rattle"] = audio.make_sound(0.28,165.0,95.0,0.62)
+	audio.streams["glass_break"] = audio.make_sound(0.24,3100.0,760.0,0.82)
+	audio.streams["wood_break"] = audio.make_sound(0.19,160.0,48.0,0.88)
 	rain = batch("Rain",Vector3(0.018,0.34,0.018),Color(0.70,0.81,0.87,0.48),48 if mobile else 96)
 	dust = batch("WindborneLeaves",Vector3(0.075,0.018,0.045),Color(0.65,0.57,0.39,0.85),10 if mobile else 22)
 	for i in range(rain.multimesh.instance_count):

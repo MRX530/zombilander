@@ -6,6 +6,8 @@ const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
 const Atmosphere = preload("res://scripts/open_world/survival/interior_atmosphere.gd")
 var atmosphere: Atmosphere
+const Damage = preload("res://scripts/open_world/survival/interior_damage.gd")
+var damage = Damage.new()
 var variation: Dictionary = {"plan":0,"palette":0,"decor":0}
 var placing_plan: bool = false
 var furniture_count: int = 0
@@ -87,7 +89,7 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 		partition_x(-2.15,-4.41,0.65,walls)
 		partition_x(-2.15,2.1,4.41,walls)
 		doorway(Vector3(1.375,0,-2.15),1.45,"stockroom")
-		furniture("bookcaseOpen",Vector3(3.7,0.62,2.2 if variation.plan>=2 else 1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5)
+		furniture("bookcaseOpen",Vector3(3.7,0.62,2.2 if variation.plan>=2 else 1.0),Vector3(0.65,1.24,1.65),Color("#8a845e"),true,PI*0.5,"display_shelf")
 		container("cooler","Nevera",Vector3(-3.65,0,-1.20),Vector3(1.0,1.5,0.75),Color("#a7c0b6"),["water","dirty_water","food"])
 		container("shelves","Estantes",Vector3(-0.30,0,-0.55),Vector3(0.8,1.35,2.2),Color("#8a845e"),["cloth","herbs","antiseptic","seeds"])
 		container("stockroom","Almacén",Vector3(3.4,0,-3.05),Vector3(1.4,0.96,1.0),Color("#625440"),["wood","scrap","fuel"])
@@ -105,15 +107,15 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 		doorway(Vector3(1.75,0,-0.85),1.40,"bedroom")
 		furniture("bedSingle",Vector3(1.05,0.38,-2.8),Vector3(1.1,0.76,2.0),Color("#746d4d"),true)
 		furniture("loungeSofa",Vector3(2.80,0.44,2.65 if variation.plan>=2 else 2.15),Vector3(0.84,0.88,1.65),Color("#776e5b"),true,PI*0.5)
-		furniture("tableCoffee",Vector3(1.52,0.26,2.9 if variation.plan>=2 else 2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true)
+		furniture("tableCoffee",Vector3(1.52,0.26,2.9 if variation.plan>=2 else 2.55),Vector3(0.62,0.52,0.90),Color("#857257"),true,0.0,"coffee_table")
 		furniture("rugRectangle",Vector3(1.98,0.014,2.6 if variation.plan>=2 else 2.17),Vector3(1.65,0.022,2.18),Color("#645a48"),false)
 		furniture("kitchenSink",Vector3(-3.0,0.46,-2.0),Vector3(0.65,0.92,1.12),Color("#80796c"),true,PI*0.5)
 		furniture("kitchenStove",Vector3(-3.0,0.48,-3.14),Vector3(0.65,0.96,0.76),Color("#8a8880"),true,PI*0.5)
 		container("pantry","Despensa",Vector3(-1.15,0,-3.45),Vector3(1.05,1.20,0.65),Color("#615544"),["food","water","dirty_water","seeds"])
 		container("wardrobe","Armario",Vector3(2.95,0,-2.72),Vector3(0.72,1.42,1.25),Color("#654a38"),["wood","cloth","herbs"])
 		container("cabinet","Gabinete",Vector3(-2.8,0,2.55),Vector3(0.9,0.9,0.68),Color("#837c6e"),["antiseptic","scrap","fuel"])
-		furniture("table",Vector3(-2.65,0.38,0.4 if variation.plan>=2 else 0.8),Vector3(0.70,0.76,0.95),Color("#78654f"),true)
-		furniture("chair",Vector3(-2.65,0.44,1.25 if variation.plan>=2 else 1.65),Vector3(0.44,0.88,0.44),Color("#75634e"),true)
+		furniture("table",Vector3(-2.65,0.38,0.4 if variation.plan>=2 else 0.8),Vector3(0.70,0.76,0.95),Color("#78654f"),true,0.0,"dining_table")
+		furniture("chair",Vector3(-2.65,0.44,1.25 if variation.plan>=2 else 1.65),Vector3(0.44,0.88,0.44),Color("#75634e"),true,0.0,"chair")
 		furniture("cabinetBedDrawer",Vector3(0.48,0.26,-1.7),Vector3(0.45,0.52,0.45),Color("#77624b"),true)
 	else:
 		match kind:
@@ -122,6 +124,7 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 			"clinic": clinic(walls)
 			_: warehouse()
 	placing_plan = false
+	damage.seal(self)
 	atmosphere = Atmosphere.new()
 	add_child(atmosphere)
 	atmosphere.setup(room_width,kind,site,seed_value,solid_footprints)
@@ -146,7 +149,7 @@ func hardware() -> void:
 	partition_x(-2.15,-4.41,-3.0,Color("#9c8965"))
 	partition_x(-2.15,-1.4,4.41,Color("#9c8965"))
 	doorway(Vector3(-2.2,0,-2.15),1.6,"materials")
-	furniture("bookcaseOpen",Vector3(-0.78,0.55,0.3 if variation.plan>=2 else -0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5)
+	furniture("bookcaseOpen",Vector3(-0.78,0.55,0.3 if variation.plan>=2 else -0.65),Vector3(0.78,1.10,1.7),Color("#9e8354"),true,PI*0.5,"display_shelf")
 	box(Vector3(1.55,0.62,-2.73),Vector3(1.35,1.24,0.47),Color("#b09362"),true)
 	container("fasteners","Cajones de herramientas",Vector3(-3.68,0,-0.75),Vector3(0.82,1.12,2.3),Color("#817c6d"),["scrap","cloth"])
 	container("materials","Estiba de materiales",Vector3(-2.39,0,-3.27),Vector3(2.07,0.8,0.9),Color("#917450"),["wood","seeds"])
@@ -159,7 +162,7 @@ func warehouse() -> void:
 	# Marked warehouse aisle; the loading floor stays at one elevation.
 	for side in [-1.0,1.0]:
 		box(Vector3(side*1.12,0.023,-0.8),Vector3(0.075,0.008,5.5),Color("#b2a16a"),false)
-	furniture("cardboardBoxClosed",Vector3(-4.6,0.36,-0.9 if variation.plan>=2 else -0.30),Vector3(0.72,0.72,0.66),Color("#8b7051"),true)
+	furniture("cardboardBoxClosed",Vector3(-4.6,0.36,-0.9 if variation.plan>=2 else -0.30),Vector3(0.72,0.72,0.66),Color("#8b7051"),true,0.0,"loose_box")
 	box(Vector3(4.83,0.48,-2.9),Vector3(0.8,0.96,1.3),Color("#786154"),true)
 	container("crate","Caja de suministros",Vector3(-4.1,0,1.75),Vector3(1.4,1.0,0.75),Color("#706046"),["food","water","dirty_water"])
 	container("pallets","Palés de carga",Vector3(-3.6,0,-2.65),Vector3(2.15,1.2,1.45),Color("#8b7051"),["wood","cloth","scrap","seeds"])
@@ -231,7 +234,13 @@ func make_window(id: String,at: Vector3) -> void:
 		var shard = box(at+Vector3(side*0.43,-0.12,0.09),Vector3(0.23,0.14,0.025),Color("#749398"),false)
 		shard.rotation.z = side*0.42
 		fragments.append(shard)
-	fixture_nodes[id] = {"at":Vector3(at.x,0,at.z),"width":1.25,"leaf":pane,"bar":bar,"fragments":fragments,"title":fixture_title(id),"state":"closed"}
+	var glass: Array[MeshInstance3D] = []
+	for i in range(5):
+		var piece = box(Vector3(at.x+cos(i*2.4)*0.32,0.036,at.z+0.20+float(i%3)*0.09),Vector3(0.08+float(i%2)*0.045,0.012,0.055),Color("#829d9c"),false)
+		piece.rotation.y = i*1.8
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glass.append(piece)
+	fixture_nodes[id] = {"at":Vector3(at.x,0,at.z),"width":1.25,"leaf":pane,"bar":bar,"fragments":fragments,"glass":glass,"title":fixture_title(id),"state":"closed"}
 	set_fixture(id,"closed")
 
 func set_fixture(id: String,state: String) -> void:
@@ -242,6 +251,7 @@ func set_fixture(id: String,state: String) -> void:
 	if id.begins_with("window_"):
 		entry.leaf.visible = state in ["closed","barred"]
 		for shard in entry.fragments: shard.visible = state=="broken"
+		for shard in entry.glass: shard.visible = state=="broken"
 		return
 	var leaf: MeshInstance3D = entry.leaf
 	var at: Vector3 = entry.at
@@ -294,8 +304,9 @@ func zone_at(at: Vector3) -> String:
 		if entry.rect.has_point(Vector2(local.x,local.z)): return entry.title
 	return "Entrada"
 
-func furniture(key: String,at: Vector3,size: Vector3,tint: Color,solid: bool,yaw: float = 0.0) -> MeshInstance3D:
+func furniture(key: String,at: Vector3,size: Vector3,tint: Color,solid: bool,yaw: float = 0.0,movable_id: String = "") -> MeshInstance3D:
 	var node = box(at,size,tint,solid)
+	if solid and not movable_id.is_empty(): damage.register(movable_id,node,solid_footprints[-1],solid_footprints.size()-1)
 	var visual = Furniture.fit(node,key,size,yaw*Variation.side(variation.plan) if placing_plan else yaw,Variation.PALETTES[variation.palette])
 	furniture_count += 1
 	node.set_meta("furniture_key",key)

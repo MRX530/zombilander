@@ -8,6 +8,12 @@ var searched: Dictionary = {}
 # New optional field; old saves have no fixture overrides.
 const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","materials","staff","consultation","window_left","window_right"]
 var fixtures: Dictionary = {}
+const Damage = preload("res://scripts/open_world/survival/interior_damage.gd")
+var furniture_damage: Dictionary = {}
+
+func set_prop(site: String,id: String,record: Dictionary) -> void:
+	if not furniture_damage.has(site): furniture_damage[site] = {}
+	furniture_damage[site][id] = record.duplicate()
 
 func fixture(site: String,id: String) -> String:
 	return fixtures.get(site,{}).get(id,"closed" if id.begins_with("window_") else "open")
@@ -63,7 +69,7 @@ func loot(site: String,slot: String,items: Array,specific: String,inventory: Inv
 	return ""
 
 func snapshot() -> Dictionary:
-	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true)}
+	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true),"furniture_damage":furniture_damage.duplicate(true)}
 
 func restore(data,stores: Dictionary) -> bool:
 	if not data is Dictionary: return false
@@ -82,6 +88,18 @@ func restore(data,stores: Dictionary) -> bool:
 		if not stores.has(site) or not saved_fixtures[site] is Dictionary: return false
 		for id in saved_fixtures[site]:
 			if id not in FIXTURES or saved_fixtures[site][id] not in STATES: return false
+	var saved_damage = data.get("furniture_damage",{})
+	if not saved_damage is Dictionary: return false
+	for site in saved_damage:
+		if not stores.has(site) or not saved_damage[site] is Dictionary or saved_damage[site].size()>Damage.IDS.size(): return false
+		for id in saved_damage[site]:
+			var entry = saved_damage[site][id]
+			if id not in Damage.IDS or not entry is Dictionary or entry.size()!=2: return false
+			var offset = entry.get("offset")
+			var hits = entry.get("hits")
+			if not offset is Vector2i or not hits is int: return false
+			if absi(offset.x)>Damage.MAX_OFFSET or absi(offset.y)>Damage.MAX_OFFSET or hits<0 or hits>Damage.MAX_HITS: return false
+	furniture_damage = saved_damage.duplicate(true)
 	fixtures = saved_fixtures.duplicate(true)
 	doors = saved_doors.duplicate()
 	searched = saved_search.duplicate(true)

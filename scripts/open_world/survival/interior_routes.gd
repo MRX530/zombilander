@@ -9,7 +9,7 @@ var signature: String = ""
 var rebuilds: int = 0
 
 func update(room) -> void:
-	var states: Array = [room.entrance_state]
+	var states: Array = [room.entrance_state,room.get_instance_id(),room.damage.revision]
 	for id in room.fixture_nodes: states.append([id,room.fixture_nodes[id].state])
 	var key: String = str(states)
 	if key==signature: return
