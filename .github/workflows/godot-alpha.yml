@@ -284,6 +284,70 @@ jobs:
             ATTRIBUTION.md
           if-no-files-found: error
 
+  windows-smoke:
+    needs: alpha
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+      REQUIRE_NATURE_ASSETS: "1"
+      REQUIRE_ARCHITECTURE_ASSETS: "1"
+      REQUIRE_PHOTO_SURFACES: "1"
+      REQUIRE_INFECTED_ASSETS: "1"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zombilander-Godot-project
+          path: project
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zombilander-Windows-MVP
+          path: portable
+      - name: Install native Windows Godot
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:GODOT_VERSION
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$version-stable"
+          Invoke-WebRequest -Uri "$base/Godot_v$version-stable_win64.exe.zip" -OutFile godot.zip
+          Expand-Archive godot.zip -DestinationPath godot
+          $console = Get-ChildItem godot -Recurse -Filter '*_console.exe' | Select-Object -First 1
+          if (!$console) { throw 'Godot console executable missing' }
+          "GODOT_BIN=$($console.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Import and execute native Windows regression suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Run-Godot([string]$name, [string[]]$arguments) {
+            & $env:GODOT_BIN @arguments 2>&1 | Tee-Object -FilePath "$name.log"
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0 -or (Select-String -Path "$name.log" -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:|Failed to load script' -Quiet)) { throw "Windows Godot test failed: $name ($exitCode)" }
+          }
+          Run-Godot 'import' @('--headless','--path','project','--editor','--import')
+          foreach ($test in @('open_world_optimization','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain')) {
+            Run-Godot $test @('--headless','--path','project','--script',"res://tests/$test.gd")
+          }
+      - name: Native exported Windows launch smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path (Resolve-Path portable) 'Zombilander.exe'
+          if (!(Test-Path $exe)) { throw 'Portable executable missing' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--headless','--quit-after','120','--log-file','windows-export.log' -WorkingDirectory (Resolve-Path portable) -PassThru
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Exported game failed to exit' }
+          if ($process.ExitCode -ne 0) { throw "Exported game exit code $($process.ExitCode)" }
+          if (Test-Path portable/windows-export.log) {
+            if (Select-String -Path portable/windows-export.log -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:' -Quiet) { throw 'Runtime script error in exported game' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Zombilander-Windows-test-logs
+          path: |
+            *.log
+            portable/windows-export.log
+          if-no-files-found: warn
+
   vendor-nature:
     needs: alpha
     if: github.event_name == 'push' && github.ref == 'refs/heads/feat/godot-alpha'

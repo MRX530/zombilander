@@ -8,7 +8,9 @@ var frames: int = 0
 var slow_windows: int = 0
 var fast_windows: int = 0
 var measured_fps: float = 0.0
+var desktop: bool = true
 func _init(mobile: bool = false) -> void:
+	desktop = not mobile
 	level = Level.BALANCED if mobile else Level.HIGH
 func reset_samples() -> void:
 	elapsed = 0.0
@@ -26,13 +28,17 @@ func sample(delta: float) -> bool:
 	measured_fps = frames/elapsed
 	elapsed = 0.0
 	frames = 0
-	slow_windows = slow_windows+1 if measured_fps<29.0 else 0
-	fast_windows = fast_windows+1 if measured_fps>54.0 else 0
+	# Desktop aims at 60 FPS; a 40 FPS stall is not acceptable just because
+	# it exceeds the old mobile 29 FPS threshold. Recovery is intentionally slow.
+	var floor_fps: float = 48.0 if desktop else 29.0
+	var recovery_fps: float = 56.0 if desktop else 54.0
+	slow_windows = slow_windows+1 if measured_fps<floor_fps else 0
+	fast_windows = fast_windows+1 if measured_fps>recovery_fps else 0
 	var previous: int = level
 	if slow_windows>=2 and level>Level.LOW:
 		level -= 1
 		reset_samples()
-	elif fast_windows>=5 and level<Level.HIGH:
+	elif fast_windows>=(8 if desktop else 5) and level<Level.HIGH:
 		level += 1
 		reset_samples()
 	return level!=previous

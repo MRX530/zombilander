@@ -44,6 +44,11 @@ var trunk_mat: StandardMaterial3D
 var crown_mats: Array[StandardMaterial3D] = []
 var solid_shapes: Dictionary = {}
 var quality_level: int = 2
+# Automatic frame-rate adaptation must not change visible geometry. Explicit
+# user presets may alter the composition; automatic changes affect effects.
+var geometry_quality: int = 2
+var lod_transitions: int = 0
+var lod_updates: int = 0
 const Prediction = preload("res://scripts/open_world/streaming/chunk_prediction.gd")
 var prediction = Prediction.new()
 const BuildingCluster = preload("res://scripts/open_world/terrain/building_cluster.gd")
@@ -101,6 +106,7 @@ func configure_view(ortho_size: float,aspect: float) -> void:
 func update_distance_lod(focus: Vector2,force: bool = false) -> void:
 	if not force and focus.distance_squared_to(last_detail_focus)<LOD_MOVE_STEP*LOD_MOVE_STEP: return
 	last_detail_focus = focus
+	lod_updates += 1
 	for cell in presented:
 		var chunk: Node3D = presented[cell]
 		var previous: int = int(chunk.get_meta("lod",-1))
@@ -125,12 +131,13 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 			cache.store(cell,node)
 			presented.erase(cell)
 	queue.refresh(world.active,presented,center)
+	var previous_count: int = presented.size()
 	if prediction.enabled:
 		build_staged(started,time_usec,budget)
 	else:
 		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 			present_cell(cell,world.active[cell]))
-	update_distance_lod(position_2d,true)
+	update_distance_lod(position_2d,presented.size()!=previous_count)
 
 func recenter(local: Vector2) -> Vector2:
 	var shift: Vector2 = origin.recenter(local)
@@ -140,8 +147,12 @@ func recenter(local: Vector2) -> Vector2:
 		if not staged.is_empty(): staged.node.position = origin.chunk_local(staged.cell)
 	return shift
 
-func set_quality(value: int) -> void:
-	quality_level = clampi(value,0,2)
+func set_quality(value: int,keep_geometry: bool = false) -> void:
+	var next_quality: int = clampi(value,0,2)
+	var next_geometry: int = geometry_quality if keep_geometry else next_quality
+	if quality_level==next_quality and geometry_quality==next_geometry: return
+	quality_level = next_quality
+	geometry_quality = next_geometry
 	for cell in presented:
 		var chunk: Node3D = presented[cell]
 		var tier: int = int(chunk.get_meta("lod",0))
@@ -150,30 +161,53 @@ func set_quality(value: int) -> void:
 
 func apply_lod(cell: Vector2i,tier: int) -> void:
 	var chunk: Node3D = presented[cell]
-	if int(chunk.get_meta("lod",-1))==tier: return
+	var previous: int = int(chunk.get_meta("lod",-1))
+	if previous==tier: return
+	if previous>=0: lod_transitions += 1
 	chunk.set_meta("lod",tier)
-	BuildingCluster.set_far(chunk,tier!=DetailPolicy.NEAR)
+	# Identical static surfaces are batched at all distances. Near-only
+	# decoration remains independent; no facade replacement at a boundary.
+	BuildingCluster.set_far(chunk,true)
 	for child in chunk.get_children():
 		if child.has_meta("building_id"):
-			child.set_detail(tier==DetailPolicy.NEAR and quality_level>0)
+			child.set_detail(tier==DetailPolicy.NEAR and geometry_quality>0)
 		elif child.has_meta("roadside_prop"):
-			child.set_detail(maxi(tier,1 if quality_level==0 else 0))
+			child.set_detail(maxi(tier,1 if geometry_quality==0 else 0))
 		elif child.has_meta("ground_cover"):
-			child.set_detail(tier,[0.55,0.80,1.0][quality_level])
+			child.set_detail(tier,[0.55,0.80,1.0][geometry_quality])
 		elif child.has_meta("yard_dressing"):
-			child.set_detail(tier,quality_level)
+			child.set_detail(tier,geometry_quality)
 		elif child.has_meta("authored_tree_batch"):
-			child.visible = tier==DetailPolicy.NEAR and quality_level>0 or tier==DetailPolicy.MEDIUM and quality_level==2
+			child.visible = tier==DetailPolicy.NEAR and geometry_quality>0 or tier==DetailPolicy.MEDIUM and geometry_quality==2
 			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif child.has_meta("tree_trunks_batch"):
-			child.visible = not bool(child.get_meta("replaced",false)) or tier==DetailPolicy.FAR or quality_level==0 or (tier==DetailPolicy.MEDIUM and quality_level<2)
+			child.visible = not bool(child.get_meta("replaced",false)) or tier==DetailPolicy.FAR or geometry_quality==0 or (tier==DetailPolicy.MEDIUM and geometry_quality<2)
 		elif child.has_meta("tree_crowns_batch"):
 			var crown: MultiMeshInstance3D = child
-			crown.multimesh.mesh = crown.get_meta("near_mesh",crown_mesh) if tier<DetailPolicy.FAR and quality_level>0 else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
-			crown.visible = not bool(crown.get_meta("replaced",false)) or tier==DetailPolicy.FAR or quality_level==0 or (tier==DetailPolicy.MEDIUM and quality_level<2)
+			crown.multimesh.mesh = crown.get_meta("near_mesh",crown_mesh) if tier<DetailPolicy.FAR and geometry_quality>0 else (crown_medium if tier==DetailPolicy.MEDIUM else crown_far)
+			crown.visible = not bool(crown.get_meta("replaced",false)) or tier==DetailPolicy.FAR or geometry_quality==0 or (tier==DetailPolicy.MEDIUM and geometry_quality<2)
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif child.has_meta("tree_lobes_batch"):
-			child.visible = tier<DetailPolicy.FAR and quality_level>0 and (not bool(child.get_meta("replaced",false)) or (tier==DetailPolicy.MEDIUM and quality_level<2))
+			child.visible = tier<DetailPolicy.FAR and geometry_quality>0 and (not bool(child.get_meta("replaced",false)) or (tier==DetailPolicy.MEDIUM and geometry_quality<2))
+
+## Sample once per diagnostic second, not per render frame.
+func visibility_stats(focus: Vector2) -> Dictionary:
+	var tiers: Array[int] = [0,0,0]
+	var protected_misses: int = 0
+	var batched_facades: int = 0
+	var visible_cover: int = 0
+	for cell in presented:
+		var chunk: Node3D = presented[cell]
+		var tier: int = int(chunk.get_meta("lod",-1))
+		if tier>=0 and tier<=2: tiers[tier] += 1
+		if DetailPolicy.distance_to_cell(cell,focus)<=view_range and tier!=DetailPolicy.NEAR: protected_misses += 1
+		for batch in chunk.get_meta("building_cluster_batches",[]):
+			if batch.visible: batched_facades += 1
+		for child in chunk.get_children():
+			if child.has_meta("ground_cover"):
+				for batch in child.batches.values():
+					if batch.visible: visible_cover += maxi(0,batch.multimesh.visible_instance_count)
+	return {"tiers":tiers,"protected_misses":protected_misses,"view_radius_m":snappedf(view_range,0.1),"updates":lod_updates,"transitions":lod_transitions,"geometry_quality":geometry_quality,"facade_batches":batched_facades,"cover_instances":visible_cover}
 
 func enable_prediction(value: bool) -> void:
 	prediction.enabled = value
@@ -208,6 +242,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		reused.position = origin.chunk_local(cell)
 		presented[cell] = reused
 		reused.set_meta("lod",-1)
+		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		return
 	var prepared: Dictionary = prediction.take(cell)
 	var chunk = TerrainChunk.new()
@@ -229,6 +264,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	add_cover(chunk,cell,cover_data)
 	add_yard_dressing(chunk,cell,buildings,trees,props)
 	BuildingCluster.prepare(chunk)
+	apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
 	var body = StaticBody3D.new()

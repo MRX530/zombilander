@@ -272,14 +272,14 @@ func select_quality(value: int) -> void:
 	apply_quality()
 
 func apply_quality() -> void:
-	presenter.set_quality(quality.level)
+	presenter.set_quality(quality.level,quality.automatic and not OS.has_feature("mobile"))
 	TerrainVisual.biome_material().set_shader_parameter("surface_relief",quality.level>Quality.Level.LOW)
 	ambience.set_quality(quality.particle_fraction())
 	visual_fx.set_quality(quality.particle_fraction())
 	var mobile: bool = OS.has_feature("mobile")
 	get_viewport().scaling_3d_scale = quality.render_scale(mobile)
 	get_viewport().msaa_3d = Viewport.MSAA_2X if quality.level==Quality.Level.HIGH else Viewport.MSAA_DISABLED
-	player_visual.set_illustrated_player(quality.level>Quality.Level.LOW)
+	player_visual.set_illustrated_player(presenter.geometry_quality>Quality.Level.LOW)
 	sun.shadow_enabled = quality.level>Quality.Level.LOW
 	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
@@ -317,7 +317,7 @@ func start_diagnostic() -> void:
 	presenter.queue.peak_usec = 0
 	presenter.stage_peak_usec = 0
 	var view: Viewport = get_viewport()
-	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX12a-distance-lod","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
+	capture.begin({"os":OS.get_name(),"engine":Engine.get_version_info().get("string",""),"renderer":RenderingServer.get_current_rendering_method(),"gpu":RenderingServer.get_video_adapter_name(),"viewport":[view.get_visible_rect().size.x,view.get_visible_rect().size.y],"mobile_feature":OS.has_feature("mobile"),"quality_initial":quality.level,"automatic_quality":quality.automatic,"build":"GFX12b-windows-stability","world_seed":world_seed,"start_world":[presenter.origin.to_world(Vector2(player.position.x,player.position.z)).x,presenter.origin.to_world(Vector2(player.position.x,player.position.z)).y],"ai_profile":"nested timings; do not add to parent totals"})
 	survival_hud.diagnostic_started()
 
 func sample_diagnostic() -> void:
@@ -352,6 +352,7 @@ func sample_diagnostic() -> void:
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
 			"quality":quality.level,"scale_3d":view.scaling_3d_scale,"shadows":sun.shadow_enabled,
+			"visibility":presenter.visibility_stats(presenter.origin.to_world(Vector2(player.position.x,player.position.z))),
 			"moving":touch.move_axis.length()>0.12 if mobile_controls else player.input_axis().length()>0.12,
 			"bag_open":survival_hud.bag.visible
 		})
