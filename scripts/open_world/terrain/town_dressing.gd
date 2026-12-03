@@ -2,6 +2,7 @@ extends RefCounted
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
+const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const StreetWear = preload("res://scripts/open_world/terrain/street_wear.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const ResidentialYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
@@ -30,7 +31,11 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		for x_offset in [-7.5,7.5]:
 			var tree_at := center+Vector2(x_offset,-4.5)
 			var tree := MeshInstance3D.new()
-			tree.mesh = Art.mesh_for("tree")
+			tree.mesh = Scenery.mesh_for("tree")
+			if tree.mesh==null: tree.mesh = Art.mesh_for("tree")
+			tree.set_meta("art_tree",true)
+			tree.set_meta("near_mesh",tree.mesh)
+			tree.set_meta("far_mesh",Art.mesh_for("tree"))
 			tree.scale = Vector3.ONE*6.5
 			if tree!=null:
 				tree.position = local_at(tree_at,field,origin)
@@ -109,7 +114,10 @@ static func plant_trees(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Hei
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	for record in records:
 		var node := MeshInstance3D.new()
-		node.mesh = Art.mesh_for(record.kind)
+		node.mesh = Scenery.mesh_for("tree")
+		if node.mesh==null: node.mesh = Art.mesh_for(record.kind)
+		node.set_meta("near_mesh",node.mesh)
+		node.set_meta("far_mesh",Art.mesh_for(record.kind))
 		node.position = local_at(record.position,field,origin)
 		node.scale = Vector3.ONE*record.height
 		node.rotation.y = record.yaw

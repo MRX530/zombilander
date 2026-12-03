@@ -32,7 +32,7 @@ void fragment() {
 	vec3 macro = texture(soil_detail,p/128.0).rgb;
 	// Gradual, asymmetric patches. Keep the regional vertex palette, with
 	// exposed earth and smaller strokes rather than a binary checkerboard.
-	float dry = smoothstep(0.48,0.75,macro.r + (soil.r-0.55)*0.38);
+	float dry = smoothstep(0.54,0.79,macro.r + (soil.r-0.55)*0.48);
 	vec3 grass = COLOR.rgb * vec3(0.90,1.08,0.91) * mix(0.72,1.20,soil.g);
 	vec3 land = mix(grass,dry_earth.rgb*mix(0.70,1.07,soil.r),dry*0.83);
 	land *= mix(0.87,1.08,soil.b);
@@ -69,10 +69,13 @@ void fragment() {
 		float grass_value = dot(grass_photo,vec3(0.299,0.587,0.114));
 		float earth_value = dot(earth_photo,vec3(0.299,0.587,0.114));
 		float road_value = dot(asphalt_photo,vec3(0.299,0.587,0.114));
-		vec3 grass_grade = mix(grass_photo,vec3(grass_value)*vec3(0.93,1.06,0.76),0.26);
+		vec3 grass_grade = mix(grass_photo,vec3(grass_value)*vec3(0.72,0.90,0.63),0.48);
 		vec3 earth_grade = mix(earth_photo,vec3(earth_value)*vec3(1.16,1.02,0.78),0.25);
 		vec3 road_grade = mix(asphalt_photo,vec3(road_value)*vec3(0.94,0.99,1.03),0.62);
-		land = mix(land,mix(grass_grade,earth_grade,exposed)*mix(0.88,1.12,macro.r),0.84);
+		// Irregular damp vegetation patches and exposed dry soil at a larger scale.
+		float growth = smoothstep(0.28,0.70,macro.g*0.72+soil.g*0.28);
+		vec3 green_grade = grass_grade*mix(vec3(0.68,0.78,0.57),vec3(0.88,0.99,0.79),growth);
+		land = mix(land,mix(green_grade,earth_grade*0.87,exposed)*mix(0.83,1.04,macro.r),0.88);
 		gravel = mix(gravel,earth_grade*0.92,0.86);
 		tarmac = mix(tarmac,road_grade*mix(0.90,1.12,macro.r),0.82);
 		tarmac *= 1.0-crack*0.46;
