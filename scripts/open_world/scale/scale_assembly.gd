@@ -12,6 +12,7 @@ const TRIM = Color("#d9cba7")
 const PAINT = Color("#d3c3a1")
 static var mats: Dictionary = {}
 static var cube: BoxMesh
+static var roof_finishes: Dictionary = {}
 var dimensions: Vector3
 var kind: String
 var variant: int
@@ -28,6 +29,25 @@ func apply_world_finish() -> void:
 		if mesh==null or not mesh.material_override is StandardMaterial3D: continue
 		var tint: Color = mesh.material_override.albedo_color
 		if tint==GLASS: continue
+		if kind=="house" and mesh.mesh is PrismMesh:
+			var size: Vector3 = mesh.mesh.size
+			var authored := Nature.fit("roof",size)
+			if authored!=null:
+				authored.position = mesh.position-Vector3.UP*size.y*0.5
+				for i in range(authored.mesh.get_surface_count()):
+					var original = authored.mesh.surface_get_material(i)
+					if not original is StandardMaterial3D: continue
+					if not roof_finishes.has(original):
+						var weathered = original.duplicate() as StandardMaterial3D
+						weathered.albedo_color *= Color("#aaa197")
+						weathered.roughness = 0.96
+						weathered.metallic_specular = 0.10
+						roof_finishes[original] = weathered
+					authored.set_surface_override_material(i,roof_finishes[original])
+				add_child(authored)
+				remove_child(mesh)
+				mesh.free()
+				continue
 		var surface: String = "plaster_worn"
 		if mesh.mesh is PrismMesh: surface = "wood_planks" if kind=="house" else "metal"
 		elif mesh.scale.y<0.40: surface = "metal" if kind=="warehouse" else "plaster_worn"

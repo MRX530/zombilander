@@ -8,6 +8,7 @@ const TINTS := {"wood":Color("#77604b"),"edge":Color("#4d4035"),"cloth":Color("#
 static var cache: Dictionary = {}
 static var mats: Dictionary = {}
 static var cubes: Dictionary = {}
+static var fabric_normal: ImageTexture
 
 static func material(key: String) -> Material:
 	if mats.has(key): return mats[key]
@@ -21,8 +22,28 @@ static func material(key: String) -> Material:
 		if key=="cloth" or key=="linen":
 			value.roughness = 1.0
 			value.metallic_specular = 0.08
+			value.normal_enabled = true
+			value.normal_texture = weave()
+			value.normal_scale = 0.16
+			value.uv1_triplanar = true
+			value.uv1_world_triplanar = true
+			value.uv1_scale = Vector3.ONE*8.0
+			value.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mats[key] = value
 	return value
+
+static func weave() -> ImageTexture:
+	if fabric_normal!=null: return fabric_normal
+	var img := Image.create(64,64,false,Image.FORMAT_RGB8)
+	for y in range(64):
+		for x in range(64):
+			var a: float = sin(float(x)*TAU/8.0)*0.20
+			var b: float = sin(float(y)*TAU/8.0)*0.20
+			var n := Vector3(a,b,1.0).normalized()
+			img.set_pixel(x,y,Color(n.x*0.5+0.5,n.y*0.5+0.5,n.z*0.5+0.5))
+	img.generate_mipmaps(true)
+	fabric_normal = ImageTexture.create_from_image(img)
+	return fabric_normal
 
 # Rounded cuboid tessellation: separate face vertices preserve continuous
 # outward normals across bevels. Four edge samples per axis avoid sharp boxes.
