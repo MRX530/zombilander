@@ -3,6 +3,7 @@ extends Node3D
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
@@ -11,6 +12,7 @@ static var tank_mesh: CylinderMesh
 static var roof_materials: Dictionary = {}
 static var wood_materials: Dictionary = {}
 static var vine_material: StandardMaterial3D
+static var weathered_roofs: Dictionary = {}
 var details: Array[MeshInstance3D] = []
 var detail_batches: Array[MultiMeshInstance3D] = []
 var facade_batches: Array[MultiMeshInstance3D] = []
@@ -29,8 +31,10 @@ static func material_for(tint: Color) -> StandardMaterial3D:
 
 static func wall_material(tint: Color) -> StandardMaterial3D:
 	if not walls.has(tint):
-		var mat = Surfaces.material("plaster",tint)
-		mat.uv1_scale = Vector3(2,2,1)
+		var mat = Photo.architecture("plaster_worn",tint.lightened(0.17),2.0)
+		if mat==null:
+			mat = Surfaces.material("plaster",tint)
+			mat.uv1_scale = Vector3(2,2,1)
 		walls[tint] = mat
 	return walls[tint]
 
@@ -42,8 +46,24 @@ static func roof_material(tint: Color) -> StandardMaterial3D:
 	return roof_materials[tint]
 
 static func wood_material(tint: Color) -> StandardMaterial3D:
-	if not wood_materials.has(tint): wood_materials[tint] = Surfaces.material("wood",tint)
+	if not wood_materials.has(tint):
+		var mat = Photo.architecture("wood_planks",tint.lightened(0.25),2.0)
+		wood_materials[tint] = mat if mat!=null else Surfaces.material("wood",tint)
 	return wood_materials[tint]
+
+## Keep the authored tiles and UVs, but mute their bright orange palette.
+static func weather_roof(node: MeshInstance3D,style: int) -> void:
+	for i in range(node.mesh.get_surface_count()):
+		var original = node.mesh.surface_get_material(i)
+		if not original is StandardMaterial3D: continue
+		var key: Array = [original,style%3]
+		if not weathered_roofs.has(key):
+			var mat = original.duplicate() as StandardMaterial3D
+			mat.albedo_color *= [Color("#a2a39b"),Color("#b0a28c"),Color("#87938d")][style%3]
+			mat.roughness = 0.97
+			mat.metallic_specular = 0.11
+			weathered_roofs[key] = mat
+		node.set_surface_override_material(i,weathered_roofs[key])
 
 func block(center: Vector3,size: Vector3,tint: Color,detail: bool = false) -> MeshInstance3D:
 	if unit_box==null: unit_box = BoxMesh.new()
@@ -63,8 +83,11 @@ func facade(front: Vector2,depth: float,offset: float,y: float,width: float,heig
 	return block(Vector3(p.x,y,p.y),dimensions,tint,detail)
 
 func window(front: Vector2,depth: float,offset: float,y: float,width: float,height: float,boarded: bool) -> void:
-	facade(front,depth+0.045,offset,y,width+0.18,height+0.17,0.085,Color("#b4ad96"))
-	facade(front,depth+0.095,offset,y,width,height,0.035,Color("#33443f"))
+	var frame = facade(front,depth+0.045,offset,y,width+0.18,height+0.17,0.085,Color("#b4ad96"))
+	frame.material_override = wood_material(Color("#9b8c73"))
+	facade(front,depth+0.095,offset,y,width,height,0.035,Color("#202c2b"))
+	# Thin reflection and perimeter inset are fixed geometry, not expensive glass.
+	facade(front,depth+0.12,offset-width*0.23,y+height*0.20,width*0.35,0.025,0.018,Color("#87928a"),true)
 	facade(front,depth+0.12,offset,y,0.055,height,0.035,Color("#777e72"),true)
 	facade(front,depth+0.12,offset,y,width,0.055,0.035,Color("#777e72"),true)
 	facade(front,depth+0.15,offset,y-height*0.5-0.08,width+0.25,0.11,0.16,Color("#89877b"),true)
@@ -87,7 +110,9 @@ func setup(data: Dictionary) -> void:
 	var front: Vector2 = data.facing
 	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
 	var width: float = size.y if absf(front.x)>0.5 else size.x
-	block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
+	var base_wall = block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
+	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
+	if brick!=null: base_wall.material_override = brick
 	var shell = block(Vector3(0,h*0.5,0),Vector3(size.x,h,size.y),tint)
 	shell.material_override = wood_material(tint.darkened(0.06)) if data.kind=="house" and style%2==1 else wall_material(tint)
 	# Gables and flat concrete roofs remain within the original solid footprint.
@@ -102,6 +127,7 @@ func setup(data: Dictionary) -> void:
 		if authored_roof!=null:
 			roof.free()
 			authored_roof.position.y = h-0.04
+			weather_roof(authored_roof,style)
 			add_child(authored_roof)
 		else: add_child(roof)
 		# Fascia and chimney add a readable roof silhouette without changing
@@ -123,7 +149,16 @@ func setup(data: Dictionary) -> void:
 	var door_height: float = 2.35 if data.kind=="warehouse" else 2.0
 	facade(front,depth+0.035,0,door_height*0.5,door_width+0.20,door_height+0.10,0.08,Color("#bab49e"))
 	var door = facade(front,depth+0.095,0,door_height*0.5,door_width,door_height,0.055,Color("#464c45"))
-	if data.kind=="house": door.material_override = wood_material(Color("#756451"))
+	if data.kind=="house":
+		door.material_override = wood_material(Color("#756451"))
+		# Recessed dark outline, horizontal bracing and a low threshold.
+		for y in [0.35,1.68]:
+			var brace = facade(front,depth+0.135,0,y,door_width*0.88,0.095,0.036,Color("#675644"),true)
+			brace.material_override = wood_material(Color("#776653"))
+		facade(front,depth+0.16,0,0.045,door_width+0.28,0.09,0.26,Color("#77746a"),true)
+	elif data.kind=="warehouse":
+		var metal = Photo.architecture("metal",Color("#94988e"),1.6)
+		if metal!=null: door.material_override = metal
 	facade(front,depth+0.145,door_width*0.33,1.0,0.07,0.08,0.06,Color("#b4ac85"),true)
 	if data.kind=="warehouse":
 		for y in range(1,8):

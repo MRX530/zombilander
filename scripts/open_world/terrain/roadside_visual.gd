@@ -8,6 +8,9 @@ const VEHICLES = {
 	"sports":preload("res://assets/models/apocalypse/sports.gltf"),
 	"truck":preload("res://assets/models/apocalypse/truck.gltf")
 }
+const ALTERNATES = {"pickup":"truck","sports":"sedan","truck":"delivery"}
+const CAR_ROOT = "res://assets/models/vehicles_cc0/"
+static var alternate_scenes: Dictionary = {}
 const FIXTURES = {"barrel":preload("res://assets/models/apocalypse/roadside_barrel.gltf"),"pole":preload("res://assets/models/apocalypse/roadside_lamp.gltf"),"fence":preload("res://assets/models/apocalypse/roadside_barrier.gltf")}
 static var unit_box: BoxMesh
 static var unit_cylinder: CylinderMesh
@@ -39,7 +42,7 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 		add_child(fence)
 		render_parts.append(fence)
 	elif VEHICLES.has(kind) or FIXTURES.has(kind):
-		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4))
+		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4),true)
 	else:
 		make_fixture(kind,dimensions)
 	if kind in ["dumpster","barrel","pickup","sports","truck"]:
@@ -61,9 +64,26 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 		body.add_child(collision)
 		add_child(body)
 
-func make_vehicle(kind: String,size: Vector3,variant: int = 0) -> void:
+static func alternate(name: String) -> PackedScene:
+	if alternate_scenes.has(name): return alternate_scenes[name] as PackedScene
+	var path: String = CAR_ROOT+name+".glb"
+	if not ResourceLoader.exists(path): return null
+	var packed = load(path) as PackedScene
+	if packed!=null: alternate_scenes[name] = packed
+	return packed
+
+func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = false) -> void:
 	var packed: PackedScene = VEHICLES.get(kind,FIXTURES.get(kind))
-	var model: Node3D = packed.instantiate()
+	var use_alternate: bool = parked and variant%2==1 and ALTERNATES.has(kind)
+	if use_alternate:
+		var replacement: PackedScene = alternate(ALTERNATES[kind])
+		if replacement!=null:
+			packed = replacement
+			set_meta("alternate_vehicle",ALTERNATES[kind])
+		else: use_alternate = false
+	var model = Node3D.new()
+	var source = packed.instantiate() as Node3D
+	model.add_child(source)
 	add_child(model)
 	var bounds = AABB()
 	var found: bool = false
@@ -80,6 +100,15 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0) -> void:
 		render_parts.clear()
 		block(Vector3(0,size.y*0.5,0),size,Color("#777b72"))
 		return
+	# The new parked models may use X as length; normalize their yaw before
+	# fitting the same collision envelope. Do not touch restored vehicles.
+	if use_alternate and bounds.size.x>bounds.size.z:
+		source.rotation.y += PI*0.5
+		found = false
+		for part in render_parts:
+			var adjusted: AABB = global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+			bounds = bounds.merge(adjusted) if found else adjusted
+			found = true
 	var factor: Vector3 = size/bounds.size
 	if kind=="pole": factor = Vector3.ONE*(size.y/bounds.size.y)
 	model.scale *= factor
@@ -108,6 +137,35 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0) -> void:
 					material.roughness = maxf(material.roughness,0.74)
 					muted_materials[key] = material
 				part.set_surface_override_material(i,muted_materials[key])
+	if parked and VEHICLES.has(kind) and variant>=2: add_wreck_detail(size,variant)
+
+## Detached parts stay at the edge of the existing parked car envelope.
+## They are cosmetic and disappear with near LOD, no new collision bodies.
+func add_wreck_detail(size: Vector3,variant: int) -> void:
+	var name: String = "debris-bumper" if variant==2 else "debris-door"
+	var packed: PackedScene = alternate(name)
+	if packed==null: return
+	var pivot = Node3D.new()
+	pivot.position = Vector3(size.x*0.30,0.05,size.z*0.47)
+	pivot.rotation.y = 0.5 if variant==2 else -0.6
+	var piece = packed.instantiate() as Node3D
+	pivot.add_child(piece)
+	add_child(pivot)
+	var found: bool = false
+	var bounds = AABB()
+	for item in piece.find_children("*","MeshInstance3D",true,false):
+		var part = item as MeshInstance3D
+		if part.mesh==null: continue
+		var box: AABB = pivot.global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+		bounds = bounds.merge(box) if found else box
+		found = true
+		render_parts.append(part)
+		near_details.append(part)
+	if found:
+		var factor: float = 0.75/maxf(0.01,maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z)))
+		piece.scale *= factor
+		piece.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
+	else: pivot.queue_free()
 
 func make_fixture(kind: String,size: Vector3) -> void:
 	var metal = Color("#696b61")

@@ -20,6 +20,8 @@ jobs:
         run: python3 tools/fetch_infected.py && python3 tools/fetch_infected.py --verify-only
       - name: Fetch and verify photographic terrain textures
         run: python3 tools/fetch_surface_materials.py && python3 tools/fetch_surface_materials.py --verify-only
+      - name: Fetch verified CC0 vehicle kit
+        run: python3 tools/fetch_vehicles.py && python3 tools/fetch_vehicles.py --verify-only
       - name: Verify apocalypse models offline
         run: python3 tools/fetch_apocalypse.py --verify-only
       - name: Require bundled CC0 characters
@@ -226,6 +228,7 @@ jobs:
       - name: Test open-world graphics assets and effects
         env:
           REQUIRE_NATURE_ASSETS: "1"
+          REQUIRE_ARCHITECTURE_ASSETS: "1"
         run: |
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_graphics.gd 2>&1 | tee /tmp/ow-graphics.log
@@ -298,7 +301,9 @@ jobs:
           python3 tools/fetch_infected.py --verify-only
           python3 tools/fetch_surface_materials.py
           python3 tools/fetch_surface_materials.py --verify-only
-          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/ assets/textures/terrain_cc0/
+          python3 tools/fetch_vehicles.py
+          python3 tools/fetch_vehicles.py --verify-only
+          git add -f assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/ assets/textures/terrain_cc0/ assets/models/vehicles_cc0/
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

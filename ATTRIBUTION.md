@@ -27,3 +27,6 @@ Stylized Nature MegaKit (CommonTree_5, Pine_5); Medieval Village MegaKit Standar
 
 ### GFX07 — photographic terrain surfaces (CC0)
 ambientCG (Lennart Demes and contributors): Grass004, Ground037, Asphalt012, https://ambientcg.com/ ; CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ . Original 1K JPG copies re-encoded by Zombie Zone, pinned at a9246bac91750db30351ee6093df7805bf96e0d6; nine color, OpenGL normal and roughness maps verified in tools/fetch_surface_materials.py. Runtime blending and grading by Zombilander. See assets/textures/terrain_cc0/CREDITS.md.
+
+### GFX08 — vehicles and architecture (CC0)
+Kenney Car Kit 3.1 (truck, sedan, delivery, detached door, bumper and tire), https://kenney.nl/assets/car-kit ; CC0 https://creativecommons.org/publicdomain/zero/1.0/ . Original license and models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6; checksum verification in tools/fetch_vehicles.py. Additional ambientCG CC0 architectural materials (Planks039, Plaster003, Bricks097, Metal063) sourced as 1K JPG copies from the same pinned repository; hashes in tools/fetch_surface_materials.py. All free; runtime grading and normalization only.

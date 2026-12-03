@@ -6,6 +6,7 @@ const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliage.gd")
 const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -42,6 +43,20 @@ func run() -> void:
 				painted = painted or material.get_shader_parameter("base_atlas") is Texture2D
 	check(painted,"weathered vehicle uses original atlas")
 	truck.free()
+	if OS.get_environment("REQUIRE_ARCHITECTURE_ASSETS")=="1":
+		for kind in ["wood_planks","plaster_worn","brick","metal"]:
+			var mat: StandardMaterial3D = Photo.architecture(kind,Color.WHITE)
+			check(mat!=null and mat.albedo_texture!=null and mat.normal_enabled and mat.roughness_texture!=null,"photographic facade "+kind)
+			check(mat==Photo.architecture(kind,Color.WHITE),"shared architecture material")
+		for kind in ["pickup","sports","truck"]:
+			var car = Roadside.new()
+			root.add_child(car)
+			car.make_vehicle(kind,Vector3(2,2,5),3,true)
+			check(car.has_meta("alternate_vehicle") and not car.render_parts.is_empty(),"parked alternate "+kind)
+			car.set_detail(2)
+			for part in car.near_details: check(not part.visible,"wreck detail culled")
+			car.free()
+		for name in ["debris-bumper","debris-door","debris-tire"]: check(Roadside.alternate(name)!=null,"imported wreck piece "+name)
 	var fx = FX.new()
 	root.add_child(fx)
 	fx.setup()
