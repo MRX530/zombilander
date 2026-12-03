@@ -32,6 +32,7 @@ var interior: Node3D
 var interior_fade: ColorRect
 var changing_interior: bool = false
 var interior_tick: float = 0.0
+var indoor_step_clock: float = 0.0
 var interior_fog_before: bool = false
 var interior_light_clock: float = 0.0
 var interior_site: String = ""
@@ -867,6 +868,7 @@ func enter_interior(pos: Vector2) -> bool:
 	interior.show_searched(survival.interiors.searched.get(site,{}))
 	interior_encounter = InteriorEncounter.new()
 	interior_tick = 0.0
+	indoor_step_clock = 0.0
 	player.position = interior.position+Vector3(0,0.15,1.5)
 	player.reset_physics_interpolation()
 	player.motion.reset()
@@ -894,7 +896,8 @@ func enter_interior(pos: Vector2) -> bool:
 func leave_interior() -> void:
 	if not is_instance_valid(interior): return
 	if interior_encounter!=null:
-		interior_encounter.release(world)
+		var chase: Vector2 = presenter.origin.to_world(Vector2(exterior_position.x,exterior_position.z)) if health>0.0 and interior.entrance_state in ["open","broken"] else Vector2.INF
+		interior_encounter.release(world,chase,humans)
 		interior_encounter = null
 	visual_fx.freeze()
 	remove_child(interior)
@@ -949,6 +952,10 @@ func step_interior(delta: float) -> void:
 		interior_light_clock = 0.0
 		refresh_interior_light()
 	ambience.step_inside(delta,interior,player.position,actual_speed*delta,global_sim.clock.hour(),global_sim.clock.seconds)
+	indoor_step_clock = maxf(0.0,indoor_step_clock-delta)
+	if actual_speed>0.15 and indoor_step_clock<=0.0:
+		interior_encounter.hear_at(local_point,2.6)
+		indoor_step_clock = 0.48
 	var contact: bool = melee.advance(delta)
 	if not melee.active() and not contact:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
@@ -973,6 +980,7 @@ func step_interior(delta: float) -> void:
 			player_visual.strike(melee.style,melee.windup,melee.duration-melee.windup)
 			ambience.play_effect("swing")
 			world.noise.report_player(pos,"melee")
+			interior_encounter.hear_at(local_point,7.0)
 	if melee.active() or contact: aim = melee.direction
 	touch.advance(delta)
 	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
@@ -980,7 +988,9 @@ func step_interior(delta: float) -> void:
 	if interior_encounter.admission_clock<=0.0:
 		interior_encounter.admission_clock = 0.65
 		if not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line).is_empty(): survival.announce("¡Un infectado ha entrado!")
-	var damage: float = interior_encounter.step(world,interior,local_point,delta)
+		if not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line).is_empty(): survival.announce("Un superviviente ha entrado")
+	var damage: float = interior_encounter.step(world,interior,local_point,delta,humans)
+	interior_encounter.survivors.step(humans,world,interior,interior_encounter,interior_site,local_point,delta)
 	if damage>0.0:
 		melee.cancel()
 		player_visual.cancel_strike()
@@ -999,13 +1009,14 @@ func step_interior(delta: float) -> void:
 		interior_tick = 0.0
 		var context: Dictionary = zombies.simulation_context(Vector2.INF)
 		context["interior_reserved"] = interior_encounter.reserved
+		context["interior_humans"] = interior_encounter.survivors.reserved
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
 		zombies.routes.begin_tick()
 		context["advanced_steer"] = zombies.routes.advance
 		humans.step(world,presenter.presented,context,step)
-		context["humans"] = humans.targets()
+		context["humans"] = humans.targets(interior_encounter.survivors.reserved)
 		world.step(step,context)
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
@@ -1037,6 +1048,7 @@ func step_interior(delta: float) -> void:
 					var state: String = survival.interiors.fixture(interior_site,fixture)
 					interior.set_fixture(fixture,state)
 					world.noise.report_player(pos,"door_force" if action=="door_force" else "door")
+					interior_encounter.hear_at(local_point,7.0 if action=="door_force" else 3.5)
 					ambience.play_effect("house" if action=="door_force" else "creak")
 					survival.announce(interior.fixture_title(fixture)+": "+{"closed":"cerrada","open":"abierta","barred":"atrancada","broken":"rota"}[state])
 				else: survival.announce("No se puede operar en su estado actual")
@@ -1081,17 +1093,19 @@ func step_interior(delta: float) -> void:
 		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 		status.text = room_name+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
 		if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
-		if not interior_encounter.members.is_empty(): status.text += " · Infectados: %d"%interior_encounter.members.size()
+		if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
 
 func push_interior_prop(origin: Vector2,direction: Vector2,pos: Vector2) -> void:
 	var id: String = interior.damage.target(interior,origin,direction,1.25,false)
 	var actors: Array[Vector2] = [origin]
 	for entry in interior_encounter.members.values(): actors.append(entry.position)
+	for entry in interior_encounter.survivors.members.values(): actors.append(entry.position)
 	if id.is_empty() or not interior.damage.push(interior,id,direction,actors):
 		survival.announce("No hay espacio para empujar")
 		return
 	survival.interiors.set_prop(interior_site,id,interior.damage.record(id))
 	world.noise.report_player(pos,"door")
+	interior_encounter.hear_at(origin,4.5)
 	ambience.audio.play_at("creak",player.position,-17.0)
 	survival.announce("Mueble desplazado")
 
@@ -1113,6 +1127,7 @@ func strike_interior_prop(origin: Vector2,direction: Vector2,reach: float,pos: V
 		survival.announce("Mueble destruido" if record.hits>=3 else "Mueble dañado")
 	survival.wear_weapon()
 	world.noise.report_player(pos,"door_force")
+	interior_encounter.hear_at(origin,8.0)
 
 func resolve_melee(pos: Vector2) -> void:
 	var hit_info: Dictionary = {}

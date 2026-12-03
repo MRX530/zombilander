@@ -225,10 +225,10 @@ func visible_enemies(world: WorldModel,actor: Dictionary,visible: Callable) -> A
 		if factions.diplomacy.hostile(actor.faction,other.faction) and (not visible.is_valid() or bool(visible.call(other.position))): result.append(other.position)
 	return result
 
-func targets() -> Array[Dictionary]:
+func targets(excluded: Dictionary = {}) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for id in active:
-		if active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
+		if not excluded.has(id) and active[id].hp>0.0: result.append({"id":id,"position":active[id].position})
 	return result
 
 func hurt(id: String,damage: float) -> void:
@@ -267,22 +267,32 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		factions.register(active[id])
 	if profiler!=null: profiler.mark("ai.human.registration",timing)
 	if profiler!=null: timing = profiler.stamp()
-	entity_index.rebuild(active)
+	var inside: Dictionary = context.get("interior_humans",{})
+	var outside: Dictionary = active if inside.is_empty() else active.duplicate()
+	for id in inside: outside.erase(id)
+	entity_index.rebuild(outside)
 	var stagger: bool = bool(context.get("stagger_decisions",false))
-	if stagger: scheduler.begin(active.keys(),step_dt)
+	if stagger: scheduler.begin(outside.keys(),step_dt)
 	var realistic: bool = bool(context.get("human_perception",false))
 	var weighted: bool = bool(context.get("utility_decisions",false))
 	var tactical: bool = bool(context.get("tactical_combat",false))
 	var cooperative: bool = bool(context.get("cooperative_ai",false))
-	if cooperative: cooperation.begin(active,step_dt)
+	if cooperative: cooperation.begin(outside,step_dt)
 	var functional_jobs: bool = bool(context.get("functional_jobs",false))
 	if functional_jobs: jobs.prune(active)
 	var collective: bool = bool(context.get("collective_ai",false))
-	if collective: strategy.step(active,resident_assignments,supplies,cooperation.reports,step_dt)
+	if collective: strategy.step(outside,resident_assignments,supplies,cooperation.reports,step_dt)
 	if realistic: perception.prune(active)
 	if profiler!=null: profiler.mark("ai.human.spatial_index",timing)
 	for id in active.keys():
+		if not active.has(id): continue
 		var actor: Dictionary = active[id]
+		if inside.has(id):
+			actor.clock += step_dt
+			Needs.advance(actor,step_dt)
+			Needs.consume(actor)
+			if actor.hp<=0.0: hurt(id,1.0)
+			continue
 		var dt: float = step_dt
 		var p: Vector2 = actor.position
 		if profiler!=null: timing = profiler.stamp()
@@ -313,6 +323,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		Needs.advance(actor,dt)
 		if actor.hp<=0.0:
 			active.erase(id)
+			outside.erase(id)
 			scheduler.remove(id)
 			perception.remove(id)
 			entity_index.remove(id)
@@ -327,6 +338,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 		var allies: int = 0
 		var support: float = 0.0
 		var old_plan: Dictionary = scheduler.plans.get(id,{}) if stagger else {}
+		if inside.has(old_plan.get("patient","")) or inside.has(old_plan.get("partner","")):
+			scheduler.remove(id)
+			old_plan = {}
 		var assignment: Dictionary = resident_assignments.get(id,{})
 		var urgent: bool = false
 		var situation: String = ""
@@ -480,7 +494,9 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	for id in human_hits:
 		hurt(id,float(human_hits[id]))
 	if profiler!=null: timing = profiler.stamp()
-	factions.step(active,step_dt,available,entity_index if collective else null)
+	for id in human_hits:
+		if not active.has(id): outside.erase(id)
+	factions.step(outside,step_dt,available,entity_index if collective else null)
 	if profiler!=null: profiler.mark("ai.human.factions_step",timing)
 	for cell in noisy:
 		var event: Dictionary = noisy[cell]
