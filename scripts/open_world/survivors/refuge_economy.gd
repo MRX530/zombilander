@@ -10,6 +10,11 @@ static func home_site(humans,actor: Dictionary) -> String:
 	var saved: String = actor.get("home_site","")
 	if not saved.is_empty() and humans.supplies.stores.has(saved): return saved
 	var cell: Vector2i = Grid.cell_at(actor.home)
+	if humans.supplies.active.size()>0:
+		var nearby: String = humans.supplies.entry_nearby(actor.home,2.6)
+		if not nearby.is_empty() and actor.home.distance_to(humans.supplies.active[nearby].position)<=1.4:
+			actor["home_site"] = nearby
+			return nearby
 	for building in humans.roster.catalog.layout.describe(cell):
 		if building.kind=="church" or not humans.supplies.stores.has(building.id): continue
 		if actor.home.distance_to(Supplies.entrance(building))<=1.4:

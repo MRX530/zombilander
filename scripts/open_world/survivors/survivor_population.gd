@@ -188,11 +188,13 @@ func residents_of(settlement_id: String) -> Array[String]:
 
 func settlement_of(actor_id: String) -> String:
 	if not factions.membership.members.has(actor_id): return ""
+	if active.has(actor_id) and bool(active[actor_id].get("relocated",false)): return ""
 	if resident_assignments.has(actor_id): return resident_assignments[actor_id].settlement
 	return str(roster.assignment(actor_id).get("settlement",""))
 
 func job_of(actor_id: String) -> String:
 	if not factions.membership.members.has(actor_id): return ""
+	if active.has(actor_id) and bool(active[actor_id].get("relocated",false)): return active[actor_id].role
 	if resident_assignments.has(actor_id): return resident_assignments[actor_id].job
 	return str(roster.assignment(actor_id).get("job",""))
 
