@@ -25,6 +25,7 @@ var door_mesh: MeshInstance3D
 var door_shape: CollisionShape3D
 var fixture_nodes: Dictionary = {}
 var entrance_bar: MeshInstance3D
+var reinforcement: Array[MeshInstance3D] = []
 var entrance_state: String = "closed"
 
 func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,override_plan: int = -1) -> void:
@@ -78,6 +79,11 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 	door_shape = collider(threshold,Vector3(1.4,1.64,0.12))
 	entrance_bar = box(Vector3(0,0.90,3.82),Vector3(1.34,0.15,0.09),Color("#8e694b"),false)
 	entrance_bar.hide()
+	for i in range(3):
+		var plank = box(Vector3(0,0.40+float(i)*0.34,3.78),Vector3(1.46,0.13,0.10),Color("#79583c"),false)
+		plank.rotation.z = 0.08 if i%2==0 else -0.07
+		plank.hide()
+		reinforcement.append(plank)
 	# Mirror interior partitions and furnishings, never the fixed entry or
 	# camera-facing cutaway walls. Alternative arrangements stay inside zones.
 	placing_plan = true
@@ -378,9 +384,13 @@ func show_searched(slots: Dictionary) -> void:
 	for entry in containers:
 		entry.label.text = entry.title+(" · revisado" if slots.has(entry.slot) else "")
 
+func show_reinforcement(strength: int) -> void:
+	for i in range(reinforcement.size()): reinforcement[i].visible = entrance_state=="barred" and i<strength
+
 func set_door(state: String) -> void:
 	entrance_state = state
 	entrance_bar.visible = state=="barred"
+	if state!="barred": show_reinforcement(0)
 	door_mesh.visible = state!="broken"
 	door_mesh.rotation.y = PI*0.5 if state=="open" else 0.0
 	door_mesh.position = Vector3(-0.64 if state=="open" else 0.0,0.82,3.28 if state=="open" else 3.92)

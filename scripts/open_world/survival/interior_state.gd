@@ -10,6 +10,8 @@ const FIXTURES: Array[String] = ["kitchen","bedroom","stockroom","dispensary","m
 var fixtures: Dictionary = {}
 const Damage = preload("res://scripts/open_world/survival/interior_damage.gd")
 var furniture_damage: Dictionary = {}
+const Occupation = preload("res://scripts/open_world/survival/building_occupation.gd")
+var occupation = Occupation.new()
 
 func set_prop(site: String,id: String,record: Dictionary) -> void:
 	if not furniture_damage.has(site): furniture_damage[site] = {}
@@ -46,13 +48,20 @@ func operate(site: String,action: String,inside: bool) -> bool:
 	if state=="broken": return false
 	match action:
 		"door_toggle":
-			if state=="barred": return false
+			if state=="barred":
+				if not inside and occupation.owner(site)==Occupation.PLAYER:
+					occupation.remove_barricade(site)
+					doors[site] = "open"
+					return true
+				return false
 			doors[site] = "closed" if state=="open" else "open"
 		"door_bar":
 			if not inside or state=="open": return false
+			if state=="barred": occupation.remove_barricade(site)
 			doors[site] = "closed" if state=="barred" else "barred"
 		"door_force":
 			if state=="open": return false
+			if occupation.weaken(site) and occupation.strength(site)>0: return true
 			doors[site] = "broken"
 		_: return false
 	return true
@@ -69,7 +78,7 @@ func loot(site: String,slot: String,items: Array,specific: String,inventory: Inv
 	return ""
 
 func snapshot() -> Dictionary:
-	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true),"furniture_damage":furniture_damage.duplicate(true)}
+	return {"doors":doors.duplicate(),"searched":searched.duplicate(true),"fixtures":fixtures.duplicate(true),"furniture_damage":furniture_damage.duplicate(true),"occupation":occupation.snapshot()}
 
 func restore(data,stores: Dictionary) -> bool:
 	if not data is Dictionary: return false
@@ -99,6 +108,9 @@ func restore(data,stores: Dictionary) -> bool:
 			var hits = entry.get("hits")
 			if not offset is Vector2i or not hits is int: return false
 			if absi(offset.x)>Damage.MAX_OFFSET or absi(offset.y)>Damage.MAX_OFFSET or hits<0 or hits>Damage.MAX_HITS: return false
+	var staged = Occupation.new()
+	if not staged.restore(data.get("occupation",{}),stores,saved_doors): return false
+	occupation = staged
 	furniture_damage = saved_damage.duplicate(true)
 	fixtures = saved_fixtures.duplicate(true)
 	doors = saved_doors.duplicate()

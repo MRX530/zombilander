@@ -4,6 +4,7 @@ const Furniture = preload("res://scripts/open_world/survival/interior_furniture.
 const State = preload("res://scripts/open_world/survival/interior_state.gd")
 const Variation = preload("res://scripts/open_world/survival/interior_variation.gd")
 const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
+const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -24,6 +25,25 @@ func run() -> void:
 	check(restored.restore(state.snapshot(),{"site":{}}) and restored.fixture("site","bedroom")=="broken" and restored.fixture("site","window_left")=="broken","fixture save roundtrip")
 	check(restored.restore({"doors":{},"searched":{}},{"site":{}}) and restored.fixture("site","bedroom")=="open","legacy save compatible")
 	check(not restored.restore({"fixtures":{"site":{"unknown":"broken"}}},{"site":{}}),"invalid fixture rejected")
+	var owned = State.new()
+	var inventory = Inventory.new()
+	inventory.items.wood = 4
+	inventory.items.cloth = 1
+	inventory.items.scrap = 1
+	check(owned.occupation.claim_player("home",inventory),"player claims empty building")
+	check(not owned.occupation.claim_player("home",inventory) and inventory.count("wood")==2,"claim transactional")
+	check(owned.occupation.reinforce("home",inventory,owned),"reinforce closed refuge")
+	check(owned.door("home")=="barred" and owned.occupation.strength("home")==3 and inventory.count("wood")==0,"barricade materials conserved")
+	check(owned.operate("home","door_force",false) and owned.door("home")=="barred" and owned.occupation.strength("home")==2,"first force weakens barricade")
+	var occupied_save = State.new()
+	check(occupied_save.restore(owned.snapshot(),{"home":{}}) and occupied_save.occupation.strength("home")==2,"occupation and barricade persisted")
+	check(occupied_save.operate("home","door_force",false) and occupied_save.operate("home","door_force",false) and occupied_save.door("home")=="broken","third force breaks barricade")
+	var hostile: Callable = func(_a: String,_b: String) -> bool: return true
+	check(owned.occupation.observe("store",{"faction:a":true},{"faction:a":true},2.0,hostile),"resident claims building")
+	for i in range(5): check(not owned.occupation.observe("store",{"faction:b":true},{},2.0,hostile),"capture requires duration")
+	check(owned.occupation.observe("store",{"faction:b":true},{},2.0,hostile) and owned.occupation.owner("store")=="faction:b","hostile faction capture")
+	check(not owned.occupation.observe("home",{"faction:b":true},{},2.0,hostile),"player refuge protected from silent capture")
+	check(not occupied_save.restore({"occupation":{"home":{"owner":"player","strength":3,"challenger":"","seconds":0.0}}},{"home":{}}),"invalid unbarred reinforcement rejected")
 	var plans: Dictionary = {}
 	for i in range(100):
 		var site: String = "building_%d"%i

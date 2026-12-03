@@ -29,9 +29,14 @@ func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,
 		best = id
 		distance = d
 	if best.is_empty(): return ""
+	return attach(humans,room,best,ENTRY,false)
+
+func attach(humans,room,id: String,at: Vector2,resident: bool) -> String:
+	if members.size()>=LIMIT or reserved.has(id) or not humans.active.has(id): return ""
+	var best: String = id
 	var body := Node3D.new()
 	room.add_child(body)
-	body.position = Vector3(ENTRY.x,0,ENTRY.y)
+	body.position = Vector3(at.x,0,at.y)
 	var visual := Visual.new()
 	body.add_child(visual)
 	visual.configure(false,posmod(hash(best),4))
@@ -45,11 +50,28 @@ func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,
 	body.add_child(label)
 	var actor: Dictionary = humans.active[best]
 	var resource: String = "water" if float(actor.thirst)>=float(actor.hunger) else "food"
-	members[best] = {"node":body,"visual":visual,"label":label,"position":ENTRY,"goal":ENTRY,"path":PackedVector2Array(),"cursor":0,"plan_clock":0.0,"windup":0.0,"cooldown":0.0,"target":"","mode":"search","resource":resource,"slot":"","elapsed":0.0,"looted":false,"facing":Vector2.UP}
+	members[best] = {"node":body,"visual":visual,"label":label,"position":at,"goal":at,"path":PackedVector2Array(),"cursor":0,"plan_clock":0.0,"windup":0.0,"cooldown":0.0,"target":"","mode":"search","resource":resource,"slot":"","elapsed":0.0,"looted":false,"facing":Vector2.UP,"resident":resident,"home":at}
 	reserved[best] = true
 	humans.pending_strikes.erase(best)
 	humans.scheduler.remove(best)
 	return best
+
+func materialize_residents(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,occupation) -> void:
+	encounter.routes.update(room)
+	var ids: Array = humans.active.keys()
+	ids.sort()
+	for id in ids:
+		if members.size()>=LIMIT: break
+		if not occupation.eligible_resident(humans.active[id],entrance,site): continue
+		var found: bool = false
+		for zone in room.zones:
+			var rect: Rect2 = zone.rect
+			for sample in [Vector2(0.5,0.5),Vector2(0.25,0.25),Vector2(0.75,0.75),Vector2(0.25,0.75),Vector2(0.75,0.25)]:
+				var at: Vector2 = rect.position+rect.size*sample
+				if not encounter.routes.free_point(at) or at.distance_to(player)<1.25 or at.distance_to(ENTRY)<0.9 or occupied(at,0.85): continue
+				if not attach(humans,room,id,at,true).is_empty(): found = true
+				if found: break
+			if found: break
 
 func occupied(p: Vector2,radius: float,exclude: String = "") -> bool:
 	for id in members:
@@ -122,8 +144,8 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		member.plan_clock -= delta
 		var threat: String = nearest_zombie(encounter,p)
 		var weak: bool = float(actor.hp)<36.0 or float(actor.fatigue)>85.0
-		var desired: String = "retreat" if weak or member.looted or float(member.elapsed)>28.0 else "search"
-		if not threat.is_empty(): desired = "retreat" if weak or float(actor.courage)<0.38 else "defend"
+		var desired: String = "shelter" if member.resident else ("retreat" if weak or member.looted or float(member.elapsed)>28.0 else "search")
+		if not threat.is_empty(): desired = ("shelter" if member.resident else "retreat") if weak or float(actor.courage)<0.38 else "defend"
 		if desired!=member.mode:
 			member.mode = desired
 			member.plan_clock = 0.0
@@ -131,7 +153,10 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		var goal: Vector2 = ENTRY
 		var target: Vector2 = Vector2.INF
 		if not threat.is_empty(): target = encounter.members[threat].position
-		if member.mode=="defend":
+		if member.mode=="shelter":
+			goal = member.home
+			if threat.is_empty(): actor.fatigue = maxf(0.0,float(actor.fatigue)-delta*2.0)
+		elif member.mode=="defend":
 			goal = target
 		elif member.mode=="search":
 			if member.plan_clock<=0.0:
@@ -159,7 +184,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 						if not world.active.has(infected.cell) or not world.active[infected.cell].zombies.has(threat): encounter.retire(threat)
 						else: infected.node.visual.react_hit()
 				member.cooldown = HumanCombat.COOLDOWN
-		elif can_strike and float(member.cooldown)<=0.0 and (member.mode=="defend" or member.mode=="retreat"):
+		elif can_strike and float(member.cooldown)<=0.0 and (member.mode in ["defend","retreat","shelter"]):
 			member.target = threat
 			member.windup = HumanCombat.WINDUP
 			member.visual.strike(0,HumanCombat.WINDUP,0.40)
@@ -193,6 +218,6 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		body.position = Vector3(at.x,0,at.y)
 		var facing: Vector2 = member.facing
 		body.rotation.y = rotate_toward(body.rotation.y,atan2(-facing.x,-facing.y),delta*6.0)
-		member.label.text = {"defend":"Defendiéndose","retreat":"Retirándose","search":"Buscando suministros"}.get(member.mode,"Superviviente")
+		member.label.text = {"defend":"Defendiéndose","retreat":"Retirándose","search":"Buscando suministros","shelter":"En su refugio"}.get(member.mode,"Superviviente")
 		member.visual.animate(moving,delta,1.0)
 		member.visual.apply_animation_lod(player.distance_squared_to(at),delta,attacking)

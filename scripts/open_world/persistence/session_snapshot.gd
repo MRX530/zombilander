@@ -164,6 +164,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	if not simulation.incidents.restore(s.get("incidents",{}),world,humans.supplies,s.seconds): return {}
 	var survival = Survival.new()
 	if not survival.interiors.restore(p.get("interiors",{}),h.stores): return {}
+	if not survival.interiors.occupation.valid_factions(factions.factions): return {}
 	for key in ["inventory","needs","camps"]:
 		if not p.get(key) is Dictionary: return {}
 	var inventory: Dictionary = p.inventory
