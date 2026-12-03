@@ -12,6 +12,7 @@ const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
+const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const RoadsideLayout = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const RoadsideVisual = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -140,6 +141,8 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 			child.set_detail(maxi(tier,1 if quality_level==0 else 0))
 		elif child.has_meta("ground_cover"):
 			child.set_detail(tier,[0.55,0.80,1.0][quality_level])
+		elif child.has_meta("yard_dressing"):
+			child.set_detail(tier,quality_level)
 		elif child.has_meta("authored_tree_batch"):
 			child.visible = tier==DetailPolicy.NEAR and quality_level>0 or tier==DetailPolicy.MEDIUM and quality_level==2
 			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -205,6 +208,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	for descriptor in props: add_prop(chunk,cell,descriptor)
 	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
 	add_cover(chunk,cell,cover_data)
+	add_yard_dressing(chunk,cell,buildings,trees,props)
 	BuildingCluster.prepare(chunk)
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
@@ -324,6 +328,12 @@ func add_prop(chunk: Node3D,cell: Vector2i,descriptor: Dictionary) -> void:
 	chunk.add_child(prop)
 	prop.setup(cell,descriptor)
 
+func add_yard_dressing(chunk: Node3D,cell: Vector2i,buildings: Array,trees: Array,props: Array) -> void:
+	if buildings.is_empty() and props.is_empty(): return
+	var dressing = YardDressing.new()
+	chunk.add_child(dressing)
+	dressing.setup(cell,world.world_seed,field,roads,buildings,trees,props)
+
 func add_cover(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	chunk.set_meta("cover_data",data)
 	var cover = CoverVisual.new()
@@ -408,6 +418,10 @@ func advance_stage() -> bool:
 	elif staged.phase==4:
 		add_cover(chunk,cell,staged.data.cover)
 		staged.phase = 5
+		return true
+	elif staged.phase==5:
+		add_yard_dressing(chunk,cell,staged.buildings,staged.data.trees,staged.data.props)
+		staged.phase = 6
 		return true
 	else:
 		# Promotion after cross-building batching.

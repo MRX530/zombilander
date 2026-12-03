@@ -7,6 +7,9 @@ const Illustrated = preload("res://scripts/open_world/terrain/illustrated_foliag
 const Nature = preload("res://scripts/open_world/terrain/nature_assets.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const Dressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
+const Height = preload("res://scripts/open_world/terrain/height_field.gd")
+const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 var failures: int = 0
 func check(ok: bool,label: String) -> void:
 	if not ok:
@@ -57,6 +60,22 @@ func run() -> void:
 			for part in car.near_details: check(not part.visible,"wreck detail culled")
 			car.free()
 		for name in ["debris-bumper","debris-door","debris-tire"]: check(Roadside.alternate(name)!=null,"imported wreck piece "+name)
+	var dressing = Dressing.new()
+	root.add_child(dressing)
+	var field = Height.new(194)
+	var roads = Roads.new(194)
+	var buildings: Array = [{"id":"yard_test","kind":"house","position":Vector2(46,46),"footprint":Vector2(5,6),"facing":Vector2.RIGHT}]
+	var cell = Vector2i(1,1)
+	dressing.setup(cell,194,field,roads,buildings,[],[])
+	var prior: Array = dressing.records.duplicate(true)
+	var marks: Array = dressing.marks.duplicate(true)
+	dressing.describe(cell,194,field,roads,buildings,[],[])
+	check(not prior.is_empty() and prior==dressing.records and not marks.is_empty() and marks==dressing.marks,"deterministic yard composition")
+	for record in prior: check(Dressing.clear_point(record.position,cell,buildings,[],[]),"yard accents respect footprint and doorway")
+	check(dressing.get_child_count()<=6 and prior.size()<=Dressing.MAX_ACCENTS,"bounded yard batches")
+	dressing.set_detail(2,2)
+	check(not dressing.visible,"far yard composition culled")
+	dressing.free()
 	var fx = FX.new()
 	root.add_child(fx)
 	fx.setup()

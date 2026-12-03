@@ -10,6 +10,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "assets/models/vehicles_cc0"
 SOURCE = "https://raw.githubusercontent.com/zees-games/game-zombie-zone/a9246bac91750db30351ee6093df7805bf96e0d6/assets/props/cars/"
 FILES = {
+    "Textures/colormap.png": "5c4b1857dafd7abd1ca9836285f1bd589f75ccb0",
     "LICENSE-kenney.txt": "992c1c5b94978c4e1493dd4dcfab7c7ed09eaba0",
     "truck.glb": "c0be5b33cfdc3d7b0c3192b745324394403f13a0",
     "sedan.glb": "6bc9f1e3f9f30e51307c3454ff00cbbbb0d79d49",
@@ -34,7 +35,8 @@ def verify_model(path):
             triangles += doc["accessors"][primitive.get("indices", primitive["attributes"]["POSITION"])]["count"] // 3
     assert 0 < triangles <= 25000, (path, triangles)
     for image in doc.get("images", []):
-        assert "bufferView" in image or image.get("uri", "").startswith("data:"), (path, image)
+        uri = image.get("uri", "")
+        assert "bufferView" in image or uri.startswith("data:") or (uri == "Textures/colormap.png" and (path.parent / uri).is_file()), (path, image)
     print(f"{path.name}: {triangles} triangles")
 
 def main():
@@ -54,6 +56,7 @@ def main():
                     data = response.read(4*1024*1024+1)
                 if digest(data) != expected:
                     raise ValueError(f"Hash mismatch: {name}")
+                path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = path.with_suffix(path.suffix+".tmp")
                 tmp.write_bytes(data)
                 tmp.replace(path)
