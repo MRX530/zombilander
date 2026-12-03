@@ -209,6 +209,13 @@ jobs:
           set -o pipefail
           timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_factions.gd 2>&1 | tee /tmp/factions-world.log
           if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/factions-world.log; then exit 1; fi
+      - name: Test INT19.04 blocked destinations, tactical escape and natural NPC play
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1904
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_npc_navigation.gd 2>&1 | tee build/evidence/int1904/navigation.log
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_npc_play.gd -- --steps=660 --output="$PWD/build/evidence/int1904" 2>&1 | tee build/evidence/int1904/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/{navigation,play}.log; then exit 1; fi
       - name: Test INT19.03 repeated scene lifecycle and detached floor cleanup
         run: |
           set -o pipefail
@@ -290,6 +297,14 @@ jobs:
           REQUIRE_REALISTIC_ASSETS: "1"
         run: |
           timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/open_world_visual_capture.gd
+      - name: Test INT19.04 natural graphical NPC gameplay
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1904/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_npc_play.gd -- --output="$PWD/build/evidence/int1904/graphical" 2>&1 | tee build/evidence/int1904/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/graphical.log; then exit 1; fi
       - name: Test INT19.03 graphical interior and audio teardown
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

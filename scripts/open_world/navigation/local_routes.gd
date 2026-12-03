@@ -117,8 +117,34 @@ func escape_point(p: Vector2) -> Vector2:
 				distance = p.distance_squared_to(point)
 	return best
 
+## Resolve an impossible destination to a reachable edge rather than circling
+## the solid indefinitely. The projection is navigation-only: callers still
+## check their actual interaction/attack distance and line of sight.
+func approach_point(p: Vector2,goal: Vector2) -> Vector2:
+	var best: Vector2 = p
+	var score: float = INF
+	var fallback: Vector2 = p
+	var fallback_cost: float = INF
+	for rect in nearby(goal,goal):
+		if not rect.has_point(goal): continue
+		var edge: Rect2 = rect.grow(0.30)
+		for point in [Vector2(edge.position.x,goal.y),Vector2(edge.end.x,goal.y),Vector2(goal.x,edge.position.y),Vector2(goal.x,edge.end.y),edge.position,Vector2(edge.end.x,edge.position.y),edge.end,Vector2(edge.position.x,edge.end.y)]:
+			if blocked_point(point): continue
+			var cost: float = point.distance_to(goal)*2.0+p.distance_to(point)
+			if cost<fallback_cost:
+				fallback_cost = cost
+				fallback = point
+			if not clear_line(p,point): continue
+			if cost<score:
+				score = cost
+				best = point
+	return fallback if score==INF else best
+
 func waypoint(p: Vector2,goal: Vector2,actor: Dictionary) -> Vector2:
 	if blocked_point(p): return escape_point(p)
+	if blocked_point(goal):
+		var approach: Vector2 = approach_point(p,goal)
+		return waypoint(p,approach,actor) if approach!=p else p
 	if clear_line(p,goal):
 		actor.erase("detour")
 		return goal
@@ -217,6 +243,10 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 		route_cache.erase(id)
 		return escape_point(p)
 	if p.distance_squared_to(goal)<=0.000001: return goal
+	if blocked_point(goal):
+		blocked_goals += 1
+		route_cache.erase(id)
+		return waypoint(p,goal,actor)
 	var entry: Dictionary = route_cache.get(id,{})
 	if not entry.is_empty():
 		var path: Array = entry.path
@@ -232,6 +262,11 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 			return waypoint(p,goal,actor)
 		if int(entry.revision)==revision and goal.distance_squared_to(entry.goal)<=0.64:
 			entry.last = route_clock
+			if not path.is_empty() and goal!=entry.goal:
+				var tail: Vector2 = path[-2] if path.size()>1 else p
+				if clear_line(tail,goal):
+					path[-1] = goal
+					entry.goal = goal
 			while not path.is_empty() and p.distance_squared_to(path[0])<=0.0256: path.pop_front()
 			if not path.is_empty() and clear_line(p,path[0]):
 				route_hits += 1
@@ -252,12 +287,6 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 				return path[0]
 		route_cache.erase(id)
 	if clear_line(p,goal): return goal
-	# A destination inside a solid obstacle is not a valid graph endpoint.
-	# Keep local approach/escape behavior, but never spend the shared graph
-	# budget rebuilding a route that build_route would immediately reject.
-	if blocked_point(goal):
-		blocked_goals += 1
-		return waypoint(p,goal,actor)
 	if planning_budget<=0: return waypoint(p,goal,actor)
 	planning_budget -= 1
 	route_builds += 1

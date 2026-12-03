@@ -14,7 +14,11 @@ static func choose(actor: Dictionary,threat: Vector2,enemies: Array[Vector2],sup
 		return {"task":"fight","goal":threat}
 	var away: Vector2 = (p-threat).normalized()
 	if away.length_squared()<0.001: away = Vector2.RIGHT
-	var candidates: Array[Vector2] = [p+away*6.0,p+away.rotated(0.65)*6.0,p+away.rotated(-0.65)*6.0,p+away.rotated(1.25)*6.0,p+away.rotated(-1.25)*6.0]
+	var candidates: Array[Vector2] = []
+	for distance in [6.0,3.0,1.5]:
+		for angle in [0.0,0.65,-0.65,1.25,-1.25]:
+			var goal: Vector2 = p+away.rotated(angle)*distance
+			candidates.append(goal)
 	var best: Vector2 = p
 	var best_score: float = -INF
 	for goal in candidates:
@@ -26,5 +30,5 @@ static func choose(actor: Dictionary,threat: Vector2,enemies: Array[Vector2],sup
 		if score>best_score:
 			best_score = score
 			best = goal
-	if best==p: best = p+away*3.0
+	## If no safe movement exists, do not point at an unloaded sector or wall.
 	return {"task":"flee","goal":best}

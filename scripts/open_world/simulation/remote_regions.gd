@@ -154,7 +154,9 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			Needs.rest(a,elapsed)
 		elif not autonomous:
 			a.task = "scavenge"
-		elif a.task not in ["fight","flee","assist","trade","deliver"]:
+		elif safe:
+			# Tactical tasks refer to live local targets, not permanent jobs.
+			# Once the threat has gone, allow normal shelter and supply decisions.
 			a.task = "patrol"
 		var resource: String = "water" if a.thirst>=a.hunger else "food"
 		if autonomous:
