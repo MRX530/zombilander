@@ -43,7 +43,10 @@ func run() -> void:
 		var records: Array = chunk.get_meta("street_remnants",[])
 		if records.is_empty(): continue
 		var node: MeshInstance3D = chunk.get_node("StreetRemnants")
-		check(node.mesh.get_surface_count()==1 and node.mesh.surface_get_array_len(0)==records.size()*12,"one batch with four triangles per remnant")
+		var expected_vertices: int = records.size()*12
+		for record in records:
+			if record.kind==2: expected_vertices += 9
+		check(node.mesh.get_surface_count()==1 and node.mesh.surface_get_array_len(0)==expected_vertices,"one bounded batch with additional masonry fragments")
 		check(node.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic only")
 		count += records.size()
 		batches += 1

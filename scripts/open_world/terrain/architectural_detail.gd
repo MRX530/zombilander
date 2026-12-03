@@ -4,6 +4,7 @@ extends Node3D
 const Public = preload("res://scripts/open_world/terrain/public_facades.gd")
 const Sites = preload("res://scripts/open_world/generation/exploration_sites.gd")
 const Architecture = preload("res://scripts/open_world/generation/building_architecture.gd")
+const Abandonment = preload("res://scripts/open_world/terrain/abandonment.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 static var cube: BoxMesh
 static var materials: Dictionary = {}
@@ -215,7 +216,9 @@ func setup(data: Dictionary,canonical: bool) -> void:
 			if style%3==1:
 				piece("repair",Vector3(wall_x,0.77,-d*0.22),Vector3(0.022,0.64,minf(1.25,d*0.22)))
 		set_meta("weathered_facades",true)
-	if kind=="house": add_ivy(w,d,h,style)
+	if kind=="house":
+		add_ivy(w,d,h,style)
+		if profile.paired: Abandonment.facade(self,profile,style)
 	finish_batches()
 
 ## Leaf geometry follows two wall corners. No collision or new resource nodes.

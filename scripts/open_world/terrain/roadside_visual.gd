@@ -121,7 +121,7 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 			if original is StandardMaterial3D:
 				var tone: Color = [Color("#c9c5b9"),Color("#b4c1b6"),Color("#c3b5a6"),Color("#aab5bf")][variant]
 				var painted: bool = VEHICLES.has(kind) and original.albedo_texture!=null and original.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED
-				var key: Array = [original,variant,painted]
+				var key: Array = [original,variant,painted,parked]
 				if painted:
 					if not muted_materials.has(key):
 						var illustrated = ShaderMaterial.new()
@@ -130,6 +130,7 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 						illustrated.set_shader_parameter("wear_map",Surfaces.tile("soil"))
 						illustrated.set_shader_parameter("paint_tone",original.albedo_color*tone)
 						illustrated.set_shader_parameter("wear_phase",float(variant)*0.173)
+						illustrated.set_shader_parameter("abandonment",0.80 if parked else 0.0)
 						muted_materials[key] = illustrated
 					part.set_surface_override_material(i,muted_materials[key])
 					continue

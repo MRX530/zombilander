@@ -182,6 +182,35 @@ static func plant_street_props(chunk: Node3D,cell: Vector2i,data: Dictionary,fie
 		var prop := Prop.new()
 		chunk.add_child(prop)
 		prop.setup(cell,record)
+	place_abandoned_clutter(chunk,cell,data,field,roads,records)
+
+## Small authored debris piles beyond the parking apron, clear of doors and roads.
+static func place_abandoned_clutter(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads,records: Array[Dictionary]) -> void:
+	var trees: Array[Dictionary] = tree_layout(cell,data,roads,field.world_seed)
+	var placed: Array[Vector2] = []
+	for record in records:
+		if not record.kind in ["pickup","sports","truck","dumpster","barrel"]: continue
+		var count: int = 0
+		var area: Rect2 = record.rect.grow(0.8)
+		for p in [area.position,area.end,Vector2(area.position.x,area.end.y),Vector2(area.end.x,area.position.y)]:
+			if count>=2 or placed.size()>=10: break
+			if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,trees,records,0.45): continue
+			if cell.x==1 and absf(p.x-48.0)<2.1: continue
+			var clear: bool = true
+			for other in placed:
+				if p.distance_to(other)<0.8: clear = false
+			for patio in ResidentialYards.patios(cell,data,roads):
+				if patio.grow(0.45).has_point(p): clear = false
+			if not clear: continue
+			var node := Scenery.fit("trash" if count==0 else "pallet",Vector3(0.68,0.43,0.60) if count==0 else Vector3(0.82,0.18,0.62))
+			if node==null: continue
+			node.position = local_at(p,field,Vector2(cell)*Grid.CHUNK_SIZE)
+			node.rotation.y = float(posmod(hash(p),628))*0.01
+			node.name = "AbandonedClutter"+str(placed.size())
+			chunk.add_child(node)
+			placed.append(p)
+			count += 1
+	chunk.set_meta("scene11_clutter",placed)
 
 static func paving_material(tint: Color) -> Material:
 	if paving_cache.has(tint): return paving_cache[tint]

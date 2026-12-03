@@ -5,6 +5,7 @@ const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd
 const ScaleSpec = preload("res://scripts/open_world/scale/scale_spec.gd")
 const Roadside = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Nature = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const Abandonment = preload("res://scripts/open_world/terrain/abandonment.gd")
 const ResidentialRoofs = preload("res://scripts/open_world/terrain/residential_roofs.gd")
 const Character = preload("res://scripts/character_visual.gd")
 const UNIT = Vector3.ONE
@@ -88,6 +89,7 @@ func apply_world_finish() -> void:
 				authored.set_meta("roof_style",ResidentialRoofs.NAMES[roof_style])
 				set_meta("residential_roof_style",ResidentialRoofs.NAMES[roof_style])
 				set_meta("scene09_eave_overhang",0.20)
+				Abandonment.roof_patch(authored,str(get_meta("building_id")))
 				for i in range(authored.mesh.get_surface_count() if roof_style==0 else 0):
 					var original = authored.mesh.surface_get_material(i)
 					if not original is StandardMaterial3D: continue

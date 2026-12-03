@@ -58,11 +58,18 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 		var tint: Color = [Color("#bcb39c"),Color("#87765c"),Color("#7e8981")][record.kind]
 		var corners: Array[Vector2] = [p-u-v,p+u-v*0.72,p+u*0.7+v,p-u*0.86+v]
 		# Folded paper, torn cardboard and broken masonry; sampled against terrain.
-		var peak: float = 0.055 if record.kind!=2 else 0.12
+		var peak: float = 0.075 if record.kind!=2 else 0.20
 		for i in range(4):
 			vertex(st,corners[i],0.018,origin,field,tint.darkened(0.10))
 			vertex(st,corners[(i+1)%4],0.018,origin,field,tint)
 			vertex(st,p,peak,origin,field,tint.lightened(0.08))
+		# Small raised fragments remain within the same tested remnant footprint.
+		if record.kind==2:
+			for j in range(3):
+				var c: Vector2 = p+u*(j-1)*0.55
+				vertex(st,c-u*0.23-v*0.35,0.025,origin,field,tint.darkened(0.22))
+				vertex(st,c+u*0.23-v*0.35,0.025,origin,field,tint)
+				vertex(st,c+v*0.40,0.11+0.03*j,origin,field,tint.lightened(0.15))
 	var node := MeshInstance3D.new()
 	node.name = "StreetRemnants"
 	node.mesh = st.commit()
