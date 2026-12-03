@@ -28,9 +28,9 @@ func _ready() -> void:
 	subtitle.text = "Alpha experimental — 1.7"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(subtitle)
-	add_option(column,"Hordas por niveles",func(): launch(ARENA))
 	add_option(column,"Mundo abierto — nueva partida",func(): launch(OPEN_WORLD))
 	add_option(column,"Continuar mundo abierto",continue_world)
+	add_option(column,"Hordas por niveles",func(): launch(ARENA))
 	feedback = Label.new()
 	feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(feedback)

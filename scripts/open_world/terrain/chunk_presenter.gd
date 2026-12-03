@@ -5,6 +5,7 @@ const WorldModel = preload("res://scripts/open_world/chunk_world.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const SeaWall = preload("res://scripts/open_world/terrain/sea_wall.gd")
 const Builder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
@@ -115,7 +116,7 @@ func update_distance_lod(focus: Vector2,force: bool = false) -> void:
 func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	last_focus = position_2d
 	var center: Vector2i = Grid.cell_at(position_2d)
-	var expected: int = (world.radius*2+1)*(world.radius*2+1)
+	var expected: int = world.expected_chunks(position_2d)
 	if center==last_center and presented.size()==expected and world.active.size()==expected:
 		update_distance_lod(position_2d)
 		queue.last_built = 0
@@ -226,9 +227,9 @@ func predict(p: Vector2,direction: Vector2,driving: bool = false) -> void:
 	for x in range(-world.radius,world.radius+1):
 		for y in range(-world.radius,world.radius+1):
 			var cell: Vector2i = ahead+Vector2i(x,y)
-			if not world.active.has(cell) and not cache.entries.has(cell) and not prediction.ready.has(cell): candidates.append(cell)
+			if world.permits(cell) and not world.active.has(cell) and not cache.entries.has(cell) and not prediction.ready.has(cell): candidates.append(cell)
 	candidates.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return (a-ahead).length_squared()<(b-ahead).length_squared())
-	if not candidates.is_empty(): prediction.request(world.world_seed,candidates[0])
+	if not candidates.is_empty(): prediction.request(world.world_seed,candidates[0],world.profile)
 
 func _exit_tree() -> void:
 	prediction.stop()
@@ -247,8 +248,9 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var chunk = TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
 	add_child(chunk)
-	chunk.setup(prepared.mesh if prepared.has("mesh") else Builder.build(field,cell,regions,roads))
+	chunk.setup(prepared.mesh if prepared.has("mesh") else Builder.build(field,cell,regions,roads,world.profile))
 	chunk.position = origin.chunk_local(cell)
+	if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
 	for descriptor in buildings: add_building(chunk,descriptor)
@@ -430,16 +432,17 @@ func advance_stage() -> bool:
 			return true
 		var prepared: Dictionary = prediction.take(cell)
 		if prepared.is_empty():
-			prediction.request(world.world_seed,cell)
+			prediction.request(world.world_seed,cell,world.profile)
 			if prediction.worker!=null: return false
 			# Thread unavailable: preserve playability with a synchronous fallback.
-			prepared = Prediction.prepare(world.world_seed,cell)
+			prepared = Prediction.prepare(world.world_seed,cell,world.profile)
 		var chunk = TerrainChunk.new()
 		chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
 		chunk.hide()
 		add_child(chunk)
 		chunk.setup(prepared.mesh)
 		chunk.position = origin.chunk_local(cell)
+		if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
 		chunk.set_meta("trees",prepared.trees)
 		chunk.set_meta("roadside_props",prepared.props)
 		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}

@@ -64,6 +64,9 @@ var dead: bool = false
 var preparing: bool = true
 var focus_lost: bool = false
 var application_paused: bool = false
+const WorldMap = preload("res://scripts/open_world/survival/world_map.gd")
+var world_map: WorldMap
+var current_zone: int = -1
 const ChunkClearance = preload("res://scripts/open_world/streaming/chunk_clearance.gd")
 const LoadingOverlay = preload("res://scripts/open_world/streaming/loading_overlay.gd")
 var loading_overlay: LoadingOverlay
@@ -110,8 +113,8 @@ func _ready() -> void:
 	pending_session = {}
 	var spawn = Vector2(16,16)
 	if restored.is_empty():
-		world = WorldModel.new(world_seed,radius)
-		humans = SurvivorPopulation.new(world_seed)
+		world = WorldModel.new(world_seed,radius,WorldModel.Profile.DEFAULT_SIZE)
+		humans = SurvivorPopulation.new(world_seed,world.profile)
 	else:
 		world = restored.world
 		world_seed = world.world_seed
@@ -124,7 +127,7 @@ func _ready() -> void:
 	add_child(presenter)
 	presenter.setup(world)
 	presenter.recenter(spawn)
-	var expected: int = (world.radius*2+1)*(world.radius*2+1)
+	var expected: int = world.expected_chunks(spawn)
 	if graphical:
 		while presenter.presented.size()<expected:
 			presenter.sync_at(spawn,1)
@@ -132,7 +135,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 	else:
 		# Keep headless scene integration tests synchronous.
-		presenter.sync_at(spawn,9)
+		presenter.sync_at(spawn,expected)
 	player = Explorer.new()
 	player.setup()
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
@@ -224,6 +227,13 @@ func _ready() -> void:
 	survival_hud.diagnostic_requested.connect(start_diagnostic)
 	overlay.add_child(survival_hud)
 	survival_hud.attach_status(status)
+	if world.profile!=null:
+		world_map = WorldMap.new()
+		world_map.world = world
+		world_map.hide()
+		overlay.add_child(world_map)
+		world_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		update_zone(spawn)
 	touch = Touch.new()
 	overlay.add_child(touch)
 	touch.set_active(false)
@@ -389,7 +399,7 @@ func _physics_process(delta: float) -> void:
 	touch.set_active(mobile_controls and not survival_hud.bag.visible and health>0.0)
 	var axis: Vector2 = touch.move_axis if mobile_controls else player.input_axis()
 	var direction: Vector3 = ScreenInput.world_direction(camera,axis)
-	if survival_hud.bag.visible:
+	if survival_hud.bag.visible or (world_map!=null and world_map.visible):
 		direction = Vector3.ZERO
 		player.motion.reset()
 	presenter.predict(pos,Vector2(direction.x,direction.z),driving)
@@ -424,6 +434,7 @@ func _physics_process(delta: float) -> void:
 		survival.transport.parked = pos
 		survival.transport.yaw = player.rotation.y
 	sync_transport()
+	update_zone(pos)
 	camera.position = player.position+Vector3(13,18,13)
 	camera.look_at(player.position+Vector3(0,0.5,0))
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
@@ -609,6 +620,18 @@ func _physics_process(delta: float) -> void:
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
 
+func update_zone(at: Vector2) -> void:
+	if world_map==null: return
+	var zone := world.profile.zone_index(at)
+	if current_zone!=zone:
+		current_zone = zone
+		world.discovered[zone] = true
+		var definition = world.profile.zones[zone]
+		survival_hud.zone_status.text = "%s · Peligro %d/5" % [definition.label,definition.danger]
+	if not at.is_equal_approx(world_map.position_world):
+		world_map.position_world = at
+		if world_map.visible: world_map.queue_redraw()
+
 func stream_speed_limit(planar: Vector3,delta: float,pos: Vector2) -> float:
 	var heading := Vector2(planar.x,planar.z)
 	var reach := maxf(2.0,heading.length()*0.65)
@@ -621,7 +644,7 @@ func stream_speed_limit(planar: Vector3,delta: float,pos: Vector2) -> float:
 		var c := absf(cos(yaw))
 		var s := absf(sin(yaw))
 		half = Vector2(c*Transport.SIZE.x+s*Transport.SIZE.z,s*Transport.SIZE.x+c*Transport.SIZE.z)*0.5
-	var clear := ChunkClearance.distance(presenter.presented,pos,heading.normalized(),reach,half)
+	var clear := ChunkClearance.distance(presenter.presented,pos,heading.normalized(),reach,half,world.profile.bounds if world.profile!=null else Rect2i())
 	survival_hud.streaming_status.visible = clear<reach
 	return minf(clear/reach,clear/maxf(0.001,heading.length()*delta))
 
@@ -631,7 +654,8 @@ func footprint_loaded(at: Vector2,heading: float,size: Vector3) -> bool:
 	for x in [-half.x,half.x]:
 		for z in [-half.z,half.z]:
 			var corner: Vector3 = basis*Vector3(x,0,z)
-			if not presenter.presented.has(WorldModel.cell_at(at+Vector2(corner.x,corner.z))): return false
+			var cell := WorldModel.cell_at(at+Vector2(corner.x,corner.z))
+			if world.permits(cell) and not presenter.presented.has(cell): return false
 	return presenter.presented.has(WorldModel.cell_at(at))
 
 func vehicle_clear(at: Vector3,heading: float,shape: Shape3D = null) -> bool:
@@ -955,7 +979,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or is_instance_valid(interior) or not is_instance_valid(survival_hud): return
-	if survival_hud.bag.visible: return
+	if survival_hud.bag.visible or (world_map!=null and world_map.visible): return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 		desktop_fire_held = true
 		desktop_fire_buffer = FIRE_BUFFER_SECONDS
@@ -965,6 +989,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if dead or preparing or loading or focus_lost or application_paused: return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.physical_keycode:
+		KEY_M:
+			if world_map!=null:
+				world_map.visible = not world_map.visible
+				if world_map.visible:
+					world_map.refresh(world_map.position_world,survival.refuge.camps)
 		KEY_I: survival_hud.toggle_bag()
 		KEY_E: queued_action = "loot"
 		KEY_1: queued_action = "food"

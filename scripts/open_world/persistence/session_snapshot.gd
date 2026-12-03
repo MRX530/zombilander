@@ -74,6 +74,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	var world = WorldModel.new(payload.seed,radius)
 	world.state.simulation_time = float(s.seconds)
 	if not world.restore(w): return {}
+	if not world.permits(Grid.cell_at(payload.position)): return {}
 	var zombie_ids: Dictionary = {}
 	for cell in w.populations:
 		for id in w.populations[cell]:
@@ -99,7 +100,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	world.state.known_cells.assign(w.known)
 	world.state.known = known
 	for cell in w.remote_since: world.state.remote_since[cell] = w.remote_since[cell]
-	var humans = Humans.new(payload.seed)
+	var humans = Humans.new(payload.seed,world.profile)
 	for key in ["active","dormant","visited","stores","factions"]:
 		if not h.get(key) is Dictionary: return {}
 	for cell in h.visited:
@@ -224,6 +225,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	survival.profession = profession
 	var transport = p.get("transport",survival.transport.snapshot())
 	if not transport is Dictionary or not transport.get("owned") is bool or not vector(transport.get("parked")): return {}
+	if transport.owned and not world.permits(Grid.cell_at(transport.parked)): return {}
 	if not number(transport.get("yaw"),-TAU,TAU) or not number(transport.get("fuel"),0.0,100.0) or not number(transport.get("condition"),0.0,100.0): return {}
 	for key in ["owned","parked","yaw","fuel","condition"]: survival.transport.set(key,transport[key])
 	var animal_deaths = payload.get("wildlife_dead",{})

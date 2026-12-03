@@ -36,16 +36,17 @@ var supplies = Supplies.new()
 var attacks: Array[String] = []
 var activity_clock: float = 0.0
 var last_cells: Array = []
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
 const Roster = preload("res://scripts/open_world/survivors/settlement_residents.gd")
 var roster: Roster
 var resident_assignments: Dictionary = {}
 var pending_cells: Array[Vector2i] = []
 var last_roster_builds: int = 0
 
-func _init(seed_value: int = 1) -> void:
+func _init(seed_value: int = 1,world_profile: Profile = null) -> void:
 	world_seed = seed_value
 	factions = FactionSystem.new(seed_value)
-	roster = Roster.new(seed_value)
+	roster = Roster.new(seed_value,world_profile)
 
 func sync(world: WorldModel,available: Dictionary) -> void:
 	var cells: Array = available.keys()

@@ -16,7 +16,42 @@ func check(ok: bool,label: String) -> void:
 		push_error("FAIL: "+label)
 func _initialize() -> void:
 	call_deferred("run")
+func finite_world() -> void:
+	var world = WorldModel.new(194,2,64)
+	var bounds: Rect2i = world.profile.bounds
+	var same = WorldModel.new(194,2,64)
+	var other = WorldModel.new(195,2,64)
+	var found: Dictionary = {}
+	var seeded := false
+	for x in range(bounds.position.x,bounds.end.x):
+		for y in range(bounds.position.y,bounds.end.y):
+			var at := (Vector2(x,y)+Vector2(0.5,0.5))*WorldModel.CHUNK_SIZE
+			var zone: int = world.profile.zone_index(at)
+			found[zone] = int(found.get(zone,0))+1
+			if other.profile.zone_index(at)!=zone: seeded = true
+	check(bounds.size==Vector2i(64,64) and found.size()==12 and seeded,"all 12 zones cover the seeded 64x64 region")
+	var cell: Vector2i = bounds.position
+	var off_world := cell-Vector2i.ONE
+	var at := (Vector2(cell)+Vector2(0.5,0.5))*WorldModel.CHUNK_SIZE
+	world.stream(at,100)
+	check(world.active.size()==9 and world.expected_chunks(at)==9,"corner streams nine chunks")
+	world.load_cell(off_world)
+	check(not world.active.has(off_world) and world.generate(off_world).is_empty(),"outside cells never generate or enter simulation")
+	check(world.generate(cell)==same.generate(cell),"profile generation deterministic")
+	var zone: int = world.profile.zone_index(at)
+	world.discovered[zone] = true
+	world.active[cell].zombies.clear()
+	var payload: Dictionary = Session.capture(world,Humans.new(194,world.profile),GlobalSim.new(),Survival.new(),at)
+	var loaded: Dictionary = Session.stage(Codec.decode(Codec.encode(payload)),2)
+	check(not loaded.is_empty() and loaded.world.profile.bounds==bounds and loaded.world.discovered.has(zone),"finite profile and fog survive binary save")
+	if not loaded.is_empty():
+		loaded.world.load_cell(cell)
+		check(loaded.world.active[cell].zombies.is_empty(),"cleared cell still empty after restore")
+	payload.position = (Vector2(off_world)+Vector2(0.5,0.5))*WorldModel.CHUNK_SIZE
+	check(Session.stage(payload).is_empty(),"invalid finite spawn rejected")
+
 func run() -> void:
+	finite_world()
 	var world = WorldModel.new(194,1)
 	var humans = Humans.new(194)
 	var sim = GlobalSim.new()

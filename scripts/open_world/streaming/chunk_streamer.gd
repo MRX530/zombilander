@@ -19,7 +19,7 @@ func stream(state: State,position: Vector2,load_budget: int = 2) -> void:
 	for x in range(-radius,radius+1):
 		for y in range(-radius,radius+1):
 			var cell: Vector2i = center+Vector2i(x,y)
-			if not state.active.has(cell): missing.append(cell)
+			if not state.active.has(cell) and (state.profile==null or state.profile.contains(cell)): missing.append(cell)
 	missing.sort_custom(func(a: Vector2i,b: Vector2i) -> bool:
 		var da: int = (a-center).length_squared()
 		var db: int = (b-center).length_squared()

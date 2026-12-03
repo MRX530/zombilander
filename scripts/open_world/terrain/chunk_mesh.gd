@@ -1,6 +1,7 @@
 extends RefCounted
 ## Pure geometry builder. Heights and normals are sampled in world space;
 ## vertices remain local to the chunk for future floating-origin support.
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
@@ -8,7 +9,7 @@ const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd
 const SEGMENTS: int = 16
 const SPACING: float = Grid.CHUNK_SIZE/SEGMENTS
 
-static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,roads: RoadNetwork = null) -> Dictionary:
+static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,roads: RoadNetwork = null,profile: Profile = null) -> Dictionary:
 	if regions==null: regions = BiomeField.new(field.world_seed)
 	if roads==null: roads = RoadNetwork.new(field.world_seed)
 	var colors = PackedColorArray()
@@ -36,7 +37,9 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 			# U is +X, V is +Z. Match the normal-map tangent basis across seams.
 			var tangent: Vector3 = (Vector3.RIGHT-normal*normal.x).normalized()
 			tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,-1.0]))
-			colors.append(regions.color_at(wx,wz))
+			var color := regions.color_at(wx,wz)
+			if profile!=null: color = color.lerp(profile.tint_at(Vector2(wx,wz)),0.70)
+			colors.append(color)
 			# Signed transverse distances allow pixel-sharp road widths and markings.
 			# Non-road axes use a constant outside the shoulder to avoid false roads.
 			road_uv.append(Vector2(wx-roads.centerline(0,vx,wz) if vertical else 64.0,wz-roads.centerline(1,hz,wx) if horizontal else 64.0))

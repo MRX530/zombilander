@@ -1,5 +1,7 @@
 extends RefCounted
 ## Stable building descriptors. No nodes, physics or population mutation.
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
+var profile: Profile
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
@@ -15,8 +17,9 @@ var roads: RoadNetwork
 var heights: HeightField
 var district_noise: FastNoiseLite
 
-func _init(seed_value: int = 1) -> void:
+func _init(seed_value: int = 1,world_profile: Profile = null) -> void:
 	world_seed = seed_value
+	profile = world_profile
 	regions = BiomeField.new(seed_value)
 	roads = RoadNetwork.new(seed_value)
 	heights = HeightField.new(seed_value)
@@ -32,6 +35,7 @@ func neighborhood_at(p: Vector2) -> float:
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	if profile!=null and not profile.contains(cell): return result
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	for i in range(LOTS.size()):
 		# Independent plot stream: changes to a neighboring plot cannot shift IDs.
@@ -46,12 +50,16 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 		if i>=4:
 			if distance>23.0: continue
 			probability = clampf(neighborhood*0.91+float(region.structure_suitability)*0.25,0.0,0.93)
+		var zone = profile.zone_at(p) if profile!=null else null
+		if zone!=null: probability = clampf(probability*zone.buildings,0.0,0.98)
 		if rng.randf()>probability: continue
 		var kind: int = 0
 		if float(region.structure_suitability)>0.35 or (i>=4 and neighborhood>0.40):
 			var choice: float = rng.randf()
 			if choice>0.86: kind = 2
 			elif choice>0.53: kind = 1
+		if zone!=null and TYPES[kind] not in zone.allowed:
+			kind = TYPES.find(zone.allowed[0])
 		var footprint: Vector2 = FOOTPRINTS[kind]
 		var overlap: bool = false
 		for earlier in result:
@@ -89,4 +97,8 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 			"floor_y":high+0.20,"foundation_y":low-0.45,"height":HEIGHTS[kind],
 			"facing":facing,"variant":rng.randi_range(0,2)
 		})
+		if zone!=null:
+			result[-1]["loot_level"] = zone.loot
+			result[-1]["settlement_priority"] = zone.settlement_priority
+			result[-1]["faction_presence"] = zone.factions
 	return result

@@ -1,5 +1,7 @@
 extends RefCounted
 ## Derived initial roster. No saved state, spawning, resources or faction mutations.
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
+const Layout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const Catalog = preload("res://scripts/open_world/generation/settlement_catalog.gd")
 const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
 const Supplies = preload("res://scripts/open_world/survivors/supply_sites.gd")
@@ -13,9 +15,9 @@ var order: Array[String] = []
 var builds: int = 0
 var last_cells_scanned: int = 0
 
-func _init(seed_number: int = 1) -> void:
+func _init(seed_number: int = 1,world_profile: Profile = null) -> void:
 	seed_value = seed_number
-	catalog = Catalog.new(seed_number)
+	catalog = Catalog.new(seed_number,Layout.new(seed_number,world_profile))
 
 static func origin_of(id: String) -> Dictionary:
 	var parts: PackedStringArray = id.split(":")
@@ -47,11 +49,12 @@ func slots_for_cell(buildings: Array[Dictionary]) -> Array[Dictionary]:
 		var id: String = membership[b.id]
 		if id=="": continue
 		var count: int = 1
+		if not b.get("faction_presence",true): continue
 		if b.kind=="house": count = 1+posmod(hash([seed_value,b.id,0x5e02]),3)
 		elif b.kind=="warehouse": count = posmod(hash([seed_value,b.id,0x5e03]),2)
 		for i in range(count):
 			var priority: int = 0 if b.kind=="shop" else (1 if b.kind=="house" and i==0 else 2)
-			slots.append({"building":b,"settlement":id,"slot":i,"priority":priority})
+			slots.append({"building":b,"settlement":id,"slot":i,"priority":priority-int(b.get("settlement_priority",0))*3})
 	slots.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		if a.priority!=b.priority: return a.priority<b.priority
 		if a.building.id!=b.building.id: return a.building.id<b.building.id
