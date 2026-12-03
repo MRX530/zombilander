@@ -138,7 +138,9 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 				var choice: Dictionary = supply_goal(room,encounter,member)
 				member.goal = choice.get("goal",ENTRY)
 				member.slot = choice.get("slot","")
-				if member.slot.is_empty(): member.mode = "retreat"
+				if member.slot.is_empty():
+					member.mode = "retreat"
+					member.looted = true
 			goal = member.goal
 			if not member.slot.is_empty() and p.distance_to(goal)<0.32:
 				if humans.supplies.take(site,member.resource): actor[member.resource] += 1
@@ -154,7 +156,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 				if can_strike and threat==member.target:
 					var infected: Dictionary = encounter.members[threat]
 					if ZombieCombat.hurt(world.state,infected.cell,threat,HumanCombat.zombie_damage(float(actor.skill))):
-						if not world.active[infected.cell].zombies.has(threat): encounter.retire(threat)
+						if not world.active.has(infected.cell) or not world.active[infected.cell].zombies.has(threat): encounter.retire(threat)
 						else: infected.node.visual.react_hit()
 				member.cooldown = HumanCombat.COOLDOWN
 		elif can_strike and float(member.cooldown)<=0.0 and (member.mode=="defend" or member.mode=="retreat"):
@@ -162,7 +164,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 			member.windup = HumanCombat.WINDUP
 			member.visual.strike(0,HumanCombat.WINDUP,0.40)
 			attacking = true
-			encounter.hear_at(p,4.5)
+			encounter.hear_at(p,4.5,false)
 		var moving: bool = false
 		if not can_strike and float(member.windup)<=0.0:
 			if member.plan_clock<=0.0:

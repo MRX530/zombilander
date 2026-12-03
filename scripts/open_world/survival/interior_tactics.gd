@@ -33,12 +33,12 @@ static func search_goal(room,routes,member: Dictionary) -> Vector2:
 		var index: int = posmod(start+i+int(member.search_bias),count)
 		var zone: Dictionary = room.zones[index]
 		var rect: Rect2 = zone.rect
-		var target: Vector2 = rect.get_center()
-		var cell: Vector2i = routes.closest_cell(target)
-		if not routes.grid.region.has_point(cell): continue
-		target = Vector2(cell)*routes.STEP
-		if not rect.has_point(target) or p.distance_to(target)<0.55: continue
-		if routes.path(p,target).is_empty(): continue
-		member.search_cursor = start+i+1
-		return target
+		# A room's geometric center may be inside its bed or counter.
+		# Try a bounded 3x3 sample, selecting only reachable floor.
+		for v in [Vector2(0.5,0.5),Vector2(0.25,0.25),Vector2(0.75,0.75),Vector2(0.25,0.75),Vector2(0.75,0.25),Vector2(0.5,0.25),Vector2(0.5,0.75),Vector2(0.25,0.5),Vector2(0.75,0.5)]:
+			var target: Vector2 = rect.position+rect.size*v
+			if not routes.free_point(target) or p.distance_to(target)<0.55: continue
+			if routes.path(p,target).is_empty(): continue
+			member.search_cursor = start+i+1
+			return target
 	return p

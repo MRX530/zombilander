@@ -43,6 +43,20 @@ func run() -> void:
 	room.set_door("open")
 	check(encounter.admit(world,room,Vector2(16,16),Vector2.ZERO,Callable())=="test_z","admit existing identity")
 	check(encounter.reserved.has("test_z") and world.active[Vector2i.ZERO].zombies.size()==1,"no duplicate logical zombie")
+	var member: Dictionary = encounter.members.test_z
+	member.position = Vector2(-1.75,-0.35)
+	member.facing = Vector2.UP
+	room.set_fixture("kitchen","closed")
+	member.last_seen = member.position
+	member.memory = 0.0
+	member.mode = "pursue"
+	encounter.step(world,room,Vector2(-1.75,-1.35),0.10)
+	check(member.mode=="wait" and member.last_seen==Vector2(-1.75,-0.35),"hidden player not tracked")
+	encounter.hear_at(Vector2(-1.75,-1.35),5.0)
+	encounter.step(world,room,Vector2(-1.75,-1.35),0.10)
+	check(member.last_seen==Vector2(-1.75,-1.35) and member.memory>0.0,"investigate actual noise behind door")
+	room.set_fixture("kitchen","broken")
+	member.position = Encounter.ENTRY
 	world.step(0.10,{"interior_reserved":encounter.reserved})
 	check(world.active[Vector2i.ZERO].zombies.test_z.position==Vector2(16,16),"reserved identity does not roam outside")
 	var hit: Dictionary = encounter.strike(world,room,Vector2(0,2.0),Vector2.DOWN,30.0,2.0)

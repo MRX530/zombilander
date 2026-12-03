@@ -10,6 +10,7 @@ const Survivors = preload("res://scripts/open_world/survival/interior_survivors.
 var survivors = Survivors.new()
 var sound_point: Vector2 = Vector2.INF
 var sound_radius: float = 0.0
+var sound_is_player: bool = true
 var sound_remaining: float = 0.0
 const LIMIT: int = 3
 const ENTRY := Vector2(0,3.35)
@@ -65,10 +66,11 @@ func blocks_close(room,id: String) -> bool:
 		if room.blocks_close(id,room.to_global(Vector3(p.x,0,p.y))): return true
 	return survivors.blocks_close(room,id)
 
-func hear_at(point: Vector2,radius: float) -> void:
+func hear_at(point: Vector2,radius: float,from_player: bool = true) -> void:
 	if not point.is_finite() or radius<=0.0: return
 	if sound_remaining>0.0 and sound_radius>radius: return
 	sound_point = point
+	sound_is_player = from_player
 	sound_radius = radius
 	sound_remaining = 1.0
 
@@ -102,7 +104,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 			member.last_player = victim=="player"
 		elif sound_remaining>0.0 and Tactics.hear(routes,p,sound_point,sound_radius):
 			Tactics.remember(member,sound_point)
-			member.last_player = false
+			member.last_player = sound_is_player
 		else:
 			member.memory = maxf(0.0,float(member.memory)-delta)
 		var aim: Vector2 = target
@@ -124,7 +126,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 			var destination: Vector2 = member.last_seen
 			if target.is_finite():
 				destination = target
-			elif member.memory<=0.0 or p.distance_to(destination)<0.35:
+			elif member.mode!="pursue" or member.memory<=0.0 or p.distance_to(destination)<0.35:
 				if member.mode=="pursue":
 					member.mode = "wait"
 					member.wait = Tactics.WAIT
@@ -136,7 +138,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 						member.mode = "search"
 						member.search_goal = p
 				if member.mode=="search":
-					if replan and (p.distance_to(member.search_goal)<0.4 or member.path.is_empty()):
+					if replan and (p.distance_to(member.search_goal)<0.4 or member.path.is_empty() or previous!=routes.rebuilds):
 						member.search_goal = Tactics.search_goal(room,routes,member)
 					destination = member.search_goal
 			if replan:
