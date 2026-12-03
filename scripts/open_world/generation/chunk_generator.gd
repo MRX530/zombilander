@@ -7,6 +7,13 @@ const SettlementLayout = preload("res://scripts/open_world/generation/settlement
 const SettlementCatalog = preload("res://scripts/open_world/generation/settlement_catalog.gd")
 const CHUNK_SIZE: float = Grid.CHUNK_SIZE
 
+static func blocked_spawn(at: Vector2,buildings: Array[Dictionary]) -> bool:
+	for building in buildings:
+		var size: Vector2 = building.footprint
+		var point: Vector2 = building.position
+		if Rect2(point-size*0.5,size).grow(0.40).has_point(at): return true
+	return false
+
 static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> Dictionary:
 	if profile!=null and not profile.contains(cell): return {}
 	var rng = RandomNumberGenerator.new()
@@ -28,9 +35,32 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 			building_risk += 1 if building.kind=="house" else 2
 		var cap: int = mini(12,(zone.zombies if road else ceili(zone.zombies*0.5))+mini(4,building_risk))
 		count = rng.randi_range(0,cap)
+	var sparse: bool = profile!=null and profile.population_revision>=2
+	if sparse:
+		var zone = profile.zone_at(center)
+		var sector := Vector2i(floori(float(cell.x)/3.0),floori(float(cell.y)/3.0))
+		var pressure := posmod(hash([world_seed,sector,0x71a3]),100)
+		var cell_roll := posmod(hash([world_seed,cell,0x31c2]),100)
+		if zone.danger>=3 and pressure<18 and (road or not buildings.is_empty()):
+			count = mini(count,3 if zone.danger>=4 else 2)
+		elif cell_roll<25+zone.danger*7 and (road or cell_roll<18):
+			count = mini(count,1)
+		else:
+			count = 0
 	for i in range(count):
 		var id: String = "%d:%d:%d" % [cell.x,cell.y,i]
 		var p: Vector2 = Vector2(cell)*CHUNK_SIZE+Vector2(rng.randf_range(2.0,30.0),rng.randf_range(2.0,30.0))
+		if sparse and blocked_spawn(p,buildings):
+			var origin := Vector2(cell)*CHUNK_SIZE
+			var found := false
+			for attempt in range(8):
+				var angle := float(attempt)*TAU/8.0
+				var candidate := (p+Vector2.from_angle(angle)*4.0).clamp(origin+Vector2.ONE*2.0,origin+Vector2.ONE*30.0)
+				if blocked_spawn(candidate,buildings): continue
+				p = candidate
+				found = true
+				break
+			if not found: continue
 		zombies[id] = {"position":p,"target":p,"memory":0.0,"hp":60.0}
 	var settlements = SettlementCatalog.new(world_seed,layout)
 	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"zombies":zombies}

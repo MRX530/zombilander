@@ -132,8 +132,19 @@ func spawn_cell(cell: Vector2i,buildings: Array[Dictionary],required: Dictionary
 		for id in roster.plans.get(sid,{}):
 			var r: Dictionary = roster.plans[sid][id]
 			if r.cell==cell: assignments[id] = r
-	# Preserve exact legacy RNG count, actor IDs, initial position and traits.
-	for i in range(roster.legacy_count(cell,buildings)):
+	var count := roster.legacy_count(cell,buildings)
+	var budget := count+assignments.size()
+	var region = roster.catalog.layout.profile
+	var sparse: bool = region!=null and region.population_revision>=2
+	if sparse:
+		var supported: bool = bool(first.get("faction_presence",true))
+		var hill := posmod(hash([world_seed,cell,0x832c]),100)
+		if not supported and hill<68: return
+		var shelter := int(first.get("settlement_priority",1))
+		budget = 2 if shelter>=3 and hill<35 else 1
+		count = mini(count,1) if assignments.is_empty() else 0
+	# Preserve IDs and keep already materialized residents outside this budget.
+	for i in range(mini(count,budget)):
 		var id: String = Roster.actor_id(cell,i)
 		var position: Vector2 = home+Vector2(-first.facing.y,first.facing.x)*float(i)*0.85
 		if not available.has(Grid.cell_at(position)): position = home
@@ -142,9 +153,18 @@ func spawn_cell(cell: Vector2i,buildings: Array[Dictionary],required: Dictionary
 		bind_resident(active[id],assignments.get(id,{}))
 	# New finite initial slots only in never-visited cells. No initial supplies
 	# on additional residents; they must obtain existing finite building stocks.
-	for id in assignments:
+	var planned: Array = assignments.keys()
+	if sparse:
+		planned.sort_custom(func(a: String,b: String) -> bool:
+			if assignments[a].job=="merchant" and assignments[b].job!="merchant": return true
+			if assignments[b].job=="merchant" and assignments[a].job!="merchant": return false
+			return a<b)
+	var spawned := mini(count,budget)
+	for id in planned:
+		if spawned>=budget: break
 		var r: Dictionary = assignments[id]
-		if r.legacy or active.has(id): continue
+		if active.has(id) or (r.legacy and not sparse): continue
+		spawned += 1
 		var position: Vector2 = r.spawn if available.has(Grid.cell_at(r.spawn)) else r.home
 		active[id] = Traits.create(world_seed,id,position,r.home,group)
 		active[id].food = 0

@@ -48,6 +48,10 @@ func finite_world() -> void:
 	var payload: Dictionary = Session.capture(world,Humans.new(194,world.profile),GlobalSim.new(),Survival.new(),at)
 	var loaded: Dictionary = Session.stage(Codec.decode(Codec.encode(payload)),2)
 	check(not loaded.is_empty() and loaded.world.profile.bounds==bounds and loaded.world.discovered.has(zone),"finite profile and fog survive binary save")
+	var previous: Dictionary = payload.duplicate(true)
+	previous.world.erase("population_revision")
+	var migrated: Dictionary = Session.stage(previous,2)
+	check(not migrated.is_empty() and migrated.world.profile.population_revision==2 and migrated.world.changed[cell].is_empty(),"existing finite saves retain cleared cells when unseen population density changes")
 	if not loaded.is_empty():
 		loaded.world.load_cell(cell)
 		check(loaded.world.active[cell].zombies.is_empty(),"cleared cell still empty after restore")

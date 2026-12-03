@@ -1,4 +1,7 @@
 extends SceneTree
+const Heading = preload("res://scripts/open_world/perception/stable_heading.gd")
+const Senses = preload("res://scripts/open_world/perception/zombie_senses.gd")
+const Generator = preload("res://scripts/open_world/generation/chunk_generator.gd")
 const World = preload("res://scripts/open_world/chunk_world.gd")
 var checks: int = 0
 var failures: int = 0
@@ -9,7 +12,49 @@ func check(ok: bool,label: String) -> void:
 		push_error("FAIL: "+label)
 func _initialize() -> void:
 	call_deferred("run")
+func verify_sparse_world() -> void:
+	var old = World.new(194,2,64)
+	old.profile.population_revision = 1
+	var current = World.new(194,2,64)
+	var old_total := 0
+	var new_total := 0
+	var valid := true
+	var empty := 0
+	for x in range(-4,5):
+		for y in range(-4,5):
+			var cell := Vector2i(x,y)
+			var previous: Dictionary = old.generate(cell)
+			var next: Dictionary = current.generate(cell)
+			old_total += previous.zombies.size()
+			new_total += next.zombies.size()
+			if next.zombies.is_empty(): empty += 1
+			if next.buildings!=previous.buildings: valid = false
+			for id in next.zombies:
+				if not previous.zombies.has(id) or Generator.blocked_spawn(next.zombies[id].position,next.buildings): valid = false
+	check(new_total>0 and new_total*2<old_total and empty>40,"sparse finite world contains long quiet stretches")
+	check(valid,"lower density keeps original buildings and IDs, and avoids building walls")
+	print("Density near spawn, 81 cells: %d -> %d zombies, %d empty chunks" % [old_total,new_total,empty])
+
+func verify_stable_turns() -> void:
+	var turn := Heading.new()
+	var initial := turn.reset(Vector2.DOWN)
+	for i in range(5):
+		check(is_equal_approx(turn.observe(Vector2.UP,0.05,false),initial),"one reversed sample does not flip an actor")
+		turn.observe(Vector2.DOWN,0.05,false)
+	for i in range(5): turn.observe(Vector2.UP,0.05,false)
+	check(turn.heading==Vector2.UP,"sustained turn is accepted")
+	var line := func(_a: Vector2,_b: Vector2) -> bool: return true
+	var zombie := {"position":Vector2.ZERO,"facing":Vector2.ZERO,"chase_id":"a"}
+	var a := {"id":"a","position":Vector2(6,0)}
+	var b := {"id":"b","position":Vector2(5.9,0)}
+	var context := {"humans":[a,b],"line_clear":line}
+	check(Senses.select_target(zombie,context).id=="a","small changes keep the current chase target")
+	b.position = Vector2(2,0)
+	check(Senses.select_target(zombie,context).id=="b","much closer visible threat can still take priority")
+
 func run() -> void:
+	verify_sparse_world()
+	verify_stable_turns()
 	var world = World.new(194,1)
 	check(World.cell_at(Vector2(-0.01,-32.01))==Vector2i(-1,-2),"negative chunk coordinates")
 	check(world.generate(Vector2i(4,-3))==World.new(194,1).generate(Vector2i(4,-3)),"deterministic seed")

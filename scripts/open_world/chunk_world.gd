@@ -82,6 +82,7 @@ func snapshot() -> Dictionary:
 	if profile!=null:
 		data["profile"] = Profile.ID
 		data["size"] = profile.bounds.size.x
+		data["population_revision"] = profile.population_revision
 		data["discovered"] = discovered.keys()
 	return data
 
@@ -93,6 +94,9 @@ func restore(data: Dictionary) -> bool:
 		var size = data.get("size")
 		if not size is int or size<Profile.MIN_SIZE or size>Profile.MAX_SIZE or not data.get("seed") is int: return false
 		candidate = Profile.new(data.seed,size)
+		var revision = data.get("population_revision",Profile.POPULATION_REVISION)
+		if not revision is int or revision<1 or revision>Profile.POPULATION_REVISION: return false
+		candidate.population_revision = revision
 		if not data.get("populations") is Dictionary: return false
 		for cell in data.populations:
 			if not cell is Vector2i or not candidate.contains(cell): return false

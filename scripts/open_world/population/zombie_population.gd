@@ -68,8 +68,12 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			# select_target has already verified visibility except during a locked windup.
 			if not selected.is_empty() and float(z.get("windup",0.0))<=0.0:
 				event = {"position":target,"memory":6.0,"mode":"chase"}
+				z["chase_id"] = selected.id
+				z["sight_grace"] = 0.75
 			else:
-				event = Senses.stimulus(z,noise.strongest_at(p),{"target":target,"line_clear":context.get("line_clear",Callable())})
+				z["sight_grace"] = maxf(0.0,float(z.get("sight_grace",0.0))-dt)
+				if float(z.sight_grace)<=0.0:
+					event = Senses.stimulus(z,noise.strongest_at(p),{"target":target,"line_clear":context.get("line_clear",Callable())})
 			if profiler!=null: timing = profiler.mark("ai.zombie.stimulus",timing)
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
@@ -100,15 +104,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 					state.dirty[cell] = true
 					continue
 			if z.memory<=0.0:
-				if context.is_empty(): continue
-				z["mode"] = "wander"
-				if not z.has("wander") or p.distance_to(z.wander)<0.4:
-					var index: int = int(z.get("wander_index",0))+1
-					var angle: float = float(posmod(hash([id,index]),360))*PI/180.0
-					z["wander_index"] = index
-					z["wander"] = p+Vector2(cos(angle),sin(angle))*4.0
-					state.dirty[cell] = true
-				z.target = z.wander
+				if context.is_empty() or not wander(z,id,p,dt): continue
 			var goal: Vector2 = z.target
 			var speed: float = 0.6 if z.memory<=0.0 else 1.4
 			var steer: Callable = context.get("steer",Callable())
@@ -117,7 +113,15 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			var next: Vector2 = advanced_steer.call(p,goal,z,speed*dt,"zombie:"+str(id)) if advanced_steer.is_valid() else (steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt))
 			if profiler!=null: profiler.mark("ai.zombie.navigation",timing)
 			var destination: Vector2i = Grid.cell_at(next)
-			if not state.active.has(destination) or (available.is_valid() and not bool(available.call(destination))):
+			var ready: bool = state.active.has(destination) and (not available.is_valid() or bool(available.call(destination)))
+			if z.memory<=0.0:
+				var blocked: bool = not ready or next.distance_squared_to(p)<0.000016
+				z["wander_blocked"] = float(z.get("wander_blocked",0.0))+dt if blocked else 0.0
+				if float(z.wander_blocked)>=1.25:
+					z.erase("wander")
+					z["wander_blocked"] = 0.0
+					z["idle_wait"] = 0.8
+			if not ready:
 				state.dirty[cell] = true
 				continue
 			if next.distance_squared_to(p)>0.000001: z["facing"] = (next-p).normalized()
@@ -131,6 +135,28 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		state.dirty[item.from] = true
 		state.dirty[item.to] = true
 	noise.advance(step_dt)
+
+func wander(z: Dictionary,id: String,p: Vector2,dt: float) -> bool:
+	z.erase("chase_id")
+	if z.has("wander") and p.distance_squared_to(z.wander)<0.16:
+		z.erase("wander")
+		z["idle_wait"] = 1.7+float(posmod(hash([id,int(z.get("wander_index",0))]),7))*0.32
+	var wait: float = float(z.get("idle_wait",0.0))
+	if wait>0.0:
+		z["mode"] = "idle"
+		z["idle_wait"] = maxf(0.0,wait-dt)
+		return false
+	if not z.has("wander"):
+		var index: int = int(z.get("wander_index",0))+1
+		var facing: Vector2 = z.get("facing",Vector2.ZERO)
+		var angle: float = float(posmod(hash([id,index]),360))*PI/180.0
+		if facing.length_squared()>0.01 and index%4!=0:
+			angle = facing.angle()+float(posmod(hash([id,index]),111)-55)*PI/180.0
+		z["wander_index"] = index
+		z["wander"] = p+Vector2.from_angle(angle)*3.2
+	z["mode"] = "wander"
+	z.target = z.wander
+	return true
 
 func distant_idle(actor: Dictionary,p: Vector2,context: Dictionary,noise: NoiseField) -> bool:
 	if float(actor.memory)>0.0 or float(actor.get("windup",0.0))>0.0 or float(actor.get("cooldown",0.0))>0.0: return false

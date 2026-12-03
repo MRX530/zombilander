@@ -1,4 +1,5 @@
 extends Node3D
+const Heading = preload("res://scripts/open_world/perception/stable_heading.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const Combat = preload("res://scripts/open_world/survivors/survivor_combat.gd")
 const Population = preload("res://scripts/open_world/survivors/survivor_population.gd")
@@ -81,7 +82,9 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				activity.hide()
 				body.add_child(activity)
 			body.position = at
-			var initial_yaw: float = atan2(-actor.facing.x,-actor.facing.y)
+			var turn := Heading.new()
+			body.set_meta("heading_filter",turn)
+			var initial_yaw: float = turn.reset(actor.facing)
 			body.rotation.y = initial_yaw
 			body.set_meta("target_yaw",initial_yaw)
 			body.set_meta("target_position",at)
@@ -100,7 +103,9 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 			var resting: bool = actor.task=="rest"
 			activity.text = ("Descansando" if p.distance_squared_to(actor.goal)<1.0 else "Volviendo al refugio") if resting else ACTIVITY.get(actor.task,DAY_DUTY.get(resident.job,"En el refugio"))
 		var facing: Vector2 = actor.facing
-		body.set_meta("target_yaw",atan2(-facing.x,-facing.y))
+		var turn: Heading = body.get_meta("heading_filter")
+		var watching: bool = actor.task=="watch" and not moving
+		body.set_meta("target_yaw",turn.observe(facing,delta,population.pending_strikes.has(id) or watching))
 		if body.position.distance_to(at)>3.0: body.position = at
 		var visual: Visual = body.get_child(0)
 		if float(actor.hp)<float(body.get_meta("last_hp",actor.hp)): visual.react_hit()
@@ -114,4 +119,4 @@ func _process(delta: float) -> void:
 	var weight: float = 1.0-exp(-28.0*delta)
 	for body in actors.values():
 		body.position = body.position.lerp(body.get_meta("target_position",body.position),weight)
-		body.rotation.y = lerp_angle(body.rotation.y,float(body.get_meta("target_yaw",body.rotation.y)),weight)
+		body.rotation.y = rotate_toward(body.rotation.y,float(body.get_meta("target_yaw",body.rotation.y)),delta*5.0)

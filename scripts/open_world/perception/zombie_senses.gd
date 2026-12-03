@@ -24,6 +24,8 @@ static func select_target(actor: Dictionary,context: Dictionary) -> Dictionary:
 	var player: Vector2 = context.get("target",Vector2.INF)
 	var selected: Dictionary = {}
 	var best: float = INF
+	var retained: Dictionary = {}
+	var retained_distance: float = INF
 	for i in range(candidates.size()+1):
 		if i==candidates.size() and not player.is_finite(): continue
 		var candidate: Dictionary = candidates[i] if i<candidates.size() else {"id":"player","position":player}
@@ -32,9 +34,15 @@ static func select_target(actor: Dictionary,context: Dictionary) -> Dictionary:
 			if candidate.id==actor.get("attack_target","player"): return candidate
 			continue
 		var distance: float = p.distance_squared_to(target)
-		if distance>=best or distance>SIGHT_RANGE*SIGHT_RANGE: continue
+		if distance>SIGHT_RANGE*SIGHT_RANGE: continue
+		var preferred: bool = candidate.id==actor.get("chase_id","")
+		if not preferred and distance>=best: continue
 		if not line.is_valid() or not sees(p,target,actor.get("facing",Vector2.ZERO),line): continue
+		if preferred:
+			retained = candidate
+			retained_distance = distance
 		if distance<best:
 			selected = candidate
 			best = distance
+	if not retained.is_empty() and retained_distance<=best*1.75+2.25: return retained
 	return selected

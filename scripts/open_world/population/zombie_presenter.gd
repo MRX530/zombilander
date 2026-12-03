@@ -54,8 +54,9 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		for id in model.active[cell].zombies:
 			var z: Dictionary = model.active[cell].zombies[id]
 			var d: float = focus.distance_squared_to(z.position)
-			if d<=visual_radius*visual_radius:
-				candidates.append({"id":id,"data":z,"distance":d})
+			var reach: float = visual_radius+2.0 if actors.has(id) else visual_radius
+			if d<=reach*reach:
+				candidates.append({"id":id,"data":z,"distance":d-16.0 if actors.has(id) else d})
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		if a.distance!=b.distance: return a.distance<b.distance
 		return a.id<b.id)
@@ -113,7 +114,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		if hp<float(node.get_meta("last_hp",hp)): node.visual.react_hit()
 		node.set_meta("last_hp",hp)
 		node.set_meta("cell",WorldModel.cell_at(p))
-		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p))
+		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p),float(data.get("windup",0.0))>0.0)
 
 func recycle(node: Node3D) -> void:
 	node.hide()

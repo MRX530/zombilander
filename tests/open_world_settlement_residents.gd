@@ -21,7 +21,24 @@ func check(ok: bool,label: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 
+func fresh_population(revision: int) -> int:
+	var world = World.new(194,2,64)
+	world.profile.population_revision = revision
+	var humans = Humans.new(194,world.profile)
+	for x in range(-4,5):
+		for y in range(-4,5):
+			world.load_cell(Vector2i(x,y))
+	humans.sync(world,world.active)
+	while not humans.pending_cells.is_empty():
+		humans.process_pending(world,world.active,1)
+	return humans.active.size()
+
 func run() -> void:
+	var previous := fresh_population(1)
+	var current := fresh_population(2)
+	check(current>0 and current<previous,"new finite sectors have fewer survivors")
+	print("Density near spawn, 81 cells: %d -> %d survivors" % [previous,current])
+
 	var roster = Roster.new(194)
 	var same = Roster.new(194)
 	var other = Roster.new(195)
