@@ -91,9 +91,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 				if pool.size()+actors.size()+dying.size()>=capacity and not pool.is_empty():
 					var expired: Node3D = pool.pop_front()
 					expired.queue_free()
-				actor = Actor.new()
-				add_child(actor)
-				actor.setup(variant)
+				actor = create_actor(variant)
 			else:
 				pool.erase(actor)
 				actor.initialized = false
@@ -115,6 +113,20 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		node.set_meta("last_hp",hp)
 		node.set_meta("cell",WorldModel.cell_at(p))
 		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p),float(data.get("windup",0.0))>0.0)
+
+func create_actor(variant: int) -> Node3D:
+	var actor := Actor.new()
+	add_child(actor)
+	actor.setup(variant)
+	return actor
+
+func warm_variant(variant: int) -> void:
+	if actors.size()+dying.size()+pool.size()>=capacity: return
+	for cached in pool:
+		if int(cached.get_meta("variant",-1))==variant: return
+	var actor := create_actor(variant)
+	actor.visual.reset_actor_pose()
+	recycle(actor)
 
 func recycle(node: Node3D) -> void:
 	node.hide()

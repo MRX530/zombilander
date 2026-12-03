@@ -29,3 +29,25 @@ Base GFX12b + cf11d63, Windows, Godot 4.7.2 estable, OpenGL Compatibility, Quadr
 ## Cruces diagonales y vehículos
 
 El límite de velocidad inspecciona todo el recorrido de la huella del personaje o del vehículo. Esto incluye un chunk lateral que la huella puede tocar brevemente en una diagonal aunque el inicio y el destino estén en chunks listos. Para el vehículo se usa un rectángulo conservador alineado con la cuadrícula que incluye el largo del parachoques según el giro. La suite open_world_alpha comprueba los dos casos.
+
+## Tirones al incorporar personajes
+
+Medición en Windows con Godot 4.7.2, OpenGL Compatibility, Quadro M1200, 1280 × 720, semilla 194, calidad Alta manual y la misma ruta D/A/D de 30 segundos. La referencia bd13097 solo incorpora marcadores de diagnóstico. La preparación de variantes de infectados y supervivientes se distribuye durante la pantalla de carga de escritorio y reutiliza el límite existente de modelos. La simulación de población conserva sus límites y su cadencia.
+
+| Captura | FPS | P95 ms | Máximo ms | Fotogramas >50 ms |
+|---|---:|---:|---:|---:|
+| Referencia instrumentada | 59.84 | 23.50 | 103.83 | 1 |
+| Variantes preparadas 1 | 60.00 | 21.93 | 29.58 | 0 |
+| Variantes preparadas 2 | 59.97 | 22.23 | 35.46 | 0 |
+| Variantes preparadas 3 | 59.99 | 21.83 | 29.25 | 0 |
+
+| CPU por módulo | Referencia, media ms/fotograma | Preparado, rango de medias | Referencia, máximo por llamada | Preparado, mayor máximo |
+|---|---:|---:|---:|---:|
+| Presentación de infectados | 0.092 | 0.035–0.038 | 81.478 | 0.625 |
+| Presentación de supervivientes | 0.042 | 0.021–0.023 | 27.535 | 0.633 |
+| Audio de encuentros | 0.003 | 0.002–0.003 | 0.069 | 0.178 |
+| Sombras de contacto | 0.031 | 0.026–0.028 | 0.231 | 0.278 |
+| Streaming | 0.335 | 0.259–0.324 | 10.501 | 10.675 |
+| Física completa de scripts | 3.190 | 2.402–2.611 | 88.340 | 16.198 |
+
+Una toma posterior terminó antes de tiempo y se reemplazó. El máximo de memoria estática de Godot durante el recorrido pasó de 79.1 a 82.5 MiB. La preparación añade trabajo durante el arranque y no se cronometró el tiempo de esa pantalla. El criterio P95 de 20 ms y la prueba sostenida de 30 minutos siguen abiertos.

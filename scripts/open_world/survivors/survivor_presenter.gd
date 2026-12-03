@@ -67,20 +67,7 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 				if pool.size()+actors.size()>=capacity and not pool.is_empty():
 					var expired: Node3D = pool.pop_front()
 					expired.queue_free()
-				body = Node3D.new()
-				body.set_meta("variant",variant)
-				add_child(body)
-				var visual = Visual.new()
-				body.add_child(visual)
-				visual.configure(false,variant)
-				var activity := Label3D.new()
-				activity.position.y = 2.05
-				activity.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				activity.font_size = 24
-				activity.pixel_size = 0.006
-				activity.modulate = Color("#f0e7ca")
-				activity.hide()
-				body.add_child(activity)
+				body = create_actor(variant)
 			body.position = at
 			var turn := Heading.new()
 			body.set_meta("heading_filter",turn)
@@ -114,6 +101,35 @@ func sync_visuals(focus: Vector2,delta: float) -> void:
 		var planar_speed: float = Vector2(at.x-previous.x,at.z-previous.z).length()/maxf(delta,0.001)
 		visual.animate(moving,delta,clampf(planar_speed/1.8,0.35,1.8))
 		visual.apply_animation_lod(focus.distance_squared_to(p),delta,population.attacks.has(id))
+
+func create_actor(variant: int) -> Node3D:
+	var body := Node3D.new()
+	body.set_meta("variant",variant)
+	add_child(body)
+	var visual := Visual.new()
+	body.add_child(visual)
+	visual.configure(false,variant)
+	var activity := Label3D.new()
+	activity.position.y = 2.05
+	activity.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	activity.font_size = 24
+	activity.pixel_size = 0.006
+	activity.modulate = Color("#f0e7ca")
+	activity.hide()
+	body.add_child(activity)
+	return body
+
+func warm_variant(variant: int) -> void:
+	if actors.size()+pool.size()>=capacity: return
+	for cached in pool:
+		if int(cached.get_meta("variant",-1))==variant: return
+	var node := create_actor(variant)
+	var visual: Visual = node.get_child(0)
+	visual.reset_actor_pose()
+	node.hide()
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	visual.set_frozen(true)
+	pool.append(node)
 
 func _process(delta: float) -> void:
 	var weight: float = 1.0-exp(-28.0*delta)

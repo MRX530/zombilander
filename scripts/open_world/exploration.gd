@@ -273,6 +273,15 @@ func _ready() -> void:
 			human_visuals.sync_visuals(spawn,0.0)
 			wildlife.prepare_visuals(spawn,presenter)
 			await get_tree().process_frame
+		# Allow a spare rig for each model encountered away from spawn. Each
+		# is constructed behind the loading overlay and within the existing pool cap.
+		if not OS.has_feature("mobile"):
+			loading_overlay.update_progress("Preparando variantes de personajes",90.0)
+			for variant in range(4):
+				zombies.warm_variant(variant)
+				await get_tree().process_frame
+				human_visuals.warm_variant(variant)
+				await get_tree().process_frame
 		loading_overlay.update_progress("Preparando renderizado",94.0)
 		# The opaque overlay covers the camera, but the 3D viewport still renders.
 		await RenderingServer.frame_post_draw
@@ -618,7 +627,9 @@ func _physics_process(delta: float) -> void:
 		profile_mark = capture.mark("zombie_ai",profile_mark)
 		global_sim.step(world,humans,dt,survival.refuge.camps)
 		profile_mark = capture.mark("remote_simulation",profile_mark)
+		var presentation_mark: int = profile_mark
 		human_visuals.sync_visuals(pos,dt)
+		presentation_mark = capture.mark("presentation.survivors",presentation_mark)
 		if world.simulation.damage_dealt>0.0:
 			# Interrupt the committed attack on injury, matching horde combat.
 			melee.cancel()
@@ -629,9 +640,13 @@ func _physics_process(delta: float) -> void:
 		if health<=0.0:
 			enter_death()
 			return
+		presentation_mark = capture.mark("presentation.player_reaction",presentation_mark)
 		ambience.play_encounters(world,humans,presenter,pos)
+		presentation_mark = capture.mark("presentation.encounter_audio",presentation_mark)
 		zombies.sync_visuals(pos,dt,world.simulation.attacks)
+		presentation_mark = capture.mark("presentation.infected",presentation_mark)
 		visual_fx.refresh_contacts(player,zombies.actors,human_visuals.actors,wildlife.visuals,presenter)
+		capture.mark("presentation.contact_shadows",presentation_mark)
 		profile_mark = capture.mark("npc_models_animation_audio",profile_mark)
 	ambience.step(delta,player.position,pos,presenter,global_sim.clock.hour(),global_sim.clock.seconds,0.0 if driving else travel,sprinting)
 	visual_fx.update_player_contact(player,presenter,not driving)
