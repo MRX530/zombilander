@@ -1088,8 +1088,10 @@ func step_interior(delta: float) -> void:
 	interior_encounter.admission_clock -= delta
 	if interior_floor==0 and interior_encounter.admission_clock<=0.0:
 		interior_encounter.admission_clock = 0.65
-		if not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line,reserved_on_floors(false)).is_empty(): survival.announce("¡Un infectado ha entrado!")
-		if not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line,reserved_on_floors(true)).is_empty(): survival.announce("Un superviviente ha entrado")
+		var reserved_zombies: Dictionary = reserved_on_floors(false)
+		var reserved_humans: Dictionary = reserved_on_floors(true)
+		if reserved_zombies.size()<InteriorEncounter.LIMIT and not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line,reserved_zombies).is_empty(): survival.announce("¡Un infectado ha entrado!")
+		if reserved_humans.size()<2 and not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line,reserved_humans).is_empty(): survival.announce("Un superviviente ha entrado")
 	var damage: float = interior_encounter.step(world,interior,local_point,delta,humans)
 	interior_encounter.survivors.step(humans,world,interior,interior_encounter,interior_site,local_point,delta)
 	if damage>0.0:

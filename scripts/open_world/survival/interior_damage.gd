@@ -30,6 +30,7 @@ func clear_position(room,id: String,offset: Vector2i,actors: Array[Vector2],prop
 	var rect: Rect2 = rect_at(props[id],offset)
 	if rect.position.x < -room.room_width*0.5+0.12 or rect.end.x > room.room_width*0.5-0.12 or rect.position.y < -3.84 or rect.end.y > 3.80: return false
 	if rect.intersects(Rect2(-0.95,2.75,1.9,1.25)): return false
+	if room.stair_landing.is_finite() and rect.grow(0.42).has_point(room.stair_landing): return false
 	for fixture_id in room.fixture_nodes:
 		if fixture_id.begins_with("window_"): continue
 		var fixture: Dictionary = room.fixture_nodes[fixture_id]

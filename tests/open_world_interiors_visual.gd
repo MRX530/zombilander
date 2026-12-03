@@ -60,6 +60,7 @@ func run() -> void:
 		check(floor.near_stairs(floor.to_global(Vector3(floor.stair_landing.x,0.15,floor.stair_landing.y))),"stair interaction in reach")
 		var landing: Vector2 = Levels.spawn(floor,floor_routes,floor.stair_landing,func(_p: Vector2) -> bool: return false)
 		check(landing.is_finite() and floor_routes.free_point(landing),"safe floor arrival")
+		check(not Levels.spawn(floor,floor_routes,floor.stair_landing,func(_p: Vector2) -> bool: return true).is_finite(),"occupied landing rejects transition")
 		if level!=0:
 			check(not floor.near_exit(floor.to_global(Vector3(0,0.15,3.45))),"no exterior exit above/below ground")
 			check(floor.containers.size()==1 and State.SLOTS.has(floor.containers[0].slot),"stable shared building stock slot")

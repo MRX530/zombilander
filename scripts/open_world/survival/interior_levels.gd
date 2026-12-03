@@ -31,7 +31,8 @@ static func choose_landing(room) -> Vector2:
 		if routes.free_point(point,0.42) and not routes.path(Vector2(0,3.35),point).is_empty(): return point
 	return Vector2.INF
 
-static func spawn(room,routes,landing: Vector2,occupied: Callable) -> Vector2:
+static func spawn(_room,routes,landing: Vector2,occupied: Callable) -> Vector2:
+	if not landing.is_finite() or not routes.free_point(landing,0.30): return Vector2.INF
 	for offset in [Vector2(0,-0.85),Vector2(-0.85,0),Vector2(0.85,0),Vector2(0,0.85),Vector2(-0.65,-0.65),Vector2(0.65,-0.65),Vector2.ZERO]:
 		var p: Vector2 = landing+offset
 		if routes.free_point(p,0.32) and routes.clear(landing,p,0.30) and not occupied.call(p): return p
