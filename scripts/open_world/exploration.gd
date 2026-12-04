@@ -1393,9 +1393,9 @@ func update_view(snap: bool = true) -> void:
 		camera.look_at(player.position+Vector3(0,0.5,0))
 	if hud_clock<0.12 and not status.text.is_empty(): return
 	var hour: float = global_sim.clock.hour()
-	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
-	Conditions.apply_exterior(environment,sun,hour,weather)
-	TerrainVisual.biome_material().set_shader_parameter("wetness",Conditions.wetness(weather))
+	var weather: Vector3 = Conditions.weather_transition(world_seed,global_sim.clock.seconds)
+	Conditions.apply_exterior(environment,sun,hour,int(weather.y),int(weather.x),weather.z)
+	TerrainVisual.biome_material().set_shader_parameter("wetness",lerpf(Conditions.wetness(int(weather.x)),Conditions.wetness(int(weather.y)),weather.z))
 	hud_clock = 0.0
 	presenter.sync_incidents(global_sim.incidents.records)
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))

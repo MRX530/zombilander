@@ -7,6 +7,7 @@ var audio: Sfx
 var rain: MultiMeshInstance3D
 var dust: MultiMeshInstance3D
 var reduced: bool = false
+var particle_fraction: float = 1.0
 var weather: int = 0
 var clock: float = 0.0
 var nature_clock: float = 2.5
@@ -65,8 +66,9 @@ func batch(label: String,size: Vector3,tint: Color,count: int) -> MultiMeshInsta
 	return node
 
 func set_quality(fraction: float) -> void:
-	rain.multimesh.visible_instance_count = ceili(rain.multimesh.instance_count*clampf(fraction,0.0,1.0))
-	dust.multimesh.visible_instance_count = ceili(dust.multimesh.instance_count*clampf(fraction,0.0,1.0))
+	particle_fraction = clampf(fraction,0.0,1.0)
+	rain.multimesh.visible_instance_count = ceili(rain.multimesh.instance_count*particle_fraction)
+	dust.multimesh.visible_instance_count = ceili(dust.multimesh.instance_count*particle_fraction)
 
 func combat_impact(at: Vector3,style: int,killed: bool) -> void:
 	var cue: String = "combat_heavy" if killed else ("combat_edge" if style==1 else "combat_blunt")
@@ -105,9 +107,13 @@ func step(delta: float,player: Vector3,world_pos: Vector2,presenter,hour: float,
 	if update_clock<0.05: return
 	update_clock = 0.0
 	position = player
-	var wind_speed: float = Conditions.wind(weather)
-	rain.visible = weather>=2
-	dust.visible = weather<2
+	var transition: Vector3 = Conditions.weather_transition(seed_value,seconds)
+	var wind_speed: float = lerpf(Conditions.wind(int(transition.x)),Conditions.wind(int(transition.y)),transition.z)
+	var precipitation: float = lerpf(Conditions.wetness(int(transition.x)),Conditions.wetness(int(transition.y)),transition.z)
+	rain.multimesh.visible_instance_count = ceili(rain.multimesh.instance_count*particle_fraction*precipitation)
+	dust.multimesh.visible_instance_count = ceili(dust.multimesh.instance_count*particle_fraction*(1.0-precipitation))
+	rain.visible = rain.multimesh.visible_instance_count>0
+	dust.visible = dust.multimesh.visible_instance_count>0
 	if rain.visible:
 		for i in range(rain.multimesh.visible_instance_count if rain.multimesh.visible_instance_count>=0 else rain_offsets.size()):
 			var offset: Vector3 = rain_offsets[i]
