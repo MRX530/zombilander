@@ -25,7 +25,7 @@ var body_solid_count: int = 0
 var world_detail: Node3D
 
 func set_world_detail(enabled: bool) -> void:
-	if is_instance_valid(world_detail): world_detail.visible = enabled and not get_meta("authored_house_model",false)
+	if is_instance_valid(world_detail): world_detail.visible = enabled and not get_meta("authored_house_model",false) and not get_meta("two_storey_preview",false)
 
 static func painted_wall(tint: Color) -> Material:
 	if painted_walls.has(tint): return painted_walls[tint]
