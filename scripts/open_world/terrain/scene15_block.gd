@@ -195,7 +195,7 @@ static func batch(parent: Node3D) -> void:
 		parent.add_child(node)
 	parent.set_meta("scene15_pieces",count)
 
-static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary,abandoned:bool=false) -> void:
+static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary,abandoned:bool=false,tile_court:bool=false) -> void:
 	var rect: Rect2=record.rect
 	var p: Vector2=rect.get_center()
 	var ground: float=Yard.surface_height(field,p)
@@ -206,7 +206,25 @@ static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary,abandone
 	chunk.add_child(wall_node)
 	var masonry: Material=material("brick",Color("#8d7967"),1.2)
 	var cap: Material=material("plaster_worn",Color("#b2a58d"),1.4)
-	if abandoned:
+	if tile_court:
+		# Sand-coloured courtyard boundary with broken terracotta ventilation
+		# blocks, capped pillars and old iron. Preserve existing solid extent.
+		wall_node.set_meta("tile_court_boundary",true)
+		var stucco:Material=material("plaster_worn",Color("#9e9178"),.85)
+		var clay:Material=material("brick",Color("#a07150"),.55)
+		var iron:Material=material("metal",Color("#645849"),.50)
+		box(wall_node,c+Vector3.UP*.17,Vector3(rect.size.x,.34,rect.size.y),stucco)
+		var inner:float=rect.size.y-.56
+		for j in range(6):
+			var z:float=-inner*.5+inner*(float(j)+.5)/6.0
+			if j==3 and posmod(roundi(p.y*10),2)==0:continue
+			box(wall_node,c+Vector3(0,.54,z-.075),Vector3(rect.size.x*.74,.33,.055),clay)
+			box(wall_node,c+Vector3(0,.40,z),Vector3(rect.size.x*.74,.052,.15),clay)
+			box(wall_node,c+Vector3(0,.67,z),Vector3(rect.size.x*.74,.052,.15),clay)
+			box(wall_node,c+Vector3(0,.535,z+.062),Vector3(.025,.22,.025),iron)
+		for span in [[-rect.size.y*.5,-.12],[.12,rect.size.y*.5]]:
+			box(wall_node,c+Vector3(0,.73,(span[0]+span[1])*.5),Vector3(rect.size.x+.04,.065,span[1]-span[0]),cap)
+	elif abandoned:
 		# Preserve the original foundation, clearance and solid collider. Break
 		# the exposed rails and cap visually with real gaps and bent metal.
 		wall_node.set_meta("authored_corroded_boundary",true)

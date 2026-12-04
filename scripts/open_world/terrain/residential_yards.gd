@@ -129,6 +129,12 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 		var concrete := Color("#9a9180") if not worn else Color("#786f5e")
 		var soil := Color("#544735")
 		var height: float = 0.32
+		# The authored tile lot replaces only the visual fixtures, not the
+		# original world-aligned collision or navigation records.
+		if record.site=="building:-1:0:0" and field.world_seed==194 and load("res://scripts/open_world/terrain/house_tile_variant.gd").enabled:
+			height={"planter":.335,"wash":.82,"boundary":.23,"cistern":1.035}[record.kind]
+			solid(chunk,rect,origin,base,height)
+			continue
 		if record.kind=="planter":
 			# Low masonry sides, inset soil, varied vegetation, no infinite food.
 			part(groups,"box",c+Vector3.UP*0.12,Vector3(rect.size.x,0.24,rect.size.y),concrete)
@@ -137,6 +143,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 				part(groups,"box",c+Vector3(0,0.285,sign*(rect.size.y*0.5-0.075)),Vector3(rect.size.x,0.10,0.15),concrete.lightened(0.12))
 				part(groups,"box",c+Vector3(sign*(rect.size.x*0.5-0.075),0.285,0),Vector3(0.15,0.10,rect.size.y-0.30),concrete.lightened(0.12))
 			for i in range(6):
+				if record.site=="building:-1:0:0" and field.world_seed==194 and load("res://scripts/open_world/terrain/house_tile_variant.gd").enabled:continue
 				var at := c+Vector3((float(i%3)-1.0)*0.46,0.29,(float(i/3)-0.5)*0.42)
 				var tone: Color = [Color("#536c38"),Color("#77894b"),Color("#465f38")][i%3]
 				if worn: tone = tone.lerp(Color("#8c8153"),0.38)
@@ -149,7 +156,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 			for y in [0.22,0.52,0.90]: part(groups,"drum",c+Vector3.UP*y,Vector3(0.76,0.065,0.76),color.darkened(0.25))
 			part(groups,"drum",c+Vector3.UP*1.0,Vector3(0.76,0.07,0.76),color.lightened(0.12))
 			height = 1.035
-		elif record.kind=="wash" and field.world_seed==194 and record.site==HouseModel.SITE and HouseModel.preview_enabled:
+		elif record.kind=="wash" and field.world_seed==194 and HouseModel.preview_enabled and (record.site==HouseModel.SITE or (record.site=="building:-1:0:0" and load("res://scripts/open_world/terrain/house_tile_variant.gd").enabled)):
 			# Same physical footprint and height, a real hollow concrete wash basin.
 			# A domestic repair story: discoloured bowl, old towel and steel faucet.
 			var plaster:=Color("#9b9785")

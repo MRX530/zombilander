@@ -39,3 +39,5 @@ https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomai
 - https://polyhaven.com/a/plastic_crate_01
 - https://polyhaven.com/a/garden_hose_wall_mounted_01
 - License: https://polyhaven.com/license. Download manifest: assets/models/house_domestic_cc0/manifest.json.
+
+- Tile house candidate: Roof 09, Poly Haven (CC0), https://polyhaven.com/a/roof_09 — individual tile surface crops; source hashes in assets/models/house_tile_variant/source-lock.json.

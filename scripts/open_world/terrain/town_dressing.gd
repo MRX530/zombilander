@@ -13,6 +13,7 @@ const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
 const HouseModel = preload("res://scripts/open_world/terrain/house_model.gd")
+const TileModel = preload("res://scripts/open_world/terrain/house_tile_variant.gd")
 const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const GrassCoverage = preload("res://scripts/open_world/terrain/grass_coverage.gd")
@@ -107,14 +108,23 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 				worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
 				finish=worn
 				court_material=worn
+			if TileModel.enabled and field.world_seed==194 and court.site==TileModel.SITE:
+				var worn := paving_material(Color("#9b907a"),true).duplicate() as ShaderMaterial
+				worn.set_shader_parameter("private_court",true)
+				worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
+				worn.set_shader_parameter("court_min",court.rect.position)
+				worn.set_shader_parameter("court_max",court.rect.end)
+				worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+				finish=worn
 			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10,finish)
 		var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
-		for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE)
+		for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE,TileModel.enabled and field.world_seed==194 and record.site==TileModel.SITE)
 		for child in chunk.get_children():
 			if not child.has_meta("building_id"): continue
 			for lot in data.buildings:
 				if lot.id==child.get_meta("building_id"):
 					ReferenceBlock.architecture(child,lot)
+					TileModel.replace_tile(child,lot,field)
 					if HouseModel.replace(child,lot,field) and court_material!=null:
 						HouseModel.apply_court_contacts(court_material,child,lot)
 					break

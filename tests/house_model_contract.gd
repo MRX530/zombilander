@@ -20,6 +20,8 @@ func signature(h):
 	for c in h.collision.get_children(): result.append([c.position,c.shape.size])
 	return result
 func run():
+	# R15 isolation: the tile variant has its own combined contract.
+	load("res://scripts/open_world/terrain/house_tile_variant.gd").enabled=false
 	var w=World.new(194,2,64,World.Profile.TOWN_ID)
 	var p=Presenter.new();root.add_child(p);p.setup(w)
 	HouseModel.preview_enabled=false

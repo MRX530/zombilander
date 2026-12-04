@@ -1,0 +1,151 @@
+{
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/roof_09",
+  "source_maps": {
+    "roof_09_diff.jpg": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_diff_2k.jpg",
+      "sha256": "09c72186e2787dc4b77c21386eb2e2bf0349354af4747c6343c5aa344451601d",
+      "license": "CC0"
+    },
+    "roof_09_nor_gl.jpg": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_nor_gl_2k.jpg",
+      "sha256": "5096bb0bf99f2b9bac9ad0b1939435b4b99178017e3d70fac15969133d0cc44d",
+      "license": "CC0"
+    },
+    "roof_09_rough.jpg": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_rough_2k.jpg",
+      "sha256": "2af588b0ba770febda87538881254e0b7a83710a46a168f53130de8ade93c330",
+      "license": "CC0"
+    },
+    "roof_09_ao.jpg": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_ao_2k.jpg",
+      "sha256": "67c37836db4b7ab2b1dc8e0d374da3f2e31f4cb7936b57cacaec50b12bcd18a9",
+      "license": "CC0"
+    },
+    "roof_09_arm.jpg": {
+      "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_09/roof_09_arm_2k.jpg",
+      "sha256": "e2b871754fbd10d21b41a1d8a4239d7f50d7a0270e9e4e3da809d674b86b5052",
+      "license": "CC0"
+    }
+  },
+  "crop_basis": 850,
+  "samples": [
+    [
+      "roof_09",
+      60,
+      63,
+      59,
+      110
+    ],
+    [
+      "roof_09",
+      140,
+      65,
+      57,
+      110
+    ],
+    [
+      "roof_09",
+      218,
+      65,
+      62,
+      110
+    ],
+    [
+      "roof_09",
+      299,
+      65,
+      57,
+      110
+    ],
+    [
+      "roof_09",
+      380,
+      65,
+      56,
+      110
+    ],
+    [
+      "roof_09",
+      457,
+      68,
+      56,
+      110
+    ],
+    [
+      "roof_09",
+      533,
+      67,
+      56,
+      110
+    ],
+    [
+      "roof_09",
+      611,
+      64,
+      57,
+      110
+    ],
+    [
+      "roof_09",
+      692,
+      64,
+      57,
+      110
+    ],
+    [
+      "roof_09",
+      770,
+      64,
+      55,
+      110
+    ],
+    [
+      "roof_09",
+      138,
+      339,
+      57,
+      105
+    ],
+    [
+      "roof_09",
+      216,
+      339,
+      58,
+      105
+    ],
+    [
+      "roof_09",
+      378,
+      339,
+      56,
+      105
+    ],
+    [
+      "roof_09",
+      456,
+      339,
+      54,
+      105
+    ],
+    [
+      "roof_09",
+      614,
+      340,
+      55,
+      105
+    ],
+    [
+      "roof_09",
+      690,
+      340,
+      56,
+      105
+    ]
+  ],
+  "generated": {
+    "clay_nor_gl.jpg": "6b49462bf99007872b315937f58a1e8cb02fc4915042e771ea28f3444ae04101",
+    "clay_arm.jpg": "96e6724671208c0e957f561191b09832a852316fe69067d8994a511b6857b9ba",
+    "clay_diff.jpg": "c075278abcdb16a443e4b0025831d0b46cea174fd9a793ccef3d93fbc680f443"
+  }
+}

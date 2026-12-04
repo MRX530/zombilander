@@ -1,0 +1,19 @@
+{
+  "inputs": {
+    "assets/textures/terrain_cc0/plaster_worn/albedo.jpg": "914dc727946e62297aeea0ff673e7d5ddcfef3fc3a69a5dc7b38a4208f59cf92",
+    "assets/models/house_model/wall_warm.jpg": "67980dbf66823661d3c5285e6d39e8759796b2ed9579aebcf8268ef9bf59def8",
+    "assets/models/house_model/concrete.jpg": "1e57558627edadda472709b3a4a0b4c265002af8f279f1177403762f403753d5",
+    "assets/textures/terrain_cc0/plaster_worn/normal.jpg": "33aaa84854a0fb2ab2bcc417fbb1d6d14e3a271b600e8c1581b97dce6e9ca1c5"
+  },
+  "output_sha256": "c224f677293ea55b66454436c7b1f3026a86caaa25bf7d1652259508d531972b",
+  "normal_sha256": "28a876b2245f0479c524f7676b395d6100c0a3d5358fc0d8250ce60ef3821b03",
+  "facades": 4,
+  "widths_m": [
+    6,
+    6,
+    8,
+    8
+  ],
+  "height_m": 2.628,
+  "license": "derived from existing project CC0 plaster and concrete resources"
+}
