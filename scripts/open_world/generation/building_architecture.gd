@@ -47,6 +47,11 @@ static func describe(data: Dictionary) -> Dictionary:
 			window_width = width*0.24
 			window_height = 1.28
 			window_y = 1.46
+	if not pilot and kind=="house":
+		window_width=minf(.94,(width-1.35)*.5-.18)
+		window_offset=(width+1.35)*.25
+		window_height=.91
+		window_y=1.475
 	# Industrial halls are tall single spaces; do not invent a second storey.
 	var upper: bool = wall_height>=5.0 and kind in ["house","shop","clinic","school"]
 	var rise: float = wall_height*0.5 if upper else wall_height

@@ -4,6 +4,8 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Stairs = preload("res://scripts/open_world/survival/continuous_stairs.gd")
 const KEY = "continuous_residency"
+const Layout = preload("res://scripts/open_world/generation/settlement_layout.gd")
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
 const SITES = ["building:-1:0:3","building:-1:0:0","building:-2:0:0"]
 const VERTICAL_SITES = ["building:-1:0:3","building:-2:0:0"]
 const DISTANCE: float = 26.0
@@ -11,8 +13,23 @@ const Z_FIELDS = ["facing","last_seen","memory","mode","search_cursor","search_b
 const H_FIELDS = ["facing","goal","mode","resource","slot","elapsed","looted","resident","home","visited_upper","no_supply"]
 var sleeping: Dictionary = {}
 
+static func regional_site(site:String,seed_value:int)->bool:
+	var parts:PackedStringArray=site.split(":")
+	if parts.size()!=4 or parts[0]!="building":return false
+	for i in range(1,4):
+		if not parts[i].is_valid_int():return false
+	var cell:=Vector2i(int(parts[1]),int(parts[2]))
+	var profile:=Profile.new(seed_value,Profile.DEFAULT_SIZE)
+	profile.layout_id=Profile.TOWN_ID
+	if not profile.contains(cell):return false
+	var layout:=Layout.new(seed_value,profile)
+	for lot in layout.describe(cell):
+		if lot.id==site:return lot.kind=="house" and not lot.get("scale_v3",false)
+	return false
+
 static func valid(r,seed_value: int) -> bool:
-	if not r is Dictionary or seed_value!=194 or r.get("site") not in SITES: return false
+	if not r is Dictionary or seed_value!=194 or not r.get("site") is String: return false
+	if r.site not in SITES and not regional_site(r.site,seed_value):return false
 	if not r.get("human") is bool or not r.get("cell") is Vector2i or not r.get("floor") is int or r.floor not in [0,1]: return false
 	if r.floor==1 and r.site not in VERTICAL_SITES: return false
 	if not r.get("position") is Vector2 or not r.position.is_finite() or absf(r.position.x)>5.0 or absf(r.position.y)>6.5: return false

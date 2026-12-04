@@ -35,7 +35,7 @@ jobs:
           mkdir -p build/regional/captures
           godot --headless --path . --editor --import 2>&1 | tee build/regional/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/regional/import.log
-          for suite in regional_houses_world open_world_settlements open_world_chunks open_world_optimization open_world_persistence; do
+          for suite in regional_houses_world continuous_regional_play open_world_settlements open_world_chunks open_world_optimization open_world_persistence; do
             timeout 300s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/regional/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/regional/$suite.log"
           done
@@ -45,6 +45,9 @@ jobs:
           timeout 900s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/regional_houses_world.gd -- --output="$PWD/build/regional/captures" 2>&1 | tee build/regional/render.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/regional/render.log
           test "$(find build/regional/captures -name '*.png' | wc -l)" -eq 6
+          timeout 600s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/continuous_regional_play.gd -- --output="$PWD/build/regional/interiors" 2>&1 | tee build/regional/interior.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/regional/interior.log
+          test -s build/regional/interiors/01-regional-interior.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

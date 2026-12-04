@@ -54,14 +54,12 @@ static func opening(groups:Dictionary,o:Basis,z:float,x:float,span:float,h:float
  face(groups,wall,o,z,x,sill+extent.y+top*.5,extent.x,top,.20)
  face(groups,trim,o,z+.11,x,sill+extent.y+.04,extent.x+.18,.08,.14)
  face(groups,trim,o,z+.13,x,maxf(.035,sill-.04),extent.x+.20,.08,.23)
- face(groups,glass,o,z-.075,x,sill+extent.y*.5,extent.x,extent.y,.035)
  if sill>.1:
+  face(groups,glass,o,z-.075,x,sill+extent.y*.5,extent.x,extent.y,.035)
   for i in range(4):face(groups,iron,o,z+.13,x+extent.x*(float(i)/3.0-.5),sill+extent.y*.5,.028,extent.y,.035)
   face(groups,iron,o,z+.14,x,sill+extent.y*.5,extent.x,.035,.035)
   if decay>=2:
    for i in range(2):face(groups,wood,o,z+.18,x,sill+extent.y*(.28+float(i)*.43),extent.x+.12,.15,.055)
- else:
-  face(groups,iron,o,z+.01,x+extent.x*.32,1.02,.05,.08,.04)
 static func flush(parent:Node3D,groups:Dictionary,yaw:Basis)->void:
  if cube==null:cube=BoxMesh.new()
  for m in groups:
@@ -70,16 +68,23 @@ static func flush(parent:Node3D,groups:Dictionary,yaw:Basis)->void:
   mm.transform_format=MultiMesh.TRANSFORM_3D
   mm.mesh=cube
   mm.instance_count=transforms.size()
+  var cpu:Array[Transform3D]=[]
   for i in range(transforms.size()):
    var t:Transform3D=transforms[i]
-   mm.set_instance_transform(i,Transform3D(yaw*t.basis,yaw*t.origin))
+   var rotated:=Transform3D(yaw*t.basis,yaw*t.origin)
+   mm.set_instance_transform(i,rotated)
+   cpu.append(rotated)
   var batch:=MultiMeshInstance3D.new()
   batch.name="RegionalFacadeBatch"
   batch.multimesh=mm
   batch.material_override=m
   batch.set_meta("regional_house_batch",true)
+  batch.set_meta("regional_transforms",cpu)
   parent.add_child(batch,true)
 static func build(parent:Node3D,lot:Dictionary)->void:
+ var shell:=Node3D.new()
+ shell.name="RegionalHouseShell"
+ parent.add_child(shell)
  var profile:Dictionary=describe(lot)
  var form:int=profile.form
  var direction:Vector2=lot.facing
@@ -137,12 +142,20 @@ static func build(parent:Node3D,lot:Dictionary)->void:
   if roof!=null:
    roof.name="RegionalRoof"
    roof.rotation.y=atan2(direction.x,direction.y)
-   parent.add_child(roof)
+   shell.add_child(roof)
  if profile.decay>=1:
   # Localized exposed masonry at the plinth and a physically raised service pipe.
   for i in range(3):
    box(groups,base,Vector3(w*.5-.38+float(i%2)*.12,.46+float(i)*.075,d*.5+.025),Vector3(.20,.065,.03))
   box(groups,iron,Vector3(w*.5-.19,h*.5,d*.5+.035),Vector3(.055,h-.15,.055))
- flush(parent,groups,yaw)
+ flush(shell,groups,yaw)
+ var leaf:=MeshInstance3D.new()
+ leaf.name="RegionalDoorLeaf"
+ var leaf_mesh:=BoxMesh.new()
+ leaf_mesh.size=Vector3(1.05,2.0,.12)
+ leaf.mesh=leaf_mesh
+ leaf.material_override=wood
+ leaf.transform=Transform3D(yaw,yaw*Vector3(0,1.0,d*.5-.12))
+ shell.add_child(leaf)
  parent.set_meta("regional_house_profile",profile)
  parent.set_meta("regional_house_batches",groups.size())

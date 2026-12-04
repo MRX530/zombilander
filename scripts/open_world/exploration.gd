@@ -56,6 +56,8 @@ var continuous_parked: Dictionary = {} # occupied, nearby homes awaiting the pla
 const Residency = preload("res://scripts/open_world/survival/continuous_residency.gd")
 var residency = Residency.new()
 @export var continuous_green_enabled: bool = true
+@export var continuous_regional_enabled: bool = true
+const REGIONAL_PARKED_LIMIT: int = 3
 var continuous_home: Node3D
 var continuous_room: Node3D
 var continuous_active: bool = false
@@ -1050,7 +1052,9 @@ func enter_interior(pos: Vector2) -> bool:
 	return true
 
 func supports_continuous(site: String) -> bool:
-	return continuous_green_enabled and world_seed==194 and (site in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE] or (TwoStorey.enabled and site==TwoStorey.SITE))
+	if not continuous_green_enabled or world_seed!=194: return false
+	if site in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE] or (TwoStorey.enabled and site==TwoStorey.SITE): return true
+	return continuous_regional_enabled and bool(humans.supplies.active.get(site,{}).get("regional_house",false))
 
 func continuous_has_actors() -> bool:
 	return continuous_portal!=null and (not continuous_portal.encounter.reserved.is_empty() or not continuous_portal.encounter.survivors.reserved.is_empty() or (continuous_vertical_ai!=null and (not continuous_vertical_ai.reserved(false).is_empty() or not continuous_vertical_ai.reserved(true).is_empty())))
@@ -1060,6 +1064,11 @@ func continuous_context() -> Dictionary:
 
 func park_continuous_house() -> void:
 	# Keep the actual nodes and encounters attached: no release or actor relocation.
+	if continuous_parked.size()>=REGIONAL_PARKED_LIMIT:
+		var oldest: String = continuous_parked.keys()[0]
+		var context: Dictionary = continuous_parked[oldest]
+		residency.suspend(oldest,context,world,humans)
+		dispose_parked_continuous(oldest,context)
 	continuous_parked[continuous_site] = continuous_context()
 	continuous_home = null
 	continuous_room = null
@@ -1162,6 +1171,10 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	var nearest: float = 9.0
 	var candidates: Array = [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]
 	if TwoStorey.enabled: candidates.append(TwoStorey.SITE)
+	if continuous_regional_enabled:
+		for site in humans.supplies.active:
+			var candidate_info: Dictionary = humans.supplies.active[site]
+			if candidate_info.get("regional_house",false) and pos.distance_squared_to(candidate_info.position)<81.0: candidates.append(site)
 	for candidate in candidates:
 		if not humans.supplies.active.has(candidate): continue
 		var info: Dictionary = humans.supplies.active[candidate]
@@ -1195,7 +1208,7 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	var chunk: Node3D = presenter.presented.get(data.cell)
 	if not is_instance_valid(chunk): return
 	for child in chunk.get_children():
-		if child.get_meta("building_id","")==selected and (child.has_node("CasaModelo") or child.has_node("CasaTejas") or child.has_node("CasaDosPlantas")):
+		if child.get_meta("building_id","")==selected and (child.has_node("CasaModelo") or child.has_node("CasaTejas") or child.has_node("CasaDosPlantas") or child.has_node("RegionalHouseShell")):
 			continuous_home = child
 			break
 	if not is_instance_valid(continuous_home): return
@@ -1205,10 +1218,12 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	continuous_room = Interior.new()
 	continuous_room.name = "ContinuousGroundFloor"
 	continuous_home.add_child(continuous_room)
+	if continuous_home.has_node("RegionalHouseShell"):
+		continuous_room.rotation.y=atan2(data.front.x,data.front.y)
 	var house_profile: Dictionary = data.architecture.duplicate()
 	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,continuous_site,world_seed,0,house_profile,false)
 	restore_interior_room(continuous_room,0,data,continuous_site)
-	continuous_near=continuous_home.global_basis.inverse()*camera.global_basis.z
+	continuous_near=continuous_room.global_basis.inverse()*camera.global_basis.z
 	continuous_cutaway=ContinuousCutaway.build(continuous_home,continuous_room,continuous_near)
 	continuous_room.set_continuous_cutaway(false,continuous_near)
 	install_continuous_approach()
@@ -1285,7 +1300,7 @@ func install_continuous_approach() -> void:
 	# The approved facade is raised above the street by about half a metre.
 	# Match the terrain with a real sloped entrance, not a position correction.
 	var d: float = continuous_room.room_depth*0.5
-	var start: Vector3 = continuous_home.to_global(Vector3(0,0,d+1.8))
+	var start: Vector3 = continuous_room.to_global(Vector3(0,0,d+1.8))
 	var world_start: Vector2 = presenter.origin.to_world(Vector2(start.x,start.z))
 	var bottom: float = presenter.field.height_at(world_start.x,world_start.y)-continuous_home.global_position.y+0.035
 	var upper: Vector3 = Vector3(0,0.018,d-0.10)

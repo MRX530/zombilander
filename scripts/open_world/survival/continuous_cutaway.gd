@@ -10,7 +10,9 @@ const TILE_ROOF := ["ClayTiles","HipRidgeCaps","RoofFascia","TerracottaGutter","
 
 static func shell_nodes(home: Node3D) -> Array[Node3D]:
  var nodes: Array[Node3D]=[]
- if home.has_node("CasaDosPlantas"):
+ if home.has_node("RegionalHouseShell"):
+  nodes.append(home.get_node("RegionalHouseShell"))
+ elif home.has_node("CasaDosPlantas"):
   nodes.append(home.get_node("CasaDosPlantas"))
  elif home.has_node("CasaTejas"):
   var tile=home.get_node("CasaTejas")
@@ -64,6 +66,7 @@ static func apply_mesh(node: MeshInstance3D,mesh: Mesh,overrides:Array) -> void:
   if overrides[i]!=null: node.set_surface_override_material(i,overrides[i])
 
 static func build(home:Node3D,room:Node3D,near:Vector3) -> Dictionary:
+ if home.has_node("RegionalHouseShell"): return build_regional(home,room,near)
  if home.has_node("CasaDosPlantas"): return build_two_storey(home,room,near)
  var tile:bool=home.has_node("CasaTejas")
  var meshes:Array[Node]=[]
@@ -126,8 +129,81 @@ static func select_floor(context: Dictionary,floor_id: int) -> void:
  for child in node.get_children():
   if child.has_meta("c06_floor"): child.visible=int(child.get_meta("c06_floor"))==floor_id
 
+static func regional_solid(body:StaticBody3D,at:Vector3,size:Vector3)->void:
+ if minf(size.x,minf(size.y,size.z))<=.001:return
+ var collider:=CollisionShape3D.new()
+ var shape:=BoxShape3D.new()
+ shape.size=size
+ collider.shape=shape
+ collider.position=at
+ body.add_child(collider)
+
+static func build_regional(home:Node3D,room:Node3D,near:Vector3)->Dictionary:
+ var shell:Node3D=home.get_node("RegionalHouseShell")
+ var originals:Dictionary={}
+ var leaf:Node3D=shell.get_node("RegionalDoorLeaf")
+ originals[leaf]={"visible":leaf.visible}
+ leaf.hide()
+ var w:float=room.room_width
+ var d:float=room.room_depth
+ var h:float=room.architecture.height
+ var body:=StaticBody3D.new()
+ body.name="RegionalPhysicalEnvelope"
+ room.add_child(body)
+ # Retain the original foundation volume, but replace the solid building
+ # block with four full-height walls, a doorway and an overhead slab.
+ var old:CollisionShape3D
+ for child in home.get_children():
+  if child is StaticBody3D and child.get_meta("kind","")=="Building":
+   old=child.get_child(0) as CollisionShape3D
+   break
+ if is_instance_valid(old) and old.shape is BoxShape3D:
+  var bottom:float=old.position.y+old.get_parent().position.y-old.shape.size.y*.5
+  var foundation:float=maxf(.3,-bottom)
+  regional_solid(body,Vector3(0,-foundation*.5,0),Vector3(w,foundation,d))
+  originals[old]={"disabled":old.disabled}
+  old.set_deferred("disabled",true)
+ for side in [-1.0,1.0]:
+  regional_solid(body,Vector3(side*(w*.5-.10),h*.5,0),Vector3(.20,h,d))
+  var wing:float=(w-room.entrance_width)*.5
+  regional_solid(body,Vector3(side*(room.entrance_width+wing)*.5,h*.5,d*.5-.10),Vector3(wing,h,.20))
+ regional_solid(body,Vector3(0,h*.5,-d*.5+.10),Vector3(w,h,.20))
+ regional_solid(body,Vector3(0,(h+room.entrance_height)*.5,d*.5-.10),Vector3(room.entrance_width,h-room.entrance_height,.20))
+ regional_solid(body,Vector3(0,h+.07,0),Vector3(w,.14,d))
+ var node:=Node3D.new()
+ node.name="AuthoredFarFacades"
+ room.add_child(node)
+ # CPU transforms avoid synchronous GPU readback. Copy only far wall
+ # geometry, never roof, near walls or the now-live door.
+ for batch in shell.get_children():
+  if not batch is MultiMeshInstance3D or not batch.has_meta("regional_transforms"):continue
+  var kept:Array[Transform3D]=[]
+  var relative:Transform3D=room.global_transform.affine_inverse()*batch.global_transform
+  for t in batch.get_meta("regional_transforms"):
+   var local:Transform3D=relative*t
+   var p:Vector3=local.origin
+   if p.y>h-.05:continue
+   var normal:=Vector3.ZERO
+   if absf(absf(p.x)-w*.5)<.30:normal=Vector3(signf(p.x),0,0)
+   elif absf(absf(p.z)-d*.5)<.30:normal=Vector3(0,0,signf(p.z))
+   if normal==Vector3.ZERO or normal.dot(near)>.1:continue
+   kept.append(local)
+  if kept.is_empty():continue
+  var mm:=MultiMesh.new()
+  mm.transform_format=MultiMesh.TRANSFORM_3D
+  mm.mesh=batch.multimesh.mesh
+  mm.instance_count=kept.size()
+  for i in range(kept.size()):mm.set_instance_transform(i,kept[i])
+  var clone:=MultiMeshInstance3D.new()
+  clone.multimesh=mm
+  clone.material_override=batch.material_override
+  node.add_child(clone)
+ node.hide()
+ return {"node":node,"originals":originals,"removed":1}
+
 static func restore(originals:Dictionary) -> void:
  for node in originals:
   if not is_instance_valid(node): continue
-  if originals[node].has("visible"): node.visible=originals[node].visible
+  if originals[node].has("disabled"): node.set_deferred("disabled",originals[node].disabled)
+  elif originals[node].has("visible"): node.visible=originals[node].visible
   else: apply_mesh(node,originals[node].mesh,originals[node].overrides)
