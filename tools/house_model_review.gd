@@ -60,6 +60,15 @@ func run() -> void:
 	scene.camera.look_at(center+Vector3.UP*0.5)
 	scene.camera.size=9.5
 	await shot("03-detail-support")
+	# Production camera at a second safe point, for the requested property image.
+	scene.survival_hud.show()
+	var approach := Vector2(-4.1,25.0)
+	var at: Vector2 = scene.presenter.origin.to_local(approach)
+	scene.player.position = Vector3(at.x,scene.presenter.field.height_at(approach.x,approach.y)+0.15,at.y)
+	look()
+	scene.camera_visibility.clear()
+	scene.camera_visibility.step(scene.camera,scene.player.position,scene.presenter.presented,1.0)
+	await shot("04-property")
 	print("HOUSE_REVIEW ",JSON.stringify({"before":before,"failures":failures,"chunks":scene.presenter.presented.size(),"hp":scene.health}))
 	scene.queue_free()
 	for i in range(6): await process_frame

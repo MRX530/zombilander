@@ -103,3 +103,32 @@ omni_range = 4.5
 omni_attenuation = 1.1
 shadow_enabled = false
 visible = false
+
+[node name="WallGrowthA" type="Node3D" parent="."]
+position = Vector3(0.96, 0, -4.18)
+metadata/grounded = true
+[node name="WallGrowthB" type="Node3D" parent="."]
+position = Vector3(2.55, 0, -4.25)
+metadata/grounded = true
+[node name="TreeUnderstory" type="Node3D" parent="."]
+position = Vector3(3.88, 0, -3.6)
+metadata/grounded = true
+[node name="TreeSapling" type="Node3D" parent="."]
+position = Vector3(3.36, 0, -4.28)
+metadata/grounded = true
+[node name="CornerGrowth" type="Node3D" parent="."]
+position = Vector3(-2.57, 0, -4.28)
+metadata/grounded = true
+[node name="ServiceBin" type="Node3D" parent="."]
+position = Vector3(-4.65, 0, -0.65)
+metadata/grounded = true
+
+[node name="PlanterA" type="Node3D" parent="."]
+position = Vector3(-3.22, 0, -4.20)
+metadata/grounded = true
+[node name="PlanterB" type="Node3D" parent="."]
+position = Vector3(-3.69, 0, -4.04)
+metadata/grounded = true
+[node name="WashBucket" type="Node3D" parent="."]
+position = Vector3(-2.47, 0, -4.27)
+metadata/grounded = true

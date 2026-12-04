@@ -1,6 +1,7 @@
 extends RefCounted
 ## Single authored property: scene transforms are hand-selected, never RNG.
 ## Existing lot identity, structural bodies, entrance, save data are preserved.
+const Finish = preload("res://scripts/open_world/terrain/house_model_finish.gd")
 const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const SITE: String = "building:-1:0:3"
 const SCENE: String = "res://scenes/art/casa_modelo.tscn"
@@ -35,6 +36,8 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		child.hide()
 	house.set_meta("authored_house_model",true)
 	house.add_child(model)
+	Finish.architecture(model)
+	Finish.yard(model)
 	for node in model.get_children():
 		if node.get_meta("grounded",false): node.position.y=ground(house,lot,field,node.position)+0.015
 	for name in ["PostLeft","PostRight"]:
@@ -55,6 +58,7 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		mesh=item
 		break
 	if is_instance_valid(mesh):
+		Finish.tree_finish(tree,mesh)
 		mesh.reparent(house.get_parent(),true)
 		mesh.set_meta("art_tree",true)
 		mesh.set_meta("house_model_tree",true)
