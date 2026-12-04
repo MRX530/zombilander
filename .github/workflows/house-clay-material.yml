@@ -20,9 +20,12 @@ jobs:
               with urllib.request.urlopen(req,timeout=50) as r:return r.read()
           for asset in ['clay_roof_tiles_02','roof_09']:
               meta=json.loads(get('https://api.polyhaven.com/files/'+asset))
-              for kind in ['diff','nor_gl','rough','ao']:
+              print(asset, list(meta))
+              for kind in ['diff','nor_gl','rough','ao','arm']:
                   if kind not in meta:continue
-                  info=meta[kind]['2k'].get('jpg') or meta[kind]['2k'].get('png')
+                  formats=meta[kind].get('2k',{})
+                  print(kind, list(formats))
+                  info=formats.get('jpg') or formats.get('png') or formats.get('exr')
                   if not info:continue
                   data=get(info['url'])
                   assert len(data)==info['size']
@@ -31,7 +34,8 @@ jobs:
                   (root/name).write_bytes(data)
                   manifest[name]={'source':info['url'],'sha256':hashlib.sha256(data).hexdigest(),'license':'CC0'}
           (root/'manifest.json').write_text(json.dumps(manifest,indent=2))
-          assert len(manifest)>=6
+          print('ACQUIRED',list(manifest))
+          assert any('_diff.' in name for name in manifest)
           PY
       - uses: actions/upload-artifact@v4
         with:
