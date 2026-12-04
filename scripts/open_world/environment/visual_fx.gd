@@ -1,7 +1,7 @@
 extends Node3D
 ## Two bounded, shared MultiMeshes for contact shadows and impact debris.
 const MAX_CONTACTS: int = 48
-const MAX_PARTICLES: int = 32
+const MAX_PARTICLES: int = 48
 const Ground = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 var contact_count: int = 0
 var player_shadow: MultiMeshInstance3D
@@ -88,14 +88,14 @@ func refresh_contacts(player: Node3D,zombies: Dictionary,humans: Dictionary,anim
 		contacts.multimesh.set_instance_transform(i,shadow_transform(candidate.at,candidate.width,terrain))
 	contacts.multimesh.visible_instance_count = contact_count
 
-func burst(at: Vector3,hit: bool,direction: Vector3 = Vector3.ZERO) -> void:
-	var count: int = ceili((10.0 if hit else 5.0)*fraction)
+func burst(at: Vector3,hit: bool,direction: Vector3 = Vector3.ZERO,heavy: bool = false) -> void:
+	var count: int = ceili((16.0 if heavy else (11.0 if hit else 5.0))*fraction)
 	var forward: Vector3 = Vector3(direction.x,0,direction.z).normalized()
 	for i in range(count):
 		if particles.size()>=MAX_PARTICLES: particles.pop_front()
-		var velocity = Vector3(rng.randf_range(-1.0,1.0),rng.randf_range(0.5,1.9),rng.randf_range(-1.0,1.0))+forward*rng.randf_range(0.7,2.0)
+		var velocity = Vector3(rng.randf_range(-0.65,0.65),rng.randf_range(0.5,2.0),rng.randf_range(-0.65,0.65))+forward*rng.randf_range(1.1,3.0 if heavy else 2.4)
 		var tint: Color = [Color("#713a32"),Color("#8e4b3c"),Color("#a46b51")][i%3] if hit else Color("#c5b694")
-		particles.append({"p":at,"v":velocity,"life":rng.randf_range(0.19,0.43),"size":rng.randf_range(0.035,0.072),"color":tint,"hit":hit})
+		particles.append({"p":at,"v":velocity,"life":rng.randf_range(0.25,0.52),"size":rng.randf_range(0.025,0.060),"color":tint,"hit":hit})
 
 func step(delta: float) -> void:
 	if particles.is_empty():
@@ -111,6 +111,8 @@ func step(delta: float) -> void:
 		velocity.y -= 5.0*delta
 		item.v = velocity
 		item.p += velocity*delta
+		# Limit streaks below their emission level; the system is not a physics solver.
+		if velocity.y<0.0 and item.life<0.12: item.v *= 0.8
 	for i in range(particles.size()):
 		var item: Dictionary = particles[i]
 		var size: float = float(item.size)*clampf(float(item.life)*8.0,0.1,1.0)

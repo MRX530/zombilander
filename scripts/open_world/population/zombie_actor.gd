@@ -8,6 +8,57 @@ var initialized: bool = false
 var target_position: Vector3
 var target_rotation: float
 var turn := Heading.new()
+const RECOIL_TIME: float = 0.28
+var recoil: Vector3 = Vector3.ZERO
+var recoil_clock: float = 0.0
+var falling: bool = false
+var fallback_fall: bool = false
+var fall_clock: float = 0.0
+var fall_start: Vector3 = Vector3.ZERO
+
+# Presentation only: the authoritative actor and collision envelope never move.
+func impact(direction: Vector3 = Vector3.ZERO) -> void:
+	visual.react_hit()
+	var away := Vector3(direction.x,0,direction.z).normalized()
+	if away==Vector3.ZERO: away = global_basis.z.normalized()
+	recoil = away*0.20
+	recoil_clock = RECOIL_TIME
+
+func reset_response() -> void:
+	recoil = Vector3.ZERO
+	recoil_clock = 0.0
+	falling = false
+	fallback_fall = false
+	fall_clock = 0.0
+	visual.position = Vector3.ZERO
+
+func begin_retirement() -> float:
+	initialized = false
+	visual.position = Vector3.ZERO
+	recoil_clock = 0.0
+	visual.reset_animation_lod()
+	fall_start = visual.rotation
+	fallback_fall = not visual.begin_death()
+	falling = true
+	fall_clock = 0.0
+	# Hold the final pose briefly. Keep the total bounded even for long clips.
+	if fallback_fall: return 3.0
+	var clip: Animation = visual.animator.get_animation(visual.death_clip)
+	var duration: float = clampf(clip.length,0.35,2.4)
+	visual.animator.speed_scale = clip.length/duration
+	return duration+1.8
+
+func step_response(delta: float) -> void:
+	if falling:
+		fall_clock += delta
+		if fallback_fall:
+			var t: float = smoothstep(0.0,0.65,fall_clock)
+			visual.rotation = fall_start.lerp(Vector3(-PI*0.49,fall_start.y,0),t)
+			visual.position.y = 0.10*t
+		return
+	recoil_clock = maxf(0.0,recoil_clock-delta)
+	var t: float = recoil_clock/RECOIL_TIME
+	visual.position = global_basis.inverse()*recoil*sin(t*PI)
 
 func setup(variant: int = 0) -> void:
 	visual = Visual.new()
@@ -21,6 +72,7 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 	var moving: bool = planar_speed>0.10
 	target_position = at
 	if not initialized:
+		reset_response()
 		visual.reset_actor_pose()
 		target_rotation = turn.reset(facing)
 	else:
@@ -44,6 +96,7 @@ func display(at: Vector3,facing: Vector2,delta: float,attacking: bool,distance_s
 	initialized = true
 
 func _process(delta: float) -> void:
+	step_response(delta)
 	if not initialized: return
 	var weight: float = 1.0-exp(-28.0*delta)
 	position = position.lerp(target_position,weight)

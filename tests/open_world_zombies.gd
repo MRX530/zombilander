@@ -76,7 +76,7 @@ func run() -> void:
 	scene.world.kill(Vector2i.ZERO,"visible")
 	scene.zombies.sync_visuals(Vector2(16,16),0.016,attacks)
 	check(scene.zombies.actors.is_empty() and scene.zombies.dying.has("visible"),"presentation follows death and retains bounded death animation")
-	scene.zombies.sync_visuals(Vector2(16,16),1.2,attacks)
+	scene.zombies.sync_visuals(Vector2(16,16),4.3,attacks)
 	check(scene.zombies.dying.is_empty() and scene.zombies.pool.size()==1,"death animation returns model to pool")
 	scene.queue_free()
 	await process_frame

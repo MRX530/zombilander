@@ -497,6 +497,7 @@ func _physics_process(delta: float) -> void:
 		player.position -= Vector3(shift.x,0,shift.y)
 		camera.position -= Vector3(shift.x,0,shift.y)
 		visual_fx.recenter(shift)
+		zombies.recenter_deaths(shift)
 		local -= shift
 	var pos: Vector2 = presenter.origin.to_world(local)
 	var mobile: bool = OS.has_feature("mobile")
@@ -1153,8 +1154,8 @@ func step_interior(delta: float) -> void:
 		if not hit.is_empty():
 			survival.wear_weapon()
 			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
-			ambience.audio.play_at("hit",at,-13.0)
-			visual_fx.burst(at,true,at-player.position)
+			ambience.combat_impact(at,melee.style,bool(hit.killed))
+			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
 		else:
 			strike_interior_prop(local_point,melee.direction,melee.reach,pos)
 	if requested and can_attack and not melee.active() and not contact:
@@ -1377,12 +1378,12 @@ func resolve_melee(pos: Vector2) -> void:
 			survival.announce("Presa abatida. Acércate para recoger carne.")
 		hit_info = hunted
 	survival.wear_weapon()
-	ambience.play_effect("hit")
 	var at: Vector2 = hit_info.position
 	var local_hit: Vector2 = presenter.origin.to_local(at)
 	var hit_at = Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y)
-	visual_fx.burst(hit_at,true,hit_at-player.position)
-	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed))
+	ambience.combat_impact(hit_at,melee.style,bool(hit_info.killed))
+	visual_fx.burst(hit_at,true,hit_at-player.position,bool(hit_info.killed))
+	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed),hit_at-player.position)
 
 func update_view(snap: bool = true) -> void:
 	if snap:

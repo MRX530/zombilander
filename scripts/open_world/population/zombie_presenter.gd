@@ -12,6 +12,7 @@ var model: WorldModel
 var terrain: TerrainPresenter
 var capacity: int = 24
 var visual_radius: float = 23.0
+const MAX_DYING: int = 4
 
 func setup(world: WorldModel,presenter: TerrainPresenter) -> void:
 	model = world
@@ -111,7 +112,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		var height: float = terrain.field.height_at(p.x,p.y)
 		var node: Node3D = actors[id]
 		var hp: float = float(data.get("hp",60.0))
-		if hp<float(node.get_meta("last_hp",hp)): node.visual.react_hit()
+		if hp<float(node.get_meta("last_hp",hp)): node.impact()
 		node.set_meta("last_hp",hp)
 		node.set_meta("cell",WorldModel.cell_at(p))
 		node.display(Vector3(local.x,height,local.y),data.get("facing",Vector2.ZERO),delta,attacks.has(id),focus.distance_squared_to(p),float(data.get("windup",0.0))>0.0,float(data.get("windup",0.0)),float(data.get("cooldown",0.0)))
@@ -134,21 +135,32 @@ func recycle(node: Node3D) -> void:
 	node.hide()
 	node.process_mode = Node.PROCESS_MODE_DISABLED
 	node.visual.cancel_strike()
+	node.reset_response()
 	node.visual.reset_animation_lod()
 	node.visual.set_frozen(true)
 	node.initialized = false
 	pool.append(node)
 
 func retire(id: String,node: Node3D) -> void:
-	node.initialized = false
-	node.visual.reset_animation_lod()
-	var animated: bool = node.visual.begin_death()
-	dying[id] = {"node":node,"remaining":1.15 if animated else 0.35}
+	if dying.size()>=MAX_DYING:
+		var oldest: String = dying.keys()[0]
+		recycle(dying[oldest].node)
+		dying.erase(oldest)
+	dying[id] = {"node":node,"remaining":node.begin_retirement()}
 
-func react_to_hit(id: String,killed: bool) -> void:
+func recenter_deaths(shift: Vector2) -> void:
+	for entry in dying.values(): entry.node.position -= Vector3(shift.x,0,shift.y)
+
+func react_to_hit(id: String,killed: bool,direction: Vector3 = Vector3.ZERO) -> void:
 	if not actors.has(id): return
 	var node: Node3D = actors[id]
 	if killed:
 		actors.erase(id)
 		retire(id,node)
-	else: node.visual.react_hit()
+	else:
+		node.impact(direction)
+		# Do not replay the same HP change at the next population update.
+		for cell in model.active:
+			if model.active[cell].zombies.has(id):
+				node.set_meta("last_hp",float(model.active[cell].zombies[id].hp))
+				break

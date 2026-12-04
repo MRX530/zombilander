@@ -207,16 +207,15 @@ func strike(world,room,origin: Vector2,direction: Vector2,amount: float,reach: f
 	if not Combat.hurt(world.state,entry.cell,selected,amount): return {}
 	var result = {"id":selected,"position":entry.position,"killed":hp<=amount}
 	if result.killed: retire(selected)
-	else: entry.node.visual.react_hit()
+	else: entry.node.impact(room.global_basis*Vector3(direction.x,0,direction.y))
 	return result
 
 func retire(id: String) -> void:
 	if not members.has(id): return
 	var actor: Node3D = members[id].node
-	actor.initialized = false
-	actor.visual.reset_animation_lod()
-	actor.visual.begin_death()
-	corpses.append({"node":actor,"remaining":1.15})
+	if corpses.size()>=LIMIT:
+		corpses.pop_front().node.queue_free()
+	corpses.append({"node":actor,"remaining":actor.begin_retirement()})
 	members.erase(id)
 	reserved.erase(id)
 

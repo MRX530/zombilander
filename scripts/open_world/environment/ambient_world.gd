@@ -33,6 +33,9 @@ func setup(world_seed: int,mobile: bool) -> void:
 	audio.streams["indoor_rattle"] = audio.make_sound(0.28,165.0,95.0,0.62)
 	audio.streams["glass_break"] = audio.make_sound(0.24,3100.0,760.0,0.82)
 	audio.streams["wood_break"] = audio.make_sound(0.19,160.0,48.0,0.88)
+	audio.streams["combat_blunt"] = audio.make_sound(0.14,105.0,45.0,0.48)
+	audio.streams["combat_edge"] = audio.make_sound(0.12,410.0,80.0,0.72)
+	audio.streams["combat_heavy"] = audio.make_sound(0.19,88.0,37.0,0.62)
 	rain = batch("Rain",Vector3(0.018,0.34,0.018),Color(0.70,0.81,0.87,0.48),48 if mobile else 96)
 	dust = batch("WindborneLeaves",Vector3(0.075,0.018,0.045),Color(0.65,0.57,0.39,0.85),10 if mobile else 22)
 	for i in range(rain.multimesh.instance_count):
@@ -64,6 +67,10 @@ func batch(label: String,size: Vector3,tint: Color,count: int) -> MultiMeshInsta
 func set_quality(fraction: float) -> void:
 	rain.multimesh.visible_instance_count = ceili(rain.multimesh.instance_count*clampf(fraction,0.0,1.0))
 	dust.multimesh.visible_instance_count = ceili(dust.multimesh.instance_count*clampf(fraction,0.0,1.0))
+
+func combat_impact(at: Vector3,style: int,killed: bool) -> void:
+	var cue: String = "combat_heavy" if killed else ("combat_edge" if style==1 else "combat_blunt")
+	audio.play_at(cue,at,-12.0)
 
 func play_effect(kind: String) -> void:
 	audio.play_effect(kind)
