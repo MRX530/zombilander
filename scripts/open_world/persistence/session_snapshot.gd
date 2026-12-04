@@ -8,6 +8,7 @@ const Inventory = preload("res://scripts/open_world/survival/inventory.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Economy = preload("res://scripts/open_world/survivors/refuge_economy.gd")
 const Mission = preload("res://scripts/open_world/survivors/supply_mission.gd")
+const Residency = preload("res://scripts/open_world/survival/continuous_residency.gd")
 const MAX_CELLS: int = 100000
 const VERSION: int = 1
 
@@ -79,12 +80,17 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	world.state.simulation_time = float(s.seconds)
 	if not world.restore(w): return {}
 	if not world.permits(Grid.cell_at(payload.position)): return {}
+	var sleeping: Dictionary = {}
 	var zombie_ids: Dictionary = {}
 	for cell in w.populations:
 		for id in w.populations[cell]:
 			if zombie_ids.has(id): return {}
 			zombie_ids[id] = true
 			var actor: Dictionary = w.populations[cell][id]
+			if actor.has(Residency.KEY):
+				var record = actor[Residency.KEY]
+				if not Residency.valid(record,payload.seed) or record.human or record.cell!=cell: return {}
+				sleeping[id] = record.duplicate(true)
 			for key in ["facing","wander","detour"]:
 				if actor.has(key) and not vector(actor[key]): return {}
 			for key in ["windup","cooldown","remote_at","remote_tick","wander_index"]:
@@ -122,6 +128,10 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 			if seen.has(id) or not valid_actor(id,h.dormant[cell][id],cell): return {}
 			if not Economy.valid_home(h.dormant[cell][id],h.stores): return {}
 			if h.dormant[cell][id].has("supply_mission") and not Mission.valid_record(h.dormant[cell][id].supply_mission,h.stores): return {}
+			if h.dormant[cell][id].has(Residency.KEY):
+				var record = h.dormant[cell][id][Residency.KEY]
+				if not Residency.valid(record,payload.seed) or not record.human or record.cell!=cell or sleeping.has(id): return {}
+				sleeping[id] = record.duplicate(true)
 			seen[id] = h.dormant[cell][id].faction
 		humans.dormant[cell] = h.dormant[cell].duplicate(true)
 	for id in h.active:
@@ -131,6 +141,10 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 		if seen.has(id) or not known.has(cell) or not valid_actor(id,actor,cell): return {}
 		if not Economy.valid_home(actor,h.stores): return {}
 		if actor.has("supply_mission") and not Mission.valid_record(actor.supply_mission,h.stores): return {}
+		if actor.has(Residency.KEY):
+			var record = actor[Residency.KEY]
+			if not Residency.valid(record,payload.seed) or not record.human or record.cell!=cell or sleeping.has(id): return {}
+			sleeping[id] = record.duplicate(true)
 		seen[id] = actor.faction
 		if not humans.dormant.has(cell): humans.dormant[cell] = {}
 		var copy: Dictionary = actor.duplicate(true)
@@ -246,4 +260,5 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 		if not id is String or not id.begins_with("animal:") or animal_deaths[id]!=true: return {}
 	for id in corpse_ids:
 		if not animal_deaths.has(id): return {}
-	return {"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position,"wildlife_dead":animal_deaths.duplicate()}
+	if not Residency.valid_roster(sleeping): return {}
+	return {"continuous_residency":sleeping,"world":world,"humans":humans,"simulation":simulation,"survival":survival,"position":payload.position,"wildlife_dead":animal_deaths.duplicate()}

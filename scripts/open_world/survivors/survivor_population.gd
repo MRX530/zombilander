@@ -211,6 +211,7 @@ func nearest_threat(world: WorldModel,p: Vector2,visible: Callable = Callable(),
 			for id in world.active[cell].zombies:
 				if excluded.has(id): continue
 				var actor: Dictionary = world.active[cell].zombies[id]
+				if actor.has("continuous_residency"): continue
 				var d: float = p.distance_squared_to(actor.position)
 				if d<distance and (not visible.is_valid() or bool(visible.call(actor.position))):
 					best = {"id":id,"cell":cell,"position":actor.position}
@@ -227,7 +228,7 @@ func visible_enemies(world: WorldModel,actor: Dictionary,visible: Callable) -> A
 			var cell = Vector2i(x,y)
 			if not world.active.has(cell): continue
 			for z in world.active[cell].zombies.values():
-				if p.distance_squared_to(z.position)<81.0 and (not visible.is_valid() or bool(visible.call(z.position))): result.append(z.position)
+				if not z.has("continuous_residency") and p.distance_squared_to(z.position)<81.0 and (not visible.is_valid() or bool(visible.call(z.position))): result.append(z.position)
 	for id in entity_index.query(p,9.0):
 		if id==actor.id: continue
 		var other: Dictionary = active[id]
@@ -393,6 +394,7 @@ func step(world: WorldModel,available: Dictionary,context: Dictionary,delta: flo
 	for id in active.keys():
 		if not active.has(id): continue
 		var actor: Dictionary = active[id]
+		if actor.has("continuous_residency"): continue
 		if inside.has(id):
 			actor.clock += step_dt
 			Needs.advance(actor,step_dt,shelter_enabled())

@@ -63,12 +63,14 @@ func eligible(p: Vector2,player: Vector2) -> bool:
 
 func admit(world,humans,site: String,player: Vector2,excluded_z: Dictionary={},excluded_h: Dictionary={}) -> void:
 	if room.entrance_state not in ["open","broken"]: return
-	var cell: Vector2i = Grid.cell_at(world_at(exit))
+	var entrance: Vector2 = world_at(exit)
+	var cell: Vector2i = Grid.cell_at(entrance)
 	if world.active.has(cell):
 		for id in world.active[cell].zombies:
 			if encounter.members.size()+(upper_encounter.members.size() if upper_encounter!=null else 0)>=Encounter.LIMIT: break
 			if excluded_z.has(id) or encounter.reserved.has(id) or (upper_encounter!=null and upper_encounter.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 			var z: Dictionary = world.active[cell].zombies[id]
+			if z.has("continuous_residency") or z.position.distance_squared_to(entrance)>4.0: continue
 			var p: Vector2 = local_at(z.position)
 			if not eligible(p,player) or (float(z.get("memory",0.0))<=0.0 and not world.noise.audible_at(z.position)): continue
 			if not encounter.attach_at(world,room,cell,id,p).is_empty():
@@ -80,14 +82,14 @@ func admit(world,humans,site: String,player: Vector2,excluded_z: Dictionary={},e
 		if encounter.survivors.members.size()+(upper_encounter.survivors.members.size() if upper_encounter!=null else 0)>=2: break
 		if excluded_h.has(id) or encounter.survivors.reserved.has(id) or (upper_encounter!=null and upper_encounter.survivors.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 		var h: Dictionary = humans.active[id]
-		if float(h.hp)<=0.0 or not str(h.get("sheltered_site","")).is_empty(): continue
+		if float(h.hp)<=0.0 or h.has("continuous_residency") or h.position.distance_squared_to(entrance)>4.0 or not str(h.get("sheltered_site","")).is_empty(): continue
 		var p: Vector2 = local_at(h.position)
 		if not eligible(p,player): continue
 		var plan: Dictionary = humans.scheduler.plans.get(id,{})
-		if h.task!="flee" and not (h.task=="scavenge" and (plan.get("site","")==site or h.goal.distance_to(world_at(exit))<2.0)) and not (h.task in ["return_home","rest"] and h.home.distance_to(world_at(exit))<2.0): continue
+		if h.task!="flee" and not (h.task=="scavenge" and (plan.get("site","")==site or h.goal.distance_to(entrance)<2.0)) and not (h.task in ["return_home","rest"] and h.home.distance_to(entrance)<2.0): continue
 		encounter.survivors.attach(humans,room,id,p,false)
 
-func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dictionary={},excluded_h: Dictionary={},allow_exit: bool=true) -> float:
+func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dictionary={},excluded_h: Dictionary={},allow_exit: bool=true,allow_admit: bool=true) -> float:
 	clock += delta
 	scan -= delta
 	encounter.routes.update(room)
@@ -95,7 +97,7 @@ func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dic
 		scan = 0.10
 		for id in retry.keys():
 			if float(retry[id])<=clock: retry.erase(id)
-		admit(world,humans,site,player,excluded_z,excluded_h)
+		if allow_admit: admit(world,humans,site,player,excluded_z,excluded_h)
 	# Pursuit beyond the lane uses a route goal, never an attack target.
 	var player_outside: bool = allow_exit and (player.y>exit.y+0.6 or player.y< -edge or absf(player.x)>room.room_width*0.5)
 	encounter.portal_exit_goal = exit if player_outside and room.entrance_state in ["open","broken"] else Vector2.INF

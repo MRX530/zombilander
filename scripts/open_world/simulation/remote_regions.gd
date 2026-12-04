@@ -79,7 +79,7 @@ func _scan(world: WorldModel,humans: Humans,now: int,journal: Journal,scan_budge
 
 static func nearby_danger(actor: Dictionary,zombies: Dictionary) -> bool:
 	for zombie in zombies.values():
-		if actor.position.distance_squared_to(zombie.position)<=81.0: return true
+		if not zombie.has("continuous_residency") and actor.position.distance_squared_to(zombie.position)<=81.0: return true
 	return false
 
 func stock_id(humans: Humans,cell: Vector2i,resource: String) -> String:
@@ -126,6 +126,7 @@ func react_to_danger(world: WorldModel,humans: Humans,actor: Dictionary,cell: Ve
 	var nearest: Vector2 = Vector2.INF
 	var distance: float = 81.0
 	for z in zombies.values():
+		if z.has("continuous_residency"): continue
 		var d: float = p.distance_squared_to(z.position)
 		if d>81.0: continue
 		threats.append(z.position)
@@ -157,6 +158,9 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 	var processed_people: Dictionary = {}
 	for id in people.keys():
 		var a: Dictionary = people[id]
+		if a.has("continuous_residency"):
+			a["remote_at"] = float(now)
+			continue
 		if int(a.get("remote_tick",-1))==now: continue
 		a["remote_tick"] = now
 		var elapsed: float = minf(MAX_ELAPSED if humans.shelter_enabled() else dt,maxf(0.0,float(now)-float(a.get("remote_at",now-dt))))
@@ -253,6 +257,9 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 					journal.record(now,"human_migration",cell,{"id":id,"to":target})
 	for id in zombies.keys():
 		var z: Dictionary = zombies[id]
+		if z.has("continuous_residency"):
+			z["remote_at"] = float(now)
+			continue
 		if int(z.get("remote_tick",-1))==now: continue
 		z["remote_tick"] = now
 		var elapsed: float = minf(MAX_ELAPSED if humans.shelter_enabled() else dt,maxf(0.0,float(now)-float(z.get("remote_at",now-dt))))
@@ -265,7 +272,7 @@ func evolve(world: WorldModel,humans: Humans,cell: Vector2i,now: int,dt: float,j
 			var victim: String = ""
 			var distance: float = 81.0
 			for human_id in people:
-				if Policy.indoors(people[human_id]): continue
+				if Policy.indoors(people[human_id]) or people[human_id].has("continuous_residency"): continue
 				var d: float = z.position.distance_squared_to(people[human_id].position)
 				if d<distance:
 					distance = d
