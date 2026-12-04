@@ -195,7 +195,7 @@ static func batch(parent: Node3D) -> void:
 		parent.add_child(node)
 	parent.set_meta("scene15_pieces",count)
 
-static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary) -> void:
+static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary,abandoned:bool=false) -> void:
 	var rect: Rect2=record.rect
 	var p: Vector2=rect.get_center()
 	var ground: float=Yard.surface_height(field,p)
@@ -206,7 +206,45 @@ static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary) -> void
 	chunk.add_child(wall_node)
 	var masonry: Material=material("brick",Color("#8d7967"),1.2)
 	var cap: Material=material("plaster_worn",Color("#b2a58d"),1.4)
-	if Tropical.enabled(record.site):
+	if abandoned:
+		# Preserve the original foundation, clearance and solid collider. Break
+		# the exposed rails and cap visually with real gaps and bent metal.
+		wall_node.set_meta("authored_corroded_boundary",true)
+		var cement:Material=material("plaster_worn",Color("#827c67"),.85)
+		var aged_cap:Material=material("plaster_worn",Color("#9b9480"),.75)
+		var oxidized:Material=material("metal",Color("#86664d"),.48)
+		var old_iron:Material=material("metal",Color("#525649"),.48)
+		var core:Material=material("brick",Color("#927a61"),.65)
+		var half:float=rect.size.y*.5
+		box(wall_node,c+Vector3.UP*.155,Vector3(rect.size.x,.31,rect.size.y),cement)
+		var notched:bool=posmod(roundi(p.y*10.0),2)==0
+		# Uneven coping with a physically exposed masonry core.
+		if notched:
+			for span in [[-half,-.27],[.10,half]]:
+				var a:float=span[0];var b:float=span[1]
+				box(wall_node,c+Vector3(0,.345,(a+b)*.5),Vector3(rect.size.x+.03,.07,b-a),aged_cap)
+			for j in range(3):
+				box(wall_node,c+Vector3(0,.33,-.22+j*.11),Vector3(rect.size.x*.83,.04+j%2*.02,.085),core)
+		else:
+			box(wall_node,c+Vector3.UP*.345,Vector3(rect.size.x+.025,.065,rect.size.y),aged_cap)
+		for j in range(1,10):
+			var z:float=lerpf(-half+.16,half-.16,float(j)/10.0)
+			if notched and j in [5,6]:
+				box(wall_node,c+Vector3(0,.42,z),Vector3(.032,.11,.028),oxidized)
+				continue
+			var rail:=box(wall_node,c+Vector3(0,.548,z),Vector3(.035,.36,.027),oxidized if j%3!=0 else old_iron)
+			if notched and j==7:
+				rail.rotation.x=.24;rail.position.z+=.04
+		if notched:
+			for span in [[-half+.10,-.27],[.30,half-.10]]:
+				var a:float=span[0];var b:float=span[1]
+				box(wall_node,c+Vector3(0,.73,(a+b)*.5),Vector3(.055,.043,b-a),oxidized)
+			var bent:=box(wall_node,c+Vector3(.045,.695,.15),Vector3(.052,.043,.31),oxidized)
+			bent.rotation.x=.38
+		else:
+			box(wall_node,c+Vector3.UP*.73,Vector3(.052,.043,rect.size.y-.20),old_iron)
+		cap=aged_cap
+	elif Tropical.enabled(record.site):
 		var iron: Material=material("metal",Color("#4b5045"),0.75)
 		box(wall_node,c+Vector3.UP*0.16,Vector3(rect.size.x,0.32,rect.size.y),masonry)
 		box(wall_node,c+Vector3.UP*0.35,Vector3(rect.size.x+0.025,0.06,rect.size.y),cap)

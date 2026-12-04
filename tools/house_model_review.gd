@@ -102,6 +102,11 @@ func run() -> void:
 		if detail.faded:
 			failures+=1;push_error("FAIL gallery must recover opacity after exit")
 		await shot("06-exit-gallery")
+		scene.global_sim.clock.seconds=650
+		scene.hud_clock=1.0
+		scene.update_view(false)
+		look()
+		await shot("07-night-property")
 	print("HOUSE_REVIEW ",JSON.stringify({"before":before,"failures":failures,"chunks":scene.presenter.presented.size(),"hp":scene.health}))
 	scene.queue_free()
 	for i in range(6): await process_frame

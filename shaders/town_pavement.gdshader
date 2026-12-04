@@ -5,8 +5,19 @@ uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, rep
 uniform bool tropical_pilot = false;
 uniform sampler2D wear_map : filter_linear_mipmap, repeat_enable;
 uniform bool private_court = false;
+uniform sampler2D soil_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 court_min;
 uniform vec2 court_max;
+uniform vec4 contact_table=vec4(0.0);
+uniform vec4 contact_chair=vec4(0.0);
+uniform vec4 contact_bin=vec4(0.0);
+uniform vec4 contact_bucket=vec4(0.0);
+uniform vec4 contact_sheet=vec4(0.0);
+uniform vec4 contact_wash=vec4(0.0);
+float occlusion_stamp(vec2 p,vec4 stamp){
+ vec2 r=max(stamp.zw,vec2(.001));
+ return (1.0-smoothstep(.20,1.10,length((p-stamp.xy)/r)))*step(.01,stamp.z);
+}
 float grain(vec2 p) {
 	vec2 i=floor(p), f=fract(p);
 	f=f*f*(3.0-2.0*f);
@@ -57,15 +68,27 @@ void fragment() {
 		float j=min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y));
 		float seam=1.0-smoothstep(.002,.007+fwidth(j)*.45,j);
 		float damp=smoothstep(.40,.78,grain(local*.84)+coarse*.13);
-		vec3 cement=tint.rgb*(.68+stone*.18);
-		cement*=.94+.08*grain(floor(grid)+vec2(8.1,2.0));
-		cement=mix(cement,vec3(.055,.058,.034),margin*(.34+.22*coarse)+damp*.18);
+		// Wash-water and dirt are concentrated around the actual laundry
+		// fixture and perimeter, rather than evenly spotted over the court.
+		vec3 photo=texture(concrete,local*vec2(.36,.22)+vec2(.13,.31)).rgb;
+		vec3 cement=mix(tint.rgb*.70,photo*.84,.45);
+		cement*=.92+.11*grain(local*.63);
+		float wash=1.0-smoothstep(.20,.91,length((local-vec2(1.37,2.03))*vec2(.85,1.0))+(coarse-.5)*.27);
+		float track=(1.0-smoothstep(.10,.32,abs(local.x-1.65+(coarse-.5)*.25)))*(1.0-smoothstep(2.1,3.65,local.y))*smoothstep(1.25,1.85,local.y);
+		float contact=max(margin*(.38+.24*coarse),max(wash*.49,track*.32));
+		cement=mix(cement,vec3(.055,.058,.034),contact+damp*.13);
 		cement=mix(cement,vec3(.075,.092,.041),margin*smoothstep(.40,.70,fine)*.37);
+		// The original soil and crumbled aggregate blend into the eroded edge.
+		float exposed=1.0-smoothstep(.035,.44,edge_dist+(coarse-.5)*.48);
+		vec3 earth=texture(soil_texture,p*.52).rgb*vec3(.77,.80,.61);
+		cement=mix(cement,earth,exposed*.86);
 		cement=mix(cement,vec3(.075,.071,.055),seam*.22);
 		float worn_crack=abs(local.x-1.05-local.y*.15-.085*sin(local.y*7.0));
 		float fracture=(1.0-smoothstep(.005,.016+fwidth(worn_crack)*.45,worn_crack))*smoothstep(1.1,1.4,local.y)*(1.0-smoothstep(3.3,3.65,local.y));
 		cement=mix(cement,vec3(.065,.064,.050),fracture*.34);
-		ALBEDO=cement;
+		float contact_ao=max(max(occlusion_stamp(p,contact_table),occlusion_stamp(p,contact_chair)),max(max(occlusion_stamp(p,contact_bin),occlusion_stamp(p,contact_bucket)),max(occlusion_stamp(p,contact_sheet),occlusion_stamp(p,contact_wash))));
+		ALBEDO=cement*(1.0-.36*contact_ao);
+		AO=1.0-.30*contact_ao;
 	}
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;

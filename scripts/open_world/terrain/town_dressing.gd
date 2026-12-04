@@ -95,23 +95,28 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	plant_street_props(chunk,cell,data,field,roads)
 	if ReferenceBlock.enabled(cell):
 		var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
+		var court_material:ShaderMaterial
 		for court in courts:
 			var finish: Material
 			if HouseModel.preview_enabled and field.world_seed==194 and court.site==HouseModel.SITE:
 				var worn := paving_material(Color("#a59c83"),true).duplicate() as ShaderMaterial
 				worn.set_shader_parameter("private_court",true)
+				worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
 				worn.set_shader_parameter("court_min",court.rect.position)
 				worn.set_shader_parameter("court_max",court.rect.end)
+				worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
 				finish=worn
+				court_material=worn
 			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10,finish)
 		var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
-		for record in walls: ReferenceBlock.wall(chunk,field,origin,record)
+		for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE)
 		for child in chunk.get_children():
 			if not child.has_meta("building_id"): continue
 			for lot in data.buildings:
 				if lot.id==child.get_meta("building_id"):
 					ReferenceBlock.architecture(child,lot)
-					HouseModel.replace(child,lot,field)
+					if HouseModel.replace(child,lot,field) and court_material!=null:
+						HouseModel.apply_court_contacts(court_material,child,lot)
 					break
 		if cell in [Vector2i(-1,0),Vector2i(0,0)]: ReferenceBlock.wire_service(chunk)
 		chunk.set_meta("scene15_courts",courts)
@@ -556,22 +561,47 @@ static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: fl
 static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055,finish: Material = null) -> void:
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,finish if finish!=null else (MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)])))
-	var columns := maxi(1,ceili(area.size.x/2.0))
-	var rows := maxi(1,ceili(area.size.y/2.0))
+	var private_court:bool=finish is ShaderMaterial and bool(finish.get_shader_parameter("private_court"))
+	var step:float=.42 if private_court else 2.0
+	var columns := maxi(1,ceili(area.size.x/step))
+	var rows := maxi(1,ceili(area.size.y/step))
 	var stride := area.size/Vector2(columns,rows)
 	for x in range(columns):
 		for z in range(rows):
 			var p := area.position+Vector2(x,z)*stride
-			var a := paving_at(p,field,origin,lift)
-			var b := paving_at(p+Vector2(stride.x,0),field,origin,lift)
-			var c := paving_at(p+Vector2(0,stride.y),field,origin,lift)
-			var d := paving_at(p+stride,field,origin,lift)
+			var a := private_court_at(p,area,field,origin,lift) if private_court else paving_at(p,field,origin,lift)
+			var b := private_court_at(p+Vector2(stride.x,0),area,field,origin,lift) if private_court else paving_at(p+Vector2(stride.x,0),field,origin,lift)
+			var c := private_court_at(p+Vector2(0,stride.y),area,field,origin,lift) if private_court else paving_at(p+Vector2(0,stride.y),field,origin,lift)
+			var d := private_court_at(p+stride,area,field,origin,lift) if private_court else paving_at(p+stride,field,origin,lift)
 			for point in [a,b,c,b,d,c]:
 				mesh.surface_set_normal(Vector3.UP)
 				mesh.surface_set_uv(Vector2(point.x,point.z)+origin)
 				mesh.surface_add_vertex(point)
+			if private_court:
+				# Actual slab thickness at the two eroded outer edges. The
+				# sidewalk connection and original entrance stay intact.
+				if x==columns-1:private_court_edge(mesh,b,d,field,origin,Vector3.RIGHT)
+				if z==rows-1:private_court_edge(mesh,d,c,field,origin,Vector3.BACK)
 	mesh.surface_end()
 	add_surface(chunk,mesh)
+
+static func private_court_at(p:Vector2,area:Rect2,field:Heights,origin:Vector2,lift:float) -> Vector3:
+	var q:=p
+	if absf(p.x-area.end.x)<.002:
+		q.x-=.04+.04*(1.0+sin((p.y-area.position.y)*5.3))
+	if absf(p.y-area.end.y)<.002:
+		q.y-=.04+.05*(1.0+sin((p.x-area.position.x)*7.2))
+	return paving_at(q,field,origin,lift)
+
+static func private_court_edge(mesh:ImmediateMesh,a:Vector3,b:Vector3,field:Heights,origin:Vector2,normal:Vector3) -> void:
+	var p:=Vector2(a.x,a.z)+origin
+	var q:=Vector2(b.x,b.z)+origin
+	var low_a:=paving_at(p,field,origin,.005)
+	var low_b:=paving_at(q,field,origin,.005)
+	for point in [a,low_a,b,b,low_a,low_b]:
+		mesh.surface_set_normal(normal)
+		mesh.surface_set_uv(Vector2(point.x,point.z)+origin)
+		mesh.surface_add_vertex(point)
 
 static func paving_at(p: Vector2,field: Heights,origin: Vector2,lift: float) -> Vector3:
 	return Vector3(p.x-origin.x,YardDressing.surface_height(field,p)+lift,p.y-origin.y)

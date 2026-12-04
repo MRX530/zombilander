@@ -233,6 +233,39 @@ func zinc_finish(architecture: Node3D) -> void:
 	for key in ["photograph","detail_normal","paint","mode"]: faded_zinc.set_shader_parameter(key,opaque_zinc.get_shader_parameter(key))
 	panels=MeshInstance3D.new();panels.name="DamagedGallery";panels.mesh=st.commit();panels.material_override=opaque_zinc
 	add_child(panels)
+	# The torn-off sheet rests against the gallery post. Its base is on
+	# the real pavement and its irregular upper edge bears on the column.
+	var fallen:=batch("FallenZincSheet",opaque_zinc)
+	var base_z:float=-1.65
+	for j in range(16):
+		var z0:float=base_z-.34+float(j)*.68/16.0
+		var z1:float=base_z-.34+float(j+1)*.68/16.0
+		var ridge0:float=.018*(1.0+cos(float(j)*PI))
+		var ridge1:float=.018*(1.0+cos(float(j+1)*PI))
+		var floor0:float=level(-4.58,z0)+.107
+		var floor1:float=level(-4.58,z1)+.107
+		var a:=Vector3(-4.58+ridge0*.45,floor0+ridge0,z0)
+		var b:=Vector3(-4.23+ridge0*.45,level(-4.23,z0)+.71+.04*sin(float(j)*1.6)+ridge0,z0)
+		var c:=Vector3(-4.23+ridge1*.45,level(-4.23,z1)+.71+.04*sin(float(j+1)*1.6)+ridge1,z1)
+		var d:=Vector3(-4.58+ridge1*.45,floor1+ridge1,z1)
+		var normal:Vector3=(b-a).cross(c-a).normalized()
+		if normal.y<0:normal=-normal
+		var depth:Vector3=-normal*.016
+		quad(fallen,a,b,c,d,normal,Color.WHITE)
+		quad(fallen,a+depth,d+depth,c+depth,b+depth,-normal,Color.WHITE)
+		quad(fallen,b,c,c+depth,b+depth,Vector3.LEFT,Color.WHITE)
+		quad(fallen,a+depth,a,d,d+depth,Vector3.RIGHT,Color.WHITE)
+		if j==0:quad(fallen,a,b,b+depth,a+depth,Vector3.FORWARD,Color.WHITE)
+		if j==15:quad(fallen,d+depth,c+depth,c,d,Vector3.BACK,Color.WHITE)
+
+	var sheet_body:=StaticBody3D.new();sheet_body.name="FallenSheetBody"
+	var shape:=BoxShape3D.new();shape.size=Vector3(.39,.62,.69)
+	var col:=CollisionShape3D.new();col.shape=shape
+	col.set_meta("house_boundary",true)
+	sheet_body.set_meta("house_boundary",true)
+	sheet_body.position=Vector3(-4.405,level(-4.405,base_z)+.39,base_z)
+	sheet_body.add_child(col);add_child(sheet_body)
+	register_solid.call(house,lot,Vector3(-4.405,0,base_z),Vector2(.39,.69))
 
 func set_gallery_actor(actor: Vector3) -> void:
 	if not is_instance_valid(panels) or not is_inside_tree():return
@@ -278,7 +311,7 @@ func roof() -> void:
 		for i in range(12):
 			var q:Vector2=p+Vector2(rng.randf_range(-.18,.18),rng.randf_range(-.32,-.12))
 			if absf(q.x)>2.86 or absf(q.y)>3.8:break
-			var a:=Vector3(p.x,2.876,p.y);var b:=Vector3(q.x,2.876,q.y);var s:Vector3=(b-a).cross(Vector3.UP).normalized()*rng.randf_range(.009,.017)
+			var a:=Vector3(p.x,2.876,p.y);var b:=Vector3(q.x,2.876,q.y);var s:Vector3=(b-a).cross(Vector3.UP).normalized()*rng.randf_range(.006,.014)
 			quad(cracks,a-s,b-s,b+s,a+s,Vector3.UP,Color.WHITE)
 			if i%4==2:
 				var e:=b+Vector3(rng.randf_range(.16,.38),0,-.18)
@@ -408,8 +441,25 @@ func boundary_segment(a: Vector2,b: Vector2) -> void:
 	var h:float=0.66
 	var bottom:float=minf(level(a.x,a.y),level(b.x,b.y))-.04
 	var top:float=maxf(level(a.x,a.y),level(b.x,b.y))+h
-	block(st,Vector3(center.x,(top+bottom)*.5,center.y),Vector3(size.x,top-bottom,size.y),Color.WHITE)
-	block(cap,Vector3(center.x,top+.026,center.y),Vector3(size.x+.05,.07,size.y+.05),Color.WHITE)
+	# Broken upper course beside the entrance: a continuous lower wall,
+	# exposed masonry in the physical notch, not a dark painted hole.
+	if a.is_equal_approx(Vector2(-2.45,-5.50)):
+		var low_top:float=top-.18
+		block(st,Vector3(center.x,(low_top+bottom)*.5,center.y),Vector3(size.x,low_top-bottom,size.y),Color.WHITE)
+		for span in [[0.0,.18],[.42,1.0]]:
+			var first:float=span[0];var last:float=span[1]
+			var mid:Vector2=a.lerp(b,(first+last)*.5)
+			var wide:float=width*(last-first)
+			block(st,Vector3(mid.x,low_top+.09,mid.y),Vector3(wide,.18,.18),Color.WHITE)
+			block(cap,Vector3(mid.x,top+.026,mid.y),Vector3(wide+.035,.07,.23),Color.WHITE)
+		var core:=batch("ExposedBoundaryCore",plain("boundary_core",Color("#8b7965"),"res://assets/textures/terrain_cc0/brick/albedo.jpg"))
+		for k in range(3):
+			var mid:Vector2=a.lerp(b,.21+.078*float(k))
+			var hh:float=[.10,.045,.13][k]
+			block(core,Vector3(mid.x,low_top+hh*.5,mid.y),Vector3(.22,hh,.145),Color.WHITE)
+	else:
+		block(st,Vector3(center.x,(top+bottom)*.5,center.y),Vector3(size.x,top-bottom,size.y),Color.WHITE)
+		block(cap,Vector3(center.x,top+.026,center.y),Vector3(size.x+.05,.07,size.y+.05),Color.WHITE)
 	for p in [a,b]:block(cap,Vector3(p.x,(top+bottom)*.5+.045,p.y),Vector3(.25,top-bottom+.09,.25),Color.WHITE)
 	var body:=StaticBody3D.new();body.name="PropertyBoundary";body.position=Vector3(center.x,(top+bottom)*.5,center.y);body.set_meta("house_boundary",true)
 	var shape:=BoxShape3D.new();shape.size=Vector3(size.x,top-bottom,size.y)
@@ -464,6 +514,12 @@ func yard_details(model:Node3D) -> void:
 		for j in range(7):
 			visible.append(center+Vector2(rng.randf_range(-.19,.19),rng.randf_range(-.16,.16)))
 	border_growth(visible)
+	var perimeter:Array[Vector2]=[]
+	for group in [Vector2(-6.76,-.88),Vector2(-6.81,.70),Vector2(-6.90,2.63),Vector2(-5.98,3.75)]:
+		for j in range(4):
+			perimeter.append(group+Vector2(rng.randf_range(-.15,.15),rng.randf_range(-.21,.21)))
+	grass_edge(perimeter)
+	border_growth(perimeter)
 	# Three irregular, individually arranged broadleaf clusters rising over the wall.
 	# Their roots stay on the garden side, away from the broken gate and entrance.
 	var shrub_mesh:=batch("TallUnderstory",Art.mesh_for("tree").surface_get_material(0))
@@ -496,10 +552,10 @@ func yard_details(model:Node3D) -> void:
 			Art.spray(vine,at,direction,.24,.09,Color("#5a6940"),rng,Vector3(-.2,.5,-.8).normalized())
 	# Baggage abandoned against the side wall, clear of the original door and
 	# the central gallery circulation lane. Distinct cases, handles, trim, latches.
-	var luggage:=batch("Suitcases",plain("leather",Color.WHITE))
+	var luggage:=batch("Suitcases",plain("leather",Color.WHITE,"res://assets/models/house_model/wall.jpg"))
 	var fittings:=batch("CaseFittings",plain("fittings",Color("#a18e6b")))
-	for spec in [[Vector2(-3.30,-3.02),Vector3(.52,.72,.33),Color("#957353"),-.16],[Vector2(-3.90,-2.95),Vector3(.46,.55,.28),Color("#747951"),.24]]:
-		var p:Vector2=spec[0];var size:Vector3=spec[1];var at:=Vector3(p.x,level(p.x,p.y)+size.y*.5,p.y);var rot:=Basis(Vector3.UP,spec[3]);var tint:Color=spec[2]
+	for spec in [[Vector2(-6.02,-.59),Vector3(.55,.76,.32),Color("#967854"),1.40]]:
+		var p:Vector2=spec[0];var size:Vector3=spec[1];var at:=Vector3(p.x,level(p.x,p.y)+.10+size.y*.5,p.y);var rot:=Basis(Vector3.UP,spec[3]);var tint:Color=spec[2]
 		case_shell(luggage,at,size,rot,tint)
 		# Recessed front pocket and corner protection on the exposed fabric.
 		block(luggage,at+rot*Vector3(0,-size.y*.07,-size.z*.49),Vector3(size.x*.70,size.y*.49,.026),tint.darkened(.16),rot)
@@ -512,9 +568,34 @@ func yard_details(model:Node3D) -> void:
 			block(fittings,at+rot*Vector3(s*size.x*.25,size.y*.10,-size.z*.515),Vector3(.08,.065,.028),Color.WHITE,rot)
 		rod(fittings,at+rot*Vector3(-.10,size.y*.5+.04,0),at+rot*Vector3(.10,size.y*.5+.04,0),.025,Color("#675945"),8)
 		for s in [-1.0,1.0]:rod(fittings,at+rot*Vector3(s*.10,size.y*.5,0),at+rot*Vector3(s*.10,size.y*.5+.04,0),.019,Color("#675945"),6)
+	# An unfinished packing job is the focal point of this court. A real
+	# imported table carries a partly open suitcase, lining and folded clothing.
+	var table:=model.get_node("PackingTable") as Node3D
+	if table.has_meta("packing_table_bounds"):
+		var bounds:AABB=table.get_meta("packing_table_bounds")
+		var top:Vector3=table.position+Vector3(bounds.get_center().x,bounds.end.y,bounds.get_center().z)
+		var flat:=Basis(Vector3.UP,.12)*Basis(Vector3.RIGHT,-PI*.5)
+		var pack_center:Vector3=top+Vector3(0,.056,.04)
+		var pack_tone:=Color("#65746e")
+		case_shell(luggage,pack_center,Vector3(.48,.56,.10),flat,pack_tone)
+		var liner:=batch("OpenCaseLining",plain("lining",Color("#64594b")))
+		var garments:=batch("PackedGarments",plain("garments",Color.WHITE))
+		for sx in [-1.0,1.0]:
+			block(luggage,pack_center+flat*Vector3(sx*.217,0,.062),Vector3(.04,.50,.095),pack_tone,flat)
+		for sy in [-1.0,1.0]:
+			block(luggage,pack_center+flat*Vector3(0,sy*.255,.062),Vector3(.42,.05,.095),pack_tone,flat)
+		block(liner,pack_center+flat*Vector3(0,0,.054),Vector3(.38,.45,.012),Color.WHITE,flat)
+		block(garments,pack_center+flat*Vector3(-.09,-.06,.088),Vector3(.17,.23,.044),Color("#b0a182"),flat*Basis(Vector3.BACK,.11))
+		block(garments,pack_center+flat*Vector3(.10,.05,.091),Vector3(.15,.25,.050),Color("#795547"),flat*Basis(Vector3.BACK,-.09))
+		var hinge:Vector3=pack_center+flat*Vector3(0,.277,.05)
+		var open_basis:=Basis(Vector3.UP,.12)*Basis(Vector3.RIGHT,-.43)
+		var lid_center:Vector3=hinge+open_basis*Vector3(0,.277,0)
+		case_shell(luggage,lid_center,Vector3(.48,.56,.09),open_basis,pack_tone.darkened(.08))
+		block(liner,lid_center+open_basis*Vector3(0,0,.047),Vector3(.39,.45,.016),Color.WHITE,open_basis)
+		rod(fittings,hinge+flat*Vector3(-.19,0,0),hinge+flat*Vector3(.19,0,0),.015,Color("#5f584a"),8)
 	# Overturned chair reuses the existing authored CC0 model and collider.
 	var chair:Node3D=model.get_node("ChairAnchor/Chair")
-	chair.rotation=Vector3(0.06,-0.42,1.48);chair.position.y=0.0;chair.scale=Vector3.ONE*.88
+	chair.rotation=Vector3(-1.40,.90,.07);chair.position=Vector3.ZERO;chair.scale=Vector3.ONE*.94
 	# Seat the actual rotated imported model on the existing paved surface.
 	var chair_bottom:float=INF
 	for item in chair.find_children("*","MeshInstance3D",true,false):
@@ -522,6 +603,24 @@ func yard_details(model:Node3D) -> void:
 		var bounds:AABB=chair.get_parent().global_transform.affine_inverse()*part.global_transform*part.get_aabb()
 		chair_bottom=minf(chair_bottom,bounds.position.y)
 	if chair_bottom!=INF: chair.position.y=.095-chair_bottom
+	var chair_bounds:=AABB()
+	var chair_found:bool=false
+	for item in chair.find_children("*","MeshInstance3D",true,false):
+		var part:=item as MeshInstance3D
+		var bounds:AABB=chair.get_parent().global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+		chair_bounds=chair_bounds.merge(bounds) if chair_found else bounds
+		chair_found=true
+	if chair_found:
+		# Center the fallen footprint around the hand-placed anchor.
+		var center:Vector3=chair_bounds.get_center()
+		var recenter:=Vector3(-center.x,0,-center.z)
+		chair.position+=recenter
+		chair_bounds.position+=recenter
+		var collider:CollisionShape3D=model.get_node("ChairAnchor/ChairBody/ChairCollision")
+		var shape:=BoxShape3D.new();shape.size=chair_bounds.size
+		collider.shape=shape;collider.position=chair_bounds.get_center()
+		model.get_node("ChairAnchor").set_meta("fallen_chair_bounds",chair_bounds)
+		register_solid.call(house,lot,model.get_node("ChairAnchor").position+chair_bounds.get_center(),Vector2(chair_bounds.size.x,chair_bounds.size.z))
 	var boards:=batch("IncompleteBarricade",plain("wood",Color("#8b7a62"),"res://assets/textures/terrain_cc0/wood_planks/albedo.jpg"))
 	var steel:=batch("BrokenGate",plain("rust",Color("#805a40")))
 	var anchor:=Vector3(-2.44,level(-2.44,-5.45),-5.45)
@@ -542,26 +641,29 @@ func yard_details(model:Node3D) -> void:
 	# Broken masonry and leaf clusters at the boundary, away from the entrance.
 	var rubble:=batch("YardRubble",plain("rubble",Color("#b6aa91"),"res://assets/models/house_model/concrete.jpg"))
 	# Fallen timber and a small open crate beside the packed luggage. The entrance remains clear.
-	var crate_at:=Vector3(-3.73,level(-3.73,-3.49)+.16,-3.49)
-	block(boards,crate_at+Vector3(0,-.13,0),Vector3(.47,.06,.43),Color("#ab9674"))
-	for k in [-1.0,1.0]:
-		for j in range(3):
-			var h:float=-.08+j*.09
-			block(boards,crate_at+Vector3(k*.23,h,0),Vector3(.045,.072,.43),Color("#9c8768"))
-			block(boards,crate_at+Vector3(0,h,k*.205),Vector3(.45,.072,.045),Color("#b4a184"))
-		for q in [-1.0,1.0]:block(boards,crate_at+Vector3(k*.21,0,q*.19),Vector3(.045,.30,.045),Color("#77674e"))
 	for i in range(3):
 		var x:float=-4.45+i*.11;var z:float=-3.24+i*.05
 		block(boards,Vector3(x,level(x,z)+.037,z),Vector3(.08,.05,.72-i*.12),Color("#a29070"),Basis(Vector3.UP,.15+i*.13))
-	var litter:=batch("YardLitter",plain("litter",Color.WHITE))
-	var patio_dirt:=batch("PatioEdgeDirt",plain("patio_dirt",Color("#8b806a"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
-	for center in [Vector2(-3.52,-2.2),Vector2(-4.86,-1.46),Vector2(-3.38,1.95)]:
-		var c:Vector2=center
+	# The evacuation cluster is composed against the court perimeter, in the
+	# open camera-facing space rather than hidden beneath the gallery.
+	var cloth:=batch("DroppedCloth",plain("cloth",Color("#806655")))
+	var cloth_center:=Vector2(-5.26,.18)
+	var floor_y:float=level(cloth_center.x,cloth_center.y)+.118
+	var rows:Array[PackedVector3Array]=[]
+	for i in range(5):
+		var row:=PackedVector3Array()
 		for j in range(5):
-			var a:float=j*TAU/5.0;var b:float=(j+1)*TAU/5.0
-			var p:Vector2=c+Vector2.from_angle(a)*rng.randf_range(.17,.29)
-			var q:Vector2=c+Vector2.from_angle(b)*rng.randf_range(.17,.29)
-			tri(patio_dirt,Vector3(c.x,level(c.x,c.y)+.125,c.y),Vector3(p.x,level(p.x,p.y)+.125,p.y),Vector3(q.x,level(q.x,q.y)+.125,q.y),Vector3.UP,Color.WHITE.darkened(rng.randf_range(.04,.14)))
+			var x:float=cloth_center.x+(float(i)-2.0)*.085
+			var z:float=cloth_center.y+(float(j)-2.0)*.095
+			row.append(Vector3(x,floor_y+.025+.033*sin(float(i)*2.0+float(j)*1.45),z+.018*sin(float(i)*1.7)))
+		rows.append(row)
+	for i in range(4):
+		for j in range(4):
+			var a:Vector3=rows[i][j];var b:Vector3=rows[i+1][j];var c:Vector3=rows[i+1][j+1];var e:Vector3=rows[i][j+1]
+			var n:Vector3=(e-a).cross(b-a).normalized()
+			if n.y<0:n=-n
+			quad(cloth,a,b,c,e,n,Color.WHITE*lerpf(.8,1.06,float(j)/3.0))
+	var litter:=batch("YardLitter",plain("litter",Color.WHITE))
 	for cluster in [Vector2(-2.70,-4.85),Vector2(3.68,-4.8),Vector2(-3.63,-3.27),Vector2(4.35,2.7)]:
 		for i in range(9):
 			var p:Vector2=cluster+Vector2(rng.randf_range(-.24,.24),rng.randf_range(-.22,.22))

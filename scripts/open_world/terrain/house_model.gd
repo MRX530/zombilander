@@ -23,6 +23,31 @@ static func register_solid(house: Node3D,lot: Dictionary,local: Vector3,extent: 
 	solids.append(Rect2(at-expanded*0.5,expanded))
 	chunk.set_meta("town_solids",solids)
 
+# Contact occlusion comes from actual hand-placed objects in the lot,
+# evaluated in metric world UVs on the existing pavement material.
+static func contact_stamp(house:Node3D,lot:Dictionary,local:Vector3,extent:Vector2) -> Vector4:
+	var offset:Vector3=house.basis*Vector3(local.x,0,local.z)
+	var world:Vector2=lot.position+Vector2(offset.x,offset.z)
+	return Vector4(world.x,world.y,extent.x,extent.y)
+
+static func apply_court_contacts(mat:ShaderMaterial,house:Node3D,lot:Dictionary) -> void:
+	var model:Node3D=house.get_node("CasaModelo")
+	var table:Node3D=model.get_node("PackingTable")
+	var chair:Node3D=model.get_node("ChairAnchor")
+	if table.has_meta("packing_table_bounds"):
+		var bounds:AABB=table.get_meta("packing_table_bounds")
+		mat.set_shader_parameter("contact_table",contact_stamp(house,lot,table.position+bounds.get_center(),Vector2(bounds.size.x*.70,bounds.size.z*.67)))
+	if chair.has_meta("fallen_chair_bounds"):
+		var bounds:AABB=chair.get_meta("fallen_chair_bounds")
+		mat.set_shader_parameter("contact_chair",contact_stamp(house,lot,chair.position+bounds.get_center(),Vector2(bounds.size.x*.72,bounds.size.z*.72)))
+	mat.set_shader_parameter("contact_bin",contact_stamp(house,lot,model.get_node("ServiceBin").position,Vector2(.28,.28)))
+	mat.set_shader_parameter("contact_bucket",contact_stamp(house,lot,model.get_node("WashBucket").position,Vector2(.24,.24)))
+	mat.set_shader_parameter("contact_sheet",contact_stamp(house,lot,Vector3(-4.43,0,-1.65),Vector2(.30,.45)))
+	for record in house.get_parent().get_meta("residential_yards",[]):
+		if record.site==SITE and record.kind=="wash":
+			var p:Vector2=record.rect.get_center()
+			mat.set_shader_parameter("contact_wash",Vector4(p.x,p.y,record.rect.size.x*.62,record.rect.size.y*.62))
+
 static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 	if not preview_enabled or field.world_seed!=194 or lot.id!=SITE or house.dimensions!=Vector3(6,3.6,8): return false
 	if house.has_node("CasaModelo"): return true
@@ -51,8 +76,14 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		footing.position.y=bottom+span*0.5
 		footing.scale.y=span
 		register_solid(house,lot,post.position,Vector2(0.32,0.32))
-	var chair: Node3D = model.get_node("ChairAnchor")
-	register_solid(house,lot,chair.position,Vector2(0.48,0.48))
+	var table:Node3D=model.get_node("PackingTable")
+	if table.has_meta("packing_table_bounds"):
+		var bounds:AABB=table.get_meta("packing_table_bounds")
+		var body:=StaticBody3D.new();body.name="PackingTableBody";table.add_child(body)
+		var shape:=BoxShape3D.new();shape.size=bounds.size
+		var collision:=CollisionShape3D.new();collision.shape=shape;collision.position=bounds.get_center();body.add_child(collision)
+		var local:Vector3=table.position+bounds.get_center()
+		register_solid(house,lot,local,Vector2(bounds.size.x,bounds.size.z))
 	var tree: Node3D = model.get_node("TreeAnchor")
 	register_solid(house,lot,tree.position,Vector2(0.48,0.48))
 	# The tree's single mesh participates in the existing camera cutaway.
@@ -75,4 +106,17 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 	var lamp: OmniLight3D = model.get_node("RearLamp")
 	lamp.add_to_group("tropical_pilot_lamps")
 	lamp.set_meta("lens",lens.mesh.material)
+	# One shadowless domestic bulb mounted below the existing gallery eave.
+	# It uses the same clock and lamp group as the rear wall, not a new system.
+	var mount:=MeshInstance3D.new();mount.name="GalleryLampHousing"
+	var housing:=BoxMesh.new();housing.size=Vector3(.15,.16,.22)
+	var metal:=StandardMaterial3D.new();metal.albedo_color=Color("#55574d");metal.roughness=.94
+	housing.material=metal;mount.mesh=housing;mount.position=Vector3(-4.23,1.86,-1.65);model.add_child(mount)
+	var glass:=MeshInstance3D.new();glass.name="GalleryLampLens"
+	var bulb:=BoxMesh.new();bulb.size=Vector3(.12,.055,.18)
+	var bulb_mat:=StandardMaterial3D.new();bulb_mat.albedo_color=Color("#c0ad8b");bulb_mat.emission_enabled=true;bulb_mat.emission=Color("#dfb27f");bulb_mat.emission_energy_multiplier=0.0
+	bulb.material=bulb_mat;glass.mesh=bulb;glass.position=Vector3(-4.32,1.78,-1.65);model.add_child(glass)
+	var porch:=SpotLight3D.new();porch.name="GalleryNightLamp";porch.position=Vector3(-4.38,1.75,-1.65);porch.light_color=Color("#e0bc8d");porch.spot_range=3.8;porch.spot_angle=55.0;porch.spot_attenuation=.65;porch.spot_angle_attenuation=.8;porch.shadow_enabled=false;porch.visible=false;model.add_child(porch)
+	porch.look_at(model.to_global(Vector3(-5.38,.24,-.25)),Vector3.UP)
+	porch.add_to_group("tropical_pilot_lamps");porch.set_meta("lens",bulb_mat);porch.set_meta("lamp_energy",2.45)
 	return true

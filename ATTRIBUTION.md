@@ -33,3 +33,9 @@ Kenney Car Kit 3.1 (truck, sedan, delivery, detached door, bumper and tire), htt
 
 ### INT01 — Kenney Furniture Kit 2.1 (CC0)
 https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomain/zero/1.0/ . 20 models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6, original license retained in assets/models/furniture_cc0. Runtime fit and color grading only.
+
+### Internal green-house domestic props (CC0)
+- https://polyhaven.com/a/plastic_monobloc_chair_01
+- https://polyhaven.com/a/plastic_crate_01
+- https://polyhaven.com/a/garden_hose_wall_mounted_01
+- License: https://polyhaven.com/license. Download manifest: assets/models/house_domestic_cc0/manifest.json.

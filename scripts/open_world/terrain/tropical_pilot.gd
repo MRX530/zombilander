@@ -101,7 +101,7 @@ static func update_lamps(tree: SceneTree,hour: float) -> void:
 	var dusk: float=1.0-smoothstep(0.0,0.30,sin((hour-6.0)*PI/12.0))
 	for light in tree.get_nodes_in_group("tropical_pilot_lamps"):
 		light.visible=dusk>0.05
-		light.light_energy=1.25*dusk
+		light.light_energy=float(light.get_meta("lamp_energy",1.25))*dusk
 		light.get_meta("lens").emission_energy_multiplier=dusk*0.65
 
 static func tank(parent: Node3D,base: Vector3) -> void:

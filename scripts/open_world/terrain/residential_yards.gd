@@ -5,6 +5,7 @@ const History = preload("res://scripts/open_world/generation/site_history.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const Spec = preload("res://resources/open_world/scale_v3.tres")
+const HouseModel = preload("res://scripts/open_world/terrain/house_model.gd")
 const LIMIT: int = 12
 static var meshes: Dictionary = {}
 
@@ -148,6 +149,26 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 			for y in [0.22,0.52,0.90]: part(groups,"drum",c+Vector3.UP*y,Vector3(0.76,0.065,0.76),color.darkened(0.25))
 			part(groups,"drum",c+Vector3.UP*1.0,Vector3(0.76,0.07,0.76),color.lightened(0.12))
 			height = 1.035
+		elif record.kind=="wash" and field.world_seed==194 and record.site==HouseModel.SITE and HouseModel.preview_enabled:
+			# Same physical footprint and height, a real hollow concrete wash basin.
+			# A domestic repair story: discoloured bowl, old towel and steel faucet.
+			var plaster:=Color("#9b9785")
+			var dark:=Color("#6d6e62")
+			for sign in [-1.0,1.0]:
+				part(groups,"box",c+Vector3(sign*.40,.30,0),Vector3(.21,.60,.71),concrete)
+			part(groups,"box",c+Vector3.UP*.63,Vector3(1.10,.15,.82),dark)
+			for side in [-1.0,1.0]:
+				part(groups,"box",c+Vector3(side*.49,.745,0),Vector3(.12,.15,.84),plaster)
+				part(groups,"box",c+Vector3(0,.745,side*.35),Vector3(.90,.15,.12),plaster)
+			part(groups,"box",c+Vector3(.27,.717,0),Vector3(.32,.065,.58),plaster.darkened(.12))
+			for i in range(5):
+				part(groups,"box",c+Vector3(.27,.756,-.22+float(i)*.11),Vector3(.29,.016,.024),dark)
+			part(groups,"drum",c+Vector3(-.26,.72,.02),Vector3(.055,.012,.055),Color("#3c423c"))
+			part(groups,"drum",c+Vector3(-.25,.89,-.35),Vector3(.035,.16,.035),Color("#666b64"))
+			part(groups,"box",c+Vector3(-.25,.965,-.29),Vector3(.035,.035,.15),Color("#666b64"))
+			part(groups,"box",c+Vector3(.39,.831,.32),Vector3(.29,.022,.31),Color("#6d827a"),.10)
+			part(groups,"box",c+Vector3(.41,.73,.421),Vector3(.26,.22,.025),Color("#6d827a"),.04)
+			height=.82
 		elif record.kind=="wash":
 			for sign in [-1.0,1.0]: part(groups,"box",c+Vector3(sign*0.41,0.35,0),Vector3(0.23,0.70,0.76),concrete)
 			part(groups,"box",c+Vector3.UP*0.72,Vector3(1.12,0.15,0.86),concrete.lightened(0.18))

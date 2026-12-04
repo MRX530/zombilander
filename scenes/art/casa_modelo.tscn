@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/house_model/casa_modelo.glb" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/house_model/tree_hero.glb" id="2"]
-[ext_resource type="PackedScene" path="res://assets/models/realistic_cc0/painted_wooden_chair_02/model.gltf" id="3"]
+[ext_resource type="PackedScene" path="res://assets/models/house_domestic_cc0/plastic_monobloc_chair_01/model.gltf" id="3"]
 [ext_resource type="PackedScene" path="res://assets/models/scene14_cc0/fern_02/model.gltf" id="4"]
 [ext_resource type="PackedScene" path="res://assets/models/scene14_cc0/old_tyre/model.gltf" id="5"]
 [sub_resource type="BoxShape3D" id="PostShape"]
@@ -43,7 +43,7 @@ position = Vector3(0, 1.05, 0)
 shape = SubResource("TreeShape")
 
 [node name="ChairAnchor" type="Node3D" parent="."]
-position = Vector3(-4.52, 0, -0.65)
+position = Vector3(-5.14, 0, 0.74)
 metadata/grounded = true
 [node name="Chair" parent="ChairAnchor" instance=ExtResource("3")]
 rotation = Vector3(0, -0.42, 0)
@@ -119,8 +119,12 @@ metadata/grounded = true
 [node name="CornerGrowth" type="Node3D" parent="."]
 position = Vector3(-2.57, 0, -4.28)
 metadata/grounded = true
+[node name="PackingTable" type="Node3D" parent="."]
+position = Vector3(-5.50, 0, -0.60)
+metadata/grounded = true
+
 [node name="ServiceBin" type="Node3D" parent="."]
-position = Vector3(-4.30, 0, -1.93)
+position = Vector3(-5.87, 0, -1.47)
 metadata/grounded = true
 
 [node name="PlanterA" type="Node3D" parent="."]
@@ -130,5 +134,5 @@ metadata/grounded = true
 position = Vector3(-3.69, 0, -4.04)
 metadata/grounded = true
 [node name="WashBucket" type="Node3D" parent="."]
-position = Vector3(-3.38, 0, -3.63)
+position = Vector3(-5.45, 0, 2.27)
 metadata/grounded = true

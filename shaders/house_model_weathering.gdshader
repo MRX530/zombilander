@@ -28,8 +28,10 @@ void fragment() {
   // Weathered garden boundary, localized damp and patchy moss.
   float patina=fbm(pos.xz*3.0+vec2(pos.y*1.1,pos.y*3.1));
   float damp=1.0-smoothstep(-0.8,-0.06,pos.y+(patina-.5)*.22);
-  base=mix(base,vec3(.105,.125,.075),damp*.53+smoothstep(.57,.82,patina)*.22);
-  base*=.89+patina*.25;
+  float streak=fbm(vec2(along*3.8,pos.y*.8));
+  float dark=clamp(damp*.70+smoothstep(.38,.77,streak)*.20+smoothstep(.62,.87,patina)*.16,0.0,.78);
+  base=mix(base,vec3(.075,.085,.041),dark);
+  base*=.86+patina*.24;
  } else if(mode>5.5) {
   float algae=fbm(vec2(pos.x*5.3+pos.z*4.1,pos.y*0.8));
   float ring=fbm(pos.xz*3.1+pos.y*1.1);
@@ -53,25 +55,31 @@ void fragment() {
   base=mix(base,vec3(.24,.125,.066)*(0.77+granular*.47),clamp(corrosion*.94+rim*.15,0.0,.97));
   base*=mix(.83,1.10,granular);
  } else if(mode>1.5) {
-  // Drainage follows the actual parapet, tank and low points; open slab
-  // remains relatively quiet rather than a uniform high-contrast noise field.
-  float warp=fbm(pos.xz*1.65);
-  float edge_break=(warp-.5)*.26;
-  float damp=1.0-smoothstep(.055,.68,edge+edge_break);
+  // Cast concrete roof with a broad photographic aggregate texture, local
+  // mineral deposits and continuous runoff from the damaged parapet.
+  vec2 roof_uv=pos.xz*vec2(.155,.128)+vec2(.44,.62);
+  vec3 aggregate=texture(photograph,roof_uv).rgb;
+  float macro=dot(aggregate,vec3(.299,.587,.114));
+  float wave=fbm(pos.xz*1.42);
+  float boundary=min(2.95-abs(pos.x),3.95-abs(pos.z));
+  float border=1.0-smoothstep(.055,.65,boundary+(wave-.5)*.54);
   float tank_dist=length((pos.xz-vec2(-1.78,-2.62))*vec2(.83,1.0));
-  float tank=1.0-smoothstep(.59,1.26,tank_dist+edge_break);
-  float basin_a=1.0-smoothstep(.36,1.12,length((pos.xz-vec2(1.82,-2.05))*vec2(.85,.56))+edge_break*1.8);
-  float basin_b=1.0-smoothstep(.32,.83,length((pos.xz-vec2(-1.86,2.28))*vec2(1.0,.67))+edge_break);
-  float runoff=(1.0-smoothstep(.06,.30,abs(pos.x-1.86+(warp-.5)*.31)))*(1.0-smoothstep(-1.8,1.1,pos.z));
-  float moisture=max(damp*.76,max(tank*.75,max(basin_a*.66,max(basin_b*.50,runoff*.51))));
-  float mineral=smoothstep(.50,.76,fbm(pos.xz*3.4))*(1.0-moisture);
-  float moss=smoothstep(.46,.73,fbm(pos.xz*9.0))*max(damp,tank);
-  base=paint.rgb*(.96+micro*.22+fbm(pos.xz*.82)*.09);
-  base=mix(base,vec3(.045,.052,.030)*(0.85+fine*.3),moisture);
-  base=mix(base,vec3(.18,.21,.105),moss*.35);
-  base=mix(base,vec3(.40,.38,.32),mineral*.055);
+  float tank=1.0-smoothstep(.48,1.45,tank_dist+(wave-.5)*.38);
+  vec2 low=pos.xz-vec2(1.75,-2.72);
+  float pond=1.0-smoothstep(.28,1.48,length(low*vec2(.64,.80))+(wave-.5)*.80);
+  float drain_track=(1.0-smoothstep(.065,.39,abs(pos.x-1.88+(wave-.5)*.44)))*(1.0-smoothstep(-1.5,.1,pos.z));
+  float damp=max(border*.65,max(tank*.75,max(pond*.66,drain_track*.56)));
+  float mineral=(smoothstep(.46,.61,wave)*.7+smoothstep(.50,.75,fbm(pos.xz*.55))*.3)*(1.0-damp);
+  // Pale cement and dark weathered aggregate vary over metres rather than
+  // making uniform high-frequency camouflage. No new geometry or decals.
+  vec3 dry=mix(paint.rgb,aggregate*.96,.22);
+  dry=mix(dry,vec3(.27,.245,.18),mineral*.20);
+  float wet_texture=smoothstep(.055,.32,macro);
+  vec3 wet=mix(vec3(.048,.057,.029),vec3(.16,.153,.10),wet_texture*.80);
+  base=mix(dry,wet,damp);
+  base*=.91+.17*noise2(pos.xz*.75+vec2(4.1,1.5));
   if(pos.y<2.55) base=mix(paint.rgb,vec3(.15,.13,.095),smoothstep(.4,.76,fbm(pos.xz*1.6))*.42);
-  normal_depth=.17;
+  normal_depth=.19;
  } else {
   float ground=(1.0-smoothstep(.18,.90+(wall_noise-.5)*.44,pos.y))*.69;
   float sill=(1.0-smoothstep(.1,.66,abs(abs(along)-1.55)))*smoothstep(.38,.76,streak)*(1.0-smoothstep(.60,1.35,pos.y))*.46;
