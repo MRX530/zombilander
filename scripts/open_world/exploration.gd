@@ -46,6 +46,17 @@ var interior_fog_before: bool = false
 var interior_light_clock: float = 0.0
 var interior_site: String = ""
 var exterior_position: Vector3
+# INT-C01: experimental same-world pilot. Other buildings retain the legacy path.
+const ContinuousCutaway = preload("res://scripts/open_world/survival/continuous_cutaway.gd")
+const CONTINUOUS_SITE = "building:-1:0:3"
+@export var continuous_green_enabled: bool = true
+var continuous_home: Node3D
+var continuous_room: Node3D
+var continuous_active: bool = false
+var continuous_shell: Dictionary = {}
+var continuous_cutaway: Dictionary = {}
+var continuous_near: Vector3 = Vector3.ZERO
+
 const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
 const Transport = preload("res://scripts/open_world/survival/transport.gd")
 var transport_visual: TransportVisual
@@ -517,6 +528,7 @@ func _physics_process(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	presenter.predict(pos,Vector2(direction.x,direction.z),driving)
+	prepare_continuous_house(pos)
 	if health<=0.0:
 		direction = Vector3.ZERO
 		player.motion.reset()
@@ -538,6 +550,9 @@ func _physics_process(delta: float) -> void:
 	var sprinting: bool = not driving and not melee.active() and direction.length_squared()>0.01 and (touch.run_held if mobile_controls else Input.is_physical_key_pressed(KEY_SHIFT)) and survival.needs.can_sprint() and not survival_hud.bag.visible
 	var before_move: Vector3 = player.position
 	player.move_input(direction,sprinting,delta,survival.transport.speed_factor() if driving else 1.0,driving,stream_speed_limit.bind(pos))
+	if not driving and continuous_crossed_inside():
+		activate_continuous_house()
+		return
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
 	var actual_speed: float = travel/maxf(delta,0.0001)
@@ -882,6 +897,12 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 
 func transition_interior(entering: bool,pos: Vector2 = Vector2.ZERO) -> void:
 	if changing_interior: return
+	if entering and continuous_green_enabled and world_seed==194 and humans.supplies.entry_nearby(pos)==CONTINUOUS_SITE:
+		enter_interior(pos)
+		return
+	if not entering and continuous_active:
+		survival.announce("Camina por la puerta para salir")
+		return
 	changing_interior = true
 	touch.set_active(false)
 	var fade := create_tween()
@@ -900,10 +921,17 @@ func operate_door(site: String,action: String,inside: bool) -> void:
 	if site.is_empty() or not humans.supplies.active.has(site):
 		survival.announce("Acércate a la puerta")
 		return
+	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room) and action=="door_toggle" and survival.interiors.door(site)=="open" and continuous_room.blocks_close("entrance",player.position):
+		survival.announce("Aparta el cuerpo del paso")
+		return
 	if not survival.interiors.operate(site,action,inside):
 		survival.announce("La puerta no puede cambiar de estado")
 		return
 	var state: String = survival.interiors.door(site)
+	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room):
+		continuous_room.set_door(state)
+		continuous_room.show_reinforcement(survival.interiors.occupation.strength(site))
+		continuous_room.set_continuous_cutaway(continuous_active,continuous_near)
 	if inside:
 		interior.set_door(state)
 		interior.show_reinforcement(survival.interiors.occupation.strength(site))
@@ -930,6 +958,11 @@ func enter_interior(pos: Vector2) -> bool:
 			survival.announce("Entrada atrancada. Fuerza la puerta o busca otro edificio.")
 			return false
 	if survival.interiors.door(site)=="closed": operate_door(site,"door_toggle",false)
+	if continuous_green_enabled and world_seed==194 and site==CONTINUOUS_SITE:
+		prepare_continuous_house(pos)
+		if not is_instance_valid(continuous_room): return false
+		survival.announce("Puerta abierta · camina hacia dentro")
+		return true
 	exterior_position = player.position
 	interior_site = site
 	interior_floor = 0
@@ -979,28 +1012,166 @@ func enter_interior(pos: Vector2) -> bool:
 	refresh_interior_ui(interior.nearest(player.position,player),Vector2(entry.x,entry.y))
 	return true
 
+func prepare_continuous_house(pos: Vector2) -> void:
+	if not continuous_green_enabled or world_seed!=194 or not humans.supplies.active.has(CONTINUOUS_SITE): return
+	var data: Dictionary = humans.supplies.active[CONTINUOUS_SITE]
+	var distance: float = pos.distance_to(data.position)
+	if is_instance_valid(continuous_room):
+		if distance>13.0 and not continuous_active:
+			continuous_home.remove_meta("continuous_pilot")
+			ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
+			continuous_cutaway.clear()
+			continuous_room.queue_free()
+			continuous_room = null
+			continuous_home = null
+		return
+	if distance>9.0: return
+	var chunk: Node3D = presenter.presented.get(data.cell)
+	if not is_instance_valid(chunk): return
+	for child in chunk.get_children():
+		if child.get_meta("building_id","")==CONTINUOUS_SITE and child.has_node("CasaModelo"):
+			continuous_home = child
+			break
+	if not is_instance_valid(continuous_home): return
+	camera_visibility.clear()
+	continuous_home.set_meta("continuous_pilot",true)
+	continuous_room = Interior.new()
+	continuous_room.name = "ContinuousGroundFloor"
+	continuous_home.add_child(continuous_room)
+	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,CONTINUOUS_SITE,world_seed,0,data.architecture,false)
+	restore_interior_room(continuous_room,0,data,CONTINUOUS_SITE)
+	continuous_near=continuous_home.global_basis.inverse()*camera.global_basis.z
+	continuous_cutaway=ContinuousCutaway.build(continuous_home,continuous_room,continuous_near)
+	continuous_room.set_continuous_cutaway(false,continuous_near)
+	install_continuous_approach()
+
+func install_continuous_approach() -> void:
+	# The approved facade is raised above the street by about half a metre.
+	# Match the terrain with a real sloped entrance, not a position correction.
+	var d: float = continuous_room.room_depth*0.5
+	var start: Vector3 = continuous_home.to_global(Vector3(0,0,d+1.8))
+	var world_start: Vector2 = presenter.origin.to_world(Vector2(start.x,start.z))
+	var bottom: float = presenter.field.height_at(world_start.x,world_start.y)-continuous_home.global_position.y+0.035
+	var upper: Vector3 = Vector3(0,0.018,d-0.10)
+	var lower: Vector3 = Vector3(0,bottom,d+1.80)
+	var span: float = upper.distance_to(lower)
+	var slope: float = atan2(upper.y-lower.y,lower.z-upper.z)
+	var ramp: StaticBody3D = StaticBody3D.new()
+	ramp.name = "ContinuousEntryRamp"
+	continuous_room.add_child(ramp)
+	ramp.rotation.x = slope
+	ramp.position = (upper+lower)*0.5-ramp.basis.y*0.08
+	var size := Vector3(1.25,0.16,span)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	ramp.add_child(shape)
+	var visual := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	visual.mesh = mesh
+	visual.material_override = PhotoSurfaces.architecture("plaster_worn",Color("#969181"),2.5)
+	ramp.add_child(visual)
+
+func continuous_crossed_inside() -> bool:
+	if not is_instance_valid(continuous_room) or continuous_active: return false
+	if continuous_room.entrance_state not in ["open","broken"]: return false
+	var point: Vector3 = continuous_room.to_local(player.position)
+	return absf(point.x)<continuous_room.room_width*0.5-0.20 and point.z<continuous_room.room_depth*0.5-0.20 and point.z>-continuous_room.room_depth*0.5 and absf(point.y)<0.55
+
+func set_continuous_shell(active: bool) -> void:
+	if active:
+		continuous_shell.clear()
+		var model: Node3D = continuous_home.get_node("CasaModelo")
+		var nodes: Array[Node3D] = [model.get_node("Architecture")]
+		for node in model.get_node("PropertyAbandonment").get_children():
+			if node is Node3D and (str(node.name).begins_with("Roof") or str(node.name) in ["DamagedGallery","WindowRecess","GlassShards","BoardedWindow","Hardware"]): nodes.append(node)
+		for node in nodes:
+			continuous_shell[node] = node.visible
+			node.hide()
+	else:
+		for node in continuous_shell:
+			if is_instance_valid(node): node.visible = continuous_shell[node]
+		continuous_shell.clear()
+	continuous_cutaway.node.visible=active
+	continuous_room.set_continuous_cutaway(active,continuous_near)
+
+func activate_continuous_house() -> void:
+	if not continuous_crossed_inside(): return
+	continuous_active = true
+	interior = continuous_room
+	interior_site = CONTINUOUS_SITE
+	interior_floor = 0
+	building_levels.assign([0])
+	interior_encounter = InteriorEncounter.new()
+	floor_cache[0] = {"room":interior,"encounter":interior_encounter}
+	var site_data: Dictionary = humans.supplies.active[interior_site]
+	# Saved exit reference is only used by legacy persistence; no player relocation.
+	exterior_position = player.position
+	interior_encounter.routes.update(interior)
+	var local: Vector3 = interior.to_local(player.position)
+	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,interior_site,site_data.position,Vector2(local.x,local.z),survival.interiors.occupation)
+	interior_tick = 0.0
+	indoor_step_clock = 0.0
+	interior_light_clock = 0.0
+	set_continuous_shell(true)
+	refresh_interior_light()
+	ambience.enter_interior()
+	entrance_marker.hide()
+	resource_marker.hide()
+	survival.interiors.discover(interior_site,global_sim.clock.day())
+	refresh_interior_ui(interior.nearest(player.position,player),Vector2(local.x,local.z))
+
+func deactivate_continuous_house() -> void:
+	if not continuous_active: return
+	# Retire only the temporary encounter visuals, retaining physical furniture.
+	var transient: Array[Node] = []
+	for member in interior_encounter.members.values(): transient.append(member.node)
+	for member in interior_encounter.survivors.members.values(): transient.append(member.node)
+	for corpse in interior_encounter.corpses: transient.append(corpse.node)
+	var exit_point: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+	interior_encounter.release(world,exit_point,humans)
+	for node in transient:
+		if is_instance_valid(node): node.queue_free()
+	set_continuous_shell(false)
+	floor_cache.clear()
+	building_levels.clear()
+	continuous_active = false
+	interior = null
+	interior_encounter = null
+	interior_site = ""
+	interior_floor = 0
+	ambience.leave_interior()
+	survival_hud.bag.hide()
+	survival_hud.zone_status.show()
+	hud_clock = 1.0
+
 func build_interior_floor(level: int) -> Dictionary:
 	var room = Interior.new()
 	add_child(room)
 	var site_data: Dictionary = humans.supplies.active[interior_site]
 	var profile: Dictionary = site_data.architecture
 	room.setup_architecture(Vector3(exterior_position.x,60.0+Architecture.elevation(profile,level),exterior_position.z),site_data.interior_kind,interior_site,world_seed,level,profile,building_levels.size()>1)
+	return restore_interior_room(room,level,site_data,interior_site)
+
+func restore_interior_room(room,level: int,site_data: Dictionary,site: String) -> Dictionary:
 	if level==0:
-		room.set_door(survival.interiors.door(interior_site))
-		room.show_reinforcement(survival.interiors.occupation.strength(interior_site))
+		room.set_door(survival.interiors.door(site))
+		room.show_reinforcement(survival.interiors.occupation.strength(site))
 	var fixtures: Dictionary = {}
 	for id in room.fixture_nodes:
-		fixtures[id] = survival.interiors.fixture(interior_site,floor_fixture_id(level,id))
+		fixtures[id] = survival.interiors.fixture(site,floor_fixture_id(level,id))
 	room.restore_fixtures(fixtures)
 	var damage: Dictionary = {}
-	var stored: Dictionary = survival.interiors.furniture_damage.get(interior_site,{})
+	var stored: Dictionary = survival.interiors.furniture_damage.get(site,{})
 	for id in room.damage.props:
 		if stored.has(id): damage[id] = stored[id]
 	if not room.damage.restore(room,damage):
-		push_warning("Invalid furniture arrangement for "+interior_site+" floor "+str(level))
+		push_warning("Invalid furniture arrangement for "+site+" floor "+str(level))
 		for id in damage: stored.erase(id)
 	room.apply_exploration_story(site_data.get("landmark",""),site_data.get("history",""))
-	room.show_searched(survival.interiors.searched.get(interior_site,{}))
+	room.show_searched(survival.interiors.searched.get(site,{}))
 	return {"room":room,"encounter":InteriorEncounter.new()}
 
 func floor_fixture_id(level: int,id: String) -> String:
@@ -1073,6 +1244,9 @@ func switch_floor(direction: int) -> void:
 	changing_interior = false
 
 func leave_interior() -> void:
+	if continuous_active:
+		deactivate_continuous_house()
+		return
 	if not is_instance_valid(interior): return
 	var chase: Vector2 = presenter.origin.to_world(Vector2(exterior_position.x,exterior_position.z)) if health>0.0 and survival.interiors.door(interior_site) in ["open","broken"] else Vector2.INF
 	for level in floor_cache:
@@ -1108,6 +1282,9 @@ func leave_interior() -> void:
 func refresh_interior_light() -> void:
 	var hour: float = global_sim.clock.hour()
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
+	if continuous_active:
+		interior.refresh_atmosphere(hour,weather,quality.level)
+		return
 	var day: float = Conditions.daylight(hour)
 	environment.ambient_light_color = Conditions.ambient_color(hour,weather).lerp(Color("#dad6c9"),day*0.45)
 	# Readable cutaway even with no windows; darkness remains visible at night.
@@ -1120,6 +1297,11 @@ func refresh_interior_light() -> void:
 	environment.adjustment_saturation = 0.90
 	interior.refresh_atmosphere(hour,weather,quality.level)
 
+func interior_direction(world_direction:Vector2) -> Vector2:
+	if not continuous_active: return world_direction
+	var local:Vector3=interior.global_basis.inverse()*Vector3(world_direction.x,0,world_direction.y)
+	return Vector2(local.x,local.z).normalized()
+
 func step_interior(delta: float) -> void:
 	var modal: bool = combat_modal_open()
 	touch.set_active(mobile_controls and not modal)
@@ -1131,7 +1313,11 @@ func step_interior(delta: float) -> void:
 		direction = Vector3.ZERO
 		player.motion.reset()
 	player.move_input(direction,false,delta)
-	if interior_floor==0 and interior.to_local(player.position).z>=interior.room_depth*0.5-0.07:
+	if continuous_active:
+		if interior.to_local(player.position).z>interior.room_depth*0.5+0.40:
+			deactivate_continuous_house()
+			return
+	elif interior_floor==0 and interior.to_local(player.position).z>=interior.room_depth*0.5-0.07:
 		transition_interior(false)
 		return
 	if direction.length_squared()>0.01:
@@ -1159,14 +1345,14 @@ func step_interior(delta: float) -> void:
 	var can_attack: bool = not modal
 	var requested: bool = touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
 	if contact and can_attack:
-		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,melee.direction,melee.damage,melee.reach)
+		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,interior_direction(melee.direction),melee.damage,melee.reach)
 		if not hit.is_empty():
 			survival.wear_weapon()
 			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
 			ambience.combat_impact(at,melee.style,bool(hit.killed))
 			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
 		else:
-			strike_interior_prop(local_point,melee.direction,melee.reach,pos)
+			strike_interior_prop(local_point,interior_direction(melee.direction),melee.reach,pos)
 	if requested and can_attack and not melee.active() and not contact:
 		if not mobile_controls and desktop_fire_buffer>0.0 and desktop_click_aim.length_squared()>0.01: aim = desktop_click_aim
 		if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
@@ -1216,6 +1402,10 @@ func step_interior(delta: float) -> void:
 		humans.step(world,presenter.presented,context,step)
 		context["humans"] = humans.targets(context["interior_humans"])
 		world.step(step,context)
+		if continuous_active:
+			var current: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
+			zombies.sync_visuals(current,step,world.simulation.attacks,reserved_on_floors(false))
+			human_visuals.sync_visuals(current,step,reserved_on_floors(true))
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
 	var nearby: Dictionary = interior.nearest(player.position,player)
@@ -1224,6 +1414,9 @@ func step_interior(delta: float) -> void:
 		var action: String = queued_action
 		queued_action = ""
 		if action in ["floor_up","floor_down"]:
+			if continuous_active:
+				survival.announce("Prototipo de planta baja")
+				return
 			switch_floor(1 if action=="floor_up" else -1)
 			return
 		elif action in ["leave_building","menu"]:
@@ -1234,7 +1427,8 @@ func step_interior(delta: float) -> void:
 					survival.announce("Quita la tranca o fuerza la puerta")
 				else:
 					if survival.interiors.door(interior_site)=="closed": operate_door(interior_site,"door_toggle",true)
-					transition_interior(false)
+					if continuous_active: survival.announce("Camina por la puerta para salir")
+					else: transition_interior(false)
 					return
 			else: survival.announce("Acércate a la puerta")
 		elif action in ["door_toggle","door_force","door_bar"]:
@@ -1260,7 +1454,7 @@ func step_interior(delta: float) -> void:
 		elif action=="reinforce_interior":
 			reinforce_interior_refuge(pos)
 		elif action=="push_furniture":
-			if not melee.active(): push_interior_prop(local_point,aim,pos)
+			if not melee.active(): push_interior_prop(local_point,interior_direction(aim),pos)
 		elif action=="save" or action=="load":
 			survival.announce("Sal del edificio para guardar o cargar")
 		elif action=="loot" or action.begins_with("loot_"):
@@ -1285,7 +1479,10 @@ func step_interior(delta: float) -> void:
 		leave_interior()
 		enter_death()
 		return
-	CameraVisibility.follow(camera,player.position,Vector3(6,9,6),delta)
+	if continuous_active:
+		CameraVisibility.follow(camera,player.position,Vector3(13,15.5,13),delta)
+		camera_visibility.step(camera,player.position,presenter.presented,delta)
+	else: CameraVisibility.follow(camera,player.position,Vector3(6,9,6),delta)
 	hud_clock += delta
 	if hud_clock>=0.12:
 		hud_clock = 0.0
@@ -1304,7 +1501,7 @@ func refresh_interior_ui(nearby: Dictionary,local_point: Vector2) -> void:
 	var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 	status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
 	if interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
-	if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
+	if not interior.damage.target(interior,local_point,interior_direction(aim),1.25,false).is_empty(): status.text += " · H: empujar"
 	if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
 	var owner: String = occupation_label(interior_site)
 	status.text += " · "+(owner if not owner.is_empty() else "R: reclamar")

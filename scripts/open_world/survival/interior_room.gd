@@ -33,6 +33,7 @@ var fixture_nodes: Dictionary = {}
 var entrance_bar: MeshInstance3D
 var reinforcement: Array[MeshInstance3D] = []
 var entrance_state: String = "closed"
+var shell_visuals: Array[Node3D] = []
 var floor_id: int = 0
 var stair_landing: Vector2 = Vector2.INF
 var stair_sign: Label3D
@@ -227,10 +228,14 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	if level==-1: wall_tint = Color("#888980")
 	var wall_material = Photo.architecture("plaster_worn",wall_tint.lightened(0.20),1.6)
 	var back = box(Vector3(0,0.75,-d+0.12),Vector3(room_width,1.50,0.24),wall_tint,true)
+	shell_visuals.append(back)
+	back.set_meta("continuous_wall_normal",Vector3.FORWARD)
 	if wall_material!=null: back.material_override = wall_material
 	box(Vector3(0,0.085,-d+0.26),Vector3(room_width-0.50,0.17,0.055),Color("#817b68"),false)
 	for sign_value in [-1.0,1.0]:
 		var side_wall = box(Vector3(sign_value*(w-0.12),0.60,0),Vector3(0.24,1.20,room_depth),wall_tint,true)
+		shell_visuals.append(side_wall)
+		side_wall.set_meta("continuous_wall_normal",Vector3(sign_value,0,0))
 		if wall_material!=null: side_wall.material_override = wall_material
 		# The canonical camera looks from +X: cut only the visual wall, retain
 		# its full collision and navigation envelope and expose the furnishings.
@@ -247,7 +252,9 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 		box(Vector3(sign_value*(w-0.26),0.085,0),Vector3(0.055,0.17,room_depth-0.50),Color("#817b68"),false)
 		if level==0:
 			var wing: float = (room_width-entrance_width)*0.5
-			box(Vector3(sign_value*(entrance_width+wing)*0.5,0.35,d-0.12),Vector3(wing,0.70,0.24),tint,true)
+			var front_wall = box(Vector3(sign_value*(entrance_width+wing)*0.5,0.35,d-0.12),Vector3(wing,0.70,0.24),tint,true)
+			front_wall.set_meta("continuous_wall_normal",Vector3.BACK)
+			shell_visuals.append(front_wall)
 		else:
 			if sign_value<0: box(Vector3(0,0.55,d-0.12),Vector3(room_width,1.10,0.24),tint,true)
 	door_mesh = box(Vector3(0,entrance_height*0.5,d-0.12),Vector3(entrance_width,entrance_height,0.12),Color("#595b4c"),false)
@@ -347,6 +354,7 @@ func architectural_window(id: String,at: Vector3,extent: Vector2) -> void:
 	make_window(id,at)
 	var cutaway := Node3D.new()
 	cutaway.name = "FrontCutaway_"+id
+	shell_visuals.append(cutaway)
 	var foreground: Array[MeshInstance3D] = []
 	for i in range(first,get_child_count()):
 		var node := get_child(i) as MeshInstance3D
@@ -365,6 +373,7 @@ func architectural_window(id: String,at: Vector3,extent: Vector2) -> void:
 	fixture_nodes[id].cutaway = cutaway
 	var sill := box(Vector3(at.x,0.71 if floor_id==0 else 1.11,at.z),Vector3(extent.x,0.035,0.22),Color("#777367"),false)
 	sill.set_meta("front_window_sill",true)
+	shell_visuals.append(sill)
 
 func entry_point() -> Vector2:
 	return Vector2(0,room_depth*0.5-0.65)
@@ -691,6 +700,33 @@ func show_searched(slots: Dictionary) -> void:
 
 func show_reinforcement(strength: int) -> void:
 	for i in range(reinforcement.size()): reinforcement[i].visible = entrance_state=="barred" and i<strength
+
+func set_continuous_cutaway(active: bool,near:Vector3=Vector3.ZERO) -> void:
+	for node in shell_visuals:
+		var normal:Vector3=node.get_meta("continuous_wall_normal",Vector3.ZERO)
+		# Far walls are rendered by the original architecture; only camera-facing
+		# walls use a low cut section. Collision children retain their transforms.
+		node.visible = active and normal.dot(near)>0.1
+		if not node.visible: continue
+		if not node.has_node("ContinuousLowWall"):
+			var wall_size:Vector3=Vector3.ZERO
+			for child in node.get_children():
+				if child is StaticBody3D:
+					wall_size=child.get_child(0).shape.size
+				elif child is MeshInstance3D: child.hide()
+			if wall_size==Vector3.ZERO: continue
+			var low:=MeshInstance3D.new()
+			low.name="ContinuousLowWall"
+			var cut:=BoxMesh.new()
+			cut.size=Vector3(wall_size.x,0.45,wall_size.z)
+			low.mesh=cut
+			low.material_override=node.material_override
+			low.position.y=0.225-node.position.y
+			node.mesh=null
+			node.add_child(low)
+	door_mesh.visible=entrance_state!="broken"
+	for light in atmosphere.windows: light.visible = active
+	atmosphere.fill.visible = active
 
 func set_door(state: String) -> void:
 	entrance_state = state

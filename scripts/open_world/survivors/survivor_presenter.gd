@@ -19,9 +19,10 @@ func setup(model: Population,presenter: TerrainPresenter) -> void:
 	terrain = presenter
 	if OS.has_feature("mobile"): capacity = 5
 
-func sync_visuals(focus: Vector2,delta: float) -> void:
+func sync_visuals(focus: Vector2,delta: float,excluded: Dictionary = {}) -> void:
 	var candidates: Array[Dictionary] = []
 	for id in population.active:
+		if excluded.has(id): continue
 		var actor: Dictionary = population.active[id]
 		if not str(actor.get("sheltered_site","")).is_empty(): continue
 		var distance: float = focus.distance_squared_to(actor.position)

@@ -69,6 +69,7 @@ func step(camera: Camera3D, actor: Vector3, chunks: Dictionary, delta: float) ->
 		if chunk.global_position.distance_to(actor)>65.0: continue
 		for node in chunk.get_children():
 			if node.has_meta("building_id"):
+				if node.get_meta("continuous_pilot",false): continue
 				if node.global_position.distance_to(actor)>32.0: continue
 				# Compute the envelope from physical dimensions, independent of batching.
 				var hit := false

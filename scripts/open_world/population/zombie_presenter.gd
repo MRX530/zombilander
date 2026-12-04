@@ -47,7 +47,7 @@ func simulation_context(target: Vector2) -> Dictionary:
 	update_obstacles()
 	return {"target":target,"line_clear":routes.clear_line,"steer":routes.advance,"available":func(cell: Vector2i) -> bool: return terrain.presented.has(cell)}
 
-func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
+func sync_visuals(focus: Vector2,delta: float,attacks: Array[String],excluded: Dictionary = {}) -> void:
 	for id in dying.keys():
 		dying[id].remaining -= delta
 		if dying[id].remaining<=0.0:
@@ -66,6 +66,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 		if not model.active.has(cell): continue
 		candidate_cells += 1
 		for id in model.active[cell].zombies:
+			if excluded.has(id): continue
 			candidate_actors += 1
 			var z: Dictionary = model.active[cell].zombies[id]
 			var d: float = focus.distance_squared_to(z.position)
