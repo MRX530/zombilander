@@ -57,13 +57,18 @@ func audible_at(position: Vector2) -> bool:
 		if position.distance_squared_to(event.position)<reach*reach: return true
 	return false
 
-func strongest_at(position: Vector2) -> Dictionary:
+func strongest_at(position: Vector2,line: Callable = Callable()) -> Dictionary:
 	var best: float = 0.0
 	var selected: Dictionary = {}
 	for event in sounds:
 		var distance: float = position.distance_to(event.position)
 		var score := effective_radius(event)-distance
 		if not event.has("player_kind"): score *= float(event.remaining)/3.0
+		if score>best and line.is_valid() and not line.call(position,event.position):
+			# Walls muffle quiet movement more than loud activity. No omniscient
+			# target assignment: the listener investigates only the sound source.
+			var quiet: bool = event.get("player_kind","") in ["step","inside","loot","inside_loot","run"]
+			score -= effective_radius(event)*(0.50 if quiet else 0.18)
 		if score>best:
 			best = score
 			selected = event

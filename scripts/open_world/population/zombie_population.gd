@@ -5,6 +5,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
 const Senses = preload("res://scripts/open_world/perception/zombie_senses.gd")
+const Coordination = preload("res://scripts/open_world/population/zombie_coordination.gd")
 const Combat = preload("res://scripts/open_world/population/zombie_combat.gd")
 var attacks: Array[String] = []
 var damage_dealt: float = 0.0
@@ -29,11 +30,17 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 		target_by_id[str(candidate.id)] = candidate
 	if profiler!=null: profiler.mark("ai.zombie.spatial_index",timing)
 	var local_context: Dictionary = context.duplicate()
+	var crowd := Coordination.new()
+	var available: Callable = context.get("available",Callable())
+	var reserved: Dictionary = context.get("interior_reserved",{})
+	for cell in state.active:
+		if available.is_valid() and not bool(available.call(cell)): continue
+		for id in state.active[cell].zombies:
+			if not reserved.has(id): crowd.register(id,state.active[cell].zombies[id])
 	tick_index += 1
 	var transfers: Array[Dictionary] = []
 	for key in state.active.keys():
 		var cell: Vector2i = key
-		var available: Callable = context.get("available",Callable())
 		if available.is_valid() and not bool(available.call(cell)): continue
 		var zombies: Dictionary = state.active[cell].zombies
 		for id in zombies.keys():
@@ -44,7 +51,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			# Idle distant actors update in four staggered groups. Visible/alerted
 			# or nearby-threat actors keep full rate; never delay an attack.
 			if profiler!=null: timing = profiler.stamp()
-			var idle: bool = bool(context.get("distance_lod",false)) and distant_idle(z,p,context,noise)
+			var idle: bool = bool(context.get("distance_lod",false)) and distant_idle(z,p,context,noise,target_index)
 			if profiler!=null: timing = profiler.mark("ai.zombie.lod_check",timing)
 			if idle:
 				z["lod_debt"] = minf(0.20,float(z.get("lod_debt",0.0))+step_dt)
@@ -74,7 +81,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			else:
 				z["sight_grace"] = maxf(0.0,float(z.get("sight_grace",0.0))-dt)
 				if float(z.sight_grace)<=0.0:
-					event = Senses.stimulus(z,noise.strongest_at(p),{"target":target,"line_clear":context.get("line_clear",Callable())})
+					event = Senses.stimulus(z,noise.strongest_at(p,context.get("line_clear",Callable())),{"target":target,"line_clear":context.get("line_clear",Callable())})
 			if profiler!=null: timing = profiler.mark("ai.zombie.stimulus",timing)
 			var old_memory: float = float(z.memory)
 			if not event.is_empty():
@@ -86,14 +93,16 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			if not event.is_empty() or float(z.memory)!=old_memory:
 				state.dirty[cell] = true
 			var line: Callable = context.get("line_clear",Callable())
+			var victim: String = selected.get("id","player")
+			var can_attack: bool = crowd.allowed(victim)
 			if line.is_valid():
 				var old_windup: float = float(z.get("windup",0.0))
 				var old_cooldown: float = float(z.get("cooldown",0.0))
-				var combat: Dictionary = Combat.tick_attack(z,target,dt,line)
+				var combat: Dictionary = Combat.tick_attack(z,target,dt,line,can_attack)
 				if combat.started:
 					attacks.append(id)
-					z["attack_target"] = selected.get("id","player")
-				var victim: String = selected.get("id","player")
+					z["attack_target"] = victim
+					crowd.started(victim)
 				if float(combat.damage)>0.0 and victim==String(z.get("attack_target",victim)):
 					if victim=="player": damage_dealt += float(combat.damage)
 					else: human_damage[victim] = float(human_damage.get(victim,0.0))+float(combat.damage)
@@ -107,11 +116,13 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 			if z.memory<=0.0:
 				if context.is_empty() or not wander(z,id,p,dt): continue
 			var goal: Vector2 = z.target
+			if not selected.is_empty(): goal = crowd.approach(id,p,target,victim,can_attack,line)
 			var speed: float = 0.6 if z.memory<=0.0 else 1.4
 			var steer: Callable = context.get("steer",Callable())
 			if profiler!=null: timing = profiler.stamp()
 			var advanced_steer: Callable = context.get("advanced_steer",Callable())
 			var next: Vector2 = advanced_steer.call(p,goal,z,speed*dt,"zombie:"+str(id)) if advanced_steer.is_valid() else (steer.call(p,goal,z,speed*dt) if steer.is_valid() else p.move_toward(goal,speed*dt))
+			if z.memory>0.0: next = crowd.separate(id,p,next,line)
 			if profiler!=null: profiler.mark("ai.zombie.navigation",timing)
 			var destination: Vector2i = Grid.cell_at(next)
 			var ready: bool = state.active.has(destination) and (not available.is_valid() or bool(available.call(destination)))
@@ -127,6 +138,7 @@ func step(state: State,noise: NoiseField,delta: float,context: Dictionary = {}) 
 				continue
 			if next.distance_squared_to(p)>0.000001: z["facing"] = (next-p).normalized()
 			z.position = next
+			crowd.index.put(id,next)
 			state.dirty[cell] = true
 			if destination!=cell:
 				transfers.append({"from":cell,"to":destination,"id":id,"zombie":z})
@@ -159,10 +171,9 @@ func wander(z: Dictionary,id: String,p: Vector2,dt: float) -> bool:
 	z.target = z.wander
 	return true
 
-func distant_idle(actor: Dictionary,p: Vector2,context: Dictionary,noise: NoiseField) -> bool:
+func distant_idle(actor: Dictionary,p: Vector2,context: Dictionary,noise: NoiseField,target_index: EntityIndex) -> bool:
 	if float(actor.memory)>0.0 or float(actor.get("windup",0.0))>0.0 or float(actor.get("cooldown",0.0))>0.0: return false
 	if p.distance_squared_to(context.get("focus",Vector2.INF))<35.0*35.0: return false
 	if noise.audible_at(p): return false
-	for target in context.get("humans",[]):
-		if p.distance_squared_to(target.position)<18.0*18.0: return false
+	if not target_index.query(p,18.0).is_empty(): return false
 	return true

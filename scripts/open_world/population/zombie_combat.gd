@@ -17,7 +17,7 @@ static func hurt(state: State,cell: Vector2i,id: String,amount: float) -> bool:
 	state.dirty[cell] = true
 	return true
 
-static func tick_attack(actor: Dictionary,target: Vector2,dt: float,line_clear: Callable) -> Dictionary:
+static func tick_attack(actor: Dictionary,target: Vector2,dt: float,line_clear: Callable,allow_start: bool = true) -> Dictionary:
 	var p: Vector2 = actor.position
 	var cooldown: float = maxf(0.0,float(actor.get("cooldown",0.0))-dt)
 	var windup: float = float(actor.get("windup",0.0))
@@ -29,12 +29,12 @@ static func tick_attack(actor: Dictionary,target: Vector2,dt: float,line_clear: 
 		if windup<=0.0:
 			if close: damage = DAMAGE
 			cooldown = RECOVERY
-	elif close and cooldown<=0.0:
+	elif close and cooldown<=0.0 and allow_start:
 		windup = WINDUP
 		started = true
 	actor["windup"] = windup
 	actor["cooldown"] = cooldown
-	return {"damage":damage,"started":started,"hold":windup>0.0 or close}
+	return {"damage":damage,"started":started,"hold":windup>0.0 or (close and allow_start)}
 
 static func melee(state: State,origin: Vector2,direction: Vector2,line_clear: Callable,amount: float = MELEE_DAMAGE,hit_info: Dictionary = {},reach: float = MELEE_REACH) -> String:
 	if direction.length_squared()<0.001: return ""
