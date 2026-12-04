@@ -1,0 +1,32 @@
+name: Build Dominican house geometry
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [tools/build_house_model.py]
+permissions:
+  contents: read
+jobs:
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow numpy
+      - run: python tools/fetch_house_assets.py
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender > /tmp/blender-install.log
+      - run: blender -b -noaudio --factory-startup --python-exit-code 1 --python tools/build_house_model.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: house-authored-model
+          path: |
+            assets/models/house_model/casa_modelo.glb
+            assets/models/house_model/casa_modelo.blend
+            assets/models/house_model/mesh-stats.json
+            assets/models/house_model/source-lock.json
+            assets/models/house_model/*.jpg
+            tools/build_house_model.py
+            tools/fetch_house_assets.py
+          retention-days: 7

@@ -159,8 +159,14 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 			# Broken top course on an otherwise solid masonry garden wall.
 			for i in range(5):
 				var x: float = (float(i)-2.0)*0.42
-				part(groups,"box",c+Vector3(x,0.115,0),Vector3(0.405,0.23,0.38),concrete)
-				if not worn or i%3!=1: part(groups,"box",c+Vector3(x,0.30,0),Vector3(0.405,0.13,0.36),concrete.darkened(0.08))
+				if record.site in ["building:-1:0:1","building:-1:0:3"]:
+					part(groups,"box",c+Vector3(x,0.11,0),Vector3(0.402,0.22,0.38),concrete.lerp(Color("#8b7962"),float(i%3)*0.17))
+					if not worn or i%3!=1:
+						part(groups,"box",c+Vector3(x,0.27,0),Vector3(0.392,0.10,0.36),concrete.darkened(0.15),float(i%3-1)*0.02)
+						part(groups,"box",c+Vector3(x,0.343,0),Vector3(0.416,0.043,0.38),concrete.lightened(0.06))
+				else:
+					part(groups,"box",c+Vector3(x,0.115,0),Vector3(0.405,0.23,0.38),concrete)
+					if not worn or i%3!=1: part(groups,"box",c+Vector3(x,0.30,0),Vector3(0.405,0.13,0.36),concrete.darkened(0.08))
 			height = 0.23 if worn else 0.365
 		solid(chunk,rect,origin,base,height)
 	var parent := Node3D.new()

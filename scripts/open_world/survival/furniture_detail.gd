@@ -4,7 +4,7 @@ extends RefCounted
 ## Meshes are shared; collision envelopes are owned by InteriorRoom.
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const KEYS: Array[String] = ["bedSingle","bookcaseOpen","bookcaseClosedDoors","kitchenFridge","kitchenCabinet","kitchenSink","kitchenStove","loungeSofa","tableCoffee","table","chair","desk","chairDesk","cardboardBoxClosed","cardboardBoxOpen","cabinetBedDrawer","bathroomCabinet"]
-const TINTS := {"wood":Color("#77604b"),"edge":Color("#4d4035"),"cloth":Color("#8d8671"),"linen":Color("#b1a998"),"metal":Color("#737c78"),"dark":Color("#343a37"),"paint":Color("#aaa99b"),"paper":Color("#927c55")}
+const TINTS := {"wood":Color("#77604b"),"edge":Color("#4d4035"),"cloth":Color("#8d8671"),"upholstery":Color("#68634d"),"linen":Color("#b1a998"),"metal":Color("#737c78"),"dark":Color("#343a37"),"paint":Color("#aaa99b"),"paper":Color("#927c55")}
 static var cache: Dictionary = {}
 static var mats: Dictionary = {}
 static var cubes: Dictionary = {}
@@ -19,12 +19,13 @@ static func material(key: String) -> Material:
 		value = StandardMaterial3D.new()
 		value.albedo_color = tint
 		value.roughness = 0.96
-		if key=="cloth" or key=="linen":
+		if key in ["cloth","linen","upholstery"]:
+			value.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			value.roughness = 1.0
 			value.metallic_specular = 0.08
 			value.normal_enabled = true
 			value.normal_texture = weave()
-			value.normal_scale = 0.16
+			value.normal_scale = 0.25 if key=="upholstery" else 0.16
 			value.uv1_triplanar = true
 			value.uv1_world_triplanar = true
 			value.uv1_scale = Vector3.ONE*8.0
@@ -141,11 +142,11 @@ static func model(key: String) -> ArrayMesh:
 				handle(g,0.24,0.13,0.475)
 		"loungeSofa":
 			part(g,"edge",Vector3(0,-0.39,0),Vector3(0.88,0.20,0.86),0.035)
-			part(g,"cloth",Vector3(0,-0.19,0),Vector3(0.95,0.23,0.96),0.06)
+			part(g,"upholstery",Vector3(0,-0.19,0),Vector3(0.95,0.23,0.96),0.06)
 			for x in [-0.24,0.24]:
-				part(g,"cloth",Vector3(x,0.005,0.12),Vector3(0.43,0.18,0.66),0.055)
-				part(g,"cloth",Vector3(x,0.25,-0.34),Vector3(0.44,0.49,0.25),0.07)
-			for x in [-0.43,0.43]: part(g,"cloth",Vector3(x,0.05,0.05),Vector3(0.14,0.44,0.90),0.06)
+				part(g,"upholstery",Vector3(x,0.005,0.12),Vector3(0.43,0.18,0.66),0.055)
+				part(g,"upholstery",Vector3(x,0.25,-0.34),Vector3(0.44,0.49,0.25),0.07)
+			for x in [-0.43,0.43]: part(g,"upholstery",Vector3(x,0.05,0.05),Vector3(0.14,0.44,0.90),0.06)
 		"bookcaseOpen","bookcaseClosedDoors","kitchenCabinet","cabinetBedDrawer","bathroomCabinet","kitchenFridge","kitchenSink","kitchenStove":
 			var shell: String = "paint" if key in ["kitchenFridge","kitchenSink","kitchenStove","bathroomCabinet"] else "wood"
 			part(g,shell,Vector3(0,-0.45,0),Vector3(1,0.10,1))

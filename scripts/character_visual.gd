@@ -189,7 +189,8 @@ func set_variant(index: int) -> void:
 
 ## Shared open-world NPC asset selection; horde models remain unchanged.
 func configure_world_human(index: int) -> bool:
-	if not configure(false,index,false,true): return false
+	if not configure(false,1 if posmod(index,4)==0 else index,false,true): return false
+	set_variant(index)
 	calibrate_explorer_gait()
 	return true
 

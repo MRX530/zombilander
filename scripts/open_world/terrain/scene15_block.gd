@@ -1,6 +1,7 @@
 extends RefCounted
 ## A deliberately composed reference block: western residential frontage and
 ## its corner store. Only these three sectors use the new architectural kit.
+const Tropical = preload("res://scripts/open_world/terrain/tropical_pilot.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
@@ -142,7 +143,7 @@ static func architecture(house: Node3D,lot: Dictionary) -> void:
 				box(detail,Vector3(x+side*0.075,1.51,z),Vector3(0.04,0.91,1.33),dark)
 				box(detail,Vector3(x+side*0.08,0.98,z),Vector3(0.30,0.13,1.78),concrete)
 				for offset in [-0.49,-0.24,0.0,0.24,0.49]:
-					box(detail,Vector3(x+side*0.12,1.51,z+offset),Vector3(0.045,0.91,0.036),iron)
+					box(detail,Vector3(x+side*0.12,1.51,z+offset),Vector3(0.034,0.91,0.018 if Tropical.enabled(lot.id) else 0.036),iron)
 				if style==1:
 					box(detail,Vector3(x+side*0.12,1.51,z-0.48),Vector3(0.05,0.93,0.44),wood)
 			box(detail,Vector3(x,0.39,0),Vector3(0.12,0.68,size.z-0.1),concrete)
@@ -167,6 +168,7 @@ static func architecture(house: Node3D,lot: Dictionary) -> void:
 		drum(detail,Vector3(size.x*0.26,size.y+1.06,-size.z*0.27),Vector3(1.08,0.07,1.08),iron)
 	batch(detail)
 	house.set_meta("scene15_reference_architecture",true)
+	Tropical.dress(house,lot)
 
 ## Group all shared meshes by material; preserve transforms and shadows.
 static func batch(parent: Node3D) -> void:
@@ -204,8 +206,16 @@ static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary) -> void
 	chunk.add_child(wall_node)
 	var masonry: Material=material("brick",Color("#8d7967"),1.2)
 	var cap: Material=material("plaster_worn",Color("#b2a58d"),1.4)
-	box(wall_node,c+Vector3.UP*0.25,Vector3(rect.size.x,0.50,rect.size.y),masonry)
-	box(wall_node,c+Vector3.UP*0.63,Vector3(rect.size.x,0.26,rect.size.y),cap)
+	if Tropical.enabled(record.site):
+		var iron: Material=material("metal",Color("#4b5045"),0.75)
+		box(wall_node,c+Vector3.UP*0.16,Vector3(rect.size.x,0.32,rect.size.y),masonry)
+		box(wall_node,c+Vector3.UP*0.35,Vector3(rect.size.x+0.025,0.06,rect.size.y),cap)
+		for j in range(1,10):
+			box(wall_node,c+Vector3(0,0.55,lerpf(-rect.size.y*0.5+0.16,rect.size.y*0.5-0.16,float(j)/10.0)),Vector3(0.045,0.36,0.027),iron)
+		box(wall_node,c+Vector3.UP*0.73,Vector3(0.055,0.045,rect.size.y-0.20),iron)
+	else:
+		box(wall_node,c+Vector3.UP*0.25,Vector3(rect.size.x,0.50,rect.size.y),masonry)
+		box(wall_node,c+Vector3.UP*0.63,Vector3(rect.size.x,0.26,rect.size.y),cap)
 	for side in [-1.0,1.0]:
 		box(wall_node,c+Vector3(0,0.38,side*(rect.size.y*0.5-0.13)),Vector3(rect.size.x,height,0.26),cap)
 	batch(wall_node)
@@ -221,3 +231,6 @@ static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary) -> void
 	var solids: Array=chunk.get_meta("town_solids",[])
 	solids.append(rect)
 	chunk.set_meta("town_solids",solids)
+
+static func wire_service(chunk: Node3D) -> void:
+	Tropical.service_wire(chunk)

@@ -37,8 +37,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		for x_offset in [-7.5,7.5]:
 			var tree_at := center+Vector2(x_offset,-4.5)
 			var tree := MeshInstance3D.new()
-			tree.mesh = Scenery.mesh_for("tree")
-			if tree.mesh==null: tree.mesh = Art.mesh_for("tree")
+			tree.mesh = Art.mesh_for("tree_alt")
 			tree.set_meta("art_tree",true)
 			tree.set_meta("near_mesh",tree.mesh)
 			tree.set_meta("far_mesh",Art.mesh_for("tree"))
@@ -103,6 +102,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			if not child.has_meta("building_id"): continue
 			for lot in data.buildings:
 				if lot.id==child.get_meta("building_id"): ReferenceBlock.architecture(child,lot); break
+		if cell in [Vector2i(-1,0),Vector2i(0,0)]: ReferenceBlock.wire_service(chunk)
 		chunk.set_meta("scene15_courts",courts)
 		chunk.set_meta("scene15_walls",walls)
 	Stories.decorate(chunk,cell,data,field,roads)
@@ -177,10 +177,11 @@ static func plant_trees(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Hei
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	for record in records:
 		var node := MeshInstance3D.new()
-		node.mesh = Scenery.mesh_for("tree")
-		if node.mesh==null: node.mesh = Art.mesh_for(record.kind)
+		var species: String = "caribbean_palm" if posmod(hash(record.position),5)==0 else record.kind
+		node.mesh = Art.mesh_for(species)
 		node.set_meta("near_mesh",node.mesh)
-		node.set_meta("far_mesh",Art.mesh_for(record.kind))
+		node.set_meta("far_mesh",node.mesh)
+		node.set_meta("botanical_species",species)
 		node.position = local_at(record.position,field,origin)
 		node.scale = Vector3.ONE*record.height
 		node.rotation.y = record.yaw
@@ -274,8 +275,9 @@ static func place_abandoned_clutter(chunk: Node3D,cell: Vector2i,data: Dictionar
 			count += 1
 	chunk.set_meta("scene11_clutter",placed)
 
-static func paving_material(tint: Color) -> Material:
-	if paving_cache.has(tint): return paving_cache[tint]
+static func paving_material(tint: Color,pilot: bool=false) -> Material:
+	var key: Array = [tint,pilot]
+	if paving_cache.has(key): return paving_cache[key]
 	var concrete: Texture2D = Photo.architecture_texture("plaster_worn","albedo")
 	if concrete==null: return MaterialLibrary.material_for(tint)
 	var mat := ShaderMaterial.new()
@@ -283,7 +285,8 @@ static func paving_material(tint: Color) -> Material:
 	mat.set_shader_parameter("tint",tint)
 	mat.set_shader_parameter("concrete",concrete)
 	mat.set_shader_parameter("wear_map",Surfaces.tile("asphalt"))
-	paving_cache[tint] = mat
+	mat.set_shader_parameter("tropical_pilot",pilot)
+	paving_cache[key] = mat
 	return mat
 
 ## Low, non-solid regrowth. Keep access lanes, the pavement and every existing
@@ -299,6 +302,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
 	var street_records: Array[Dictionary] = street_props(cell,data,roads,seed_value)
 	for record in street_records: paved.append(record.rect)
+	var trees_for_grass: Array[Dictionary] = tree_layout(cell,data,roads,seed_value)
 	for court in ReferenceBlock.layout(cell,data,roads): paved.append(court.rect)
 	for i in range(576):
 		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(i/24)+rng.randf_range(0.15,0.85))*32.0/24.0)
@@ -318,16 +322,44 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 		var cluster: float = smoothstep(-0.43,0.35,patches.get_noise_2d(p.x,p.y))
 		if not in_bed and rng.randf()>lerpf(0.18,0.96,cluster): continue
 		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.42,1.35),"angle":rng.randf_range(0.0,TAU),"color":Color("#647641").lerp(Color("#b4a270"),rng.randf())}
-		if result.shrubs.size()<MAX_SHRUBS and rng.randf()<(0.30 if in_bed else 0.065):
+		var clustered: bool = false
+		for tree in trees_for_grass:
+			var tree_dist: float = p.distance_squared_to(tree.position)
+			if tree_dist<1.35*1.35: occupied = true
+			if tree_dist<3.7*3.7: clustered = true
+		for building in data.buildings:
+			var q: Vector2 = ((p-building.position).abs()-building.footprint*0.5).max(Vector2.ZERO)
+			if q.length_squared()<2.0*2.0: clustered = true
+		if not occupied and result.shrubs.size()<MAX_SHRUBS and rng.randf()<(0.30 if in_bed else (0.23 if clustered else 0.015)):
 			var shrub: Dictionary = record.duplicate()
 			shrub.scale = rng.randf_range(0.65,1.25)
 			result.shrubs.append(shrub)
+	if cell in [Vector2i(-1,0),Vector2i(0,0)]:
+		var grouped: Array[Dictionary] = []
+		for lot in data.buildings:
+			if not lot.id in ["building:-1:0:1","building:-1:0:3","building:0:0:0"]: continue
+			var half: Vector2=lot.footprint*0.5
+			for side in [-1.0,1.0]:
+				for j in range(4):
+					var p: Vector2=lot.position+Vector2(side*(half.x+1.05+0.20*sin(j*2.3)),half.y*0.36+j*0.67)
+					if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,trees_for_grass,street_records,0.82): continue
+					var clear: bool=true
+					for area in paved:
+						if area.grow(0.64).has_point(p): clear=false
+					if not clear: continue
+					grouped.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":1.12+0.30*sin(float(j)*1.8+side),"angle":float(j)*2.4,"color":Color("#758351"),"pilot_banana":j%2==0})
+		for record in result.shrubs:
+			if grouped.size()>=MAX_SHRUBS: break
+			var clear: bool=true
+			for prior in grouped:
+				if record.position.distance_to(prior.position)<1.2: clear=false
+			if clear: grouped.append(record)
+		result.shrubs=grouped
 	# Fine grass is a low continuous layer, not oversized isolated shrubs.
 	# Scatter deterministic candidates without a recognizable lattice.
 	# The independent RNG preserves existing shrub positions.
 	var grass_blockers: Array[Rect2] = []
 	for area in paved: grass_blockers.append(area.grow(0.58))
-	var trees_for_grass: Array[Dictionary] = tree_layout(cell,data,roads,seed_value)
 	var grass_rng := RandomNumberGenerator.new()
 	grass_rng.seed = hash([seed_value,cell,0x6a25])
 	for i in range(4096):
@@ -408,6 +440,12 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 					if area.grow(0.20).has_point(p): clear = false
 				if not clear: continue
 				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.24,0.40),"angle":rng.randf_range(0,TAU),"color":Color("#667849").lerp(Color("#ad9860"),rng.randf()),"roadside":true})
+	for i in range(0,result.grass.size(),60):
+		var record: Dictionary = result.grass[i]
+		var p: Vector2 = record.position
+		var dx: float = (YardDressing.surface_height(field,p+Vector2(0.18,0))-YardDressing.surface_height(field,p-Vector2(0.18,0)))/0.36
+		var dz: float = (YardDressing.surface_height(field,p+Vector2(0,0.18))-YardDressing.surface_height(field,p-Vector2(0,0.18)))/0.36
+		record["litter_normal"] = Vector3(-dx,1.0,-dz).normalized()
 	return result
 
 ## Walkways follow both road corridors, with segmented concrete edging.
@@ -435,7 +473,7 @@ static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,cell: Vector2i) -
 				if clear: segments.append({"points":points,"curb":not (axis==1 and cell.x==1 and a<49.5 and b>46.5)})
 	if segments.is_empty(): return
 	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paving_material(Color("#a8a18b")))
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,paving_material(Color("#a8a18b"),cell in [Vector2i(-1,0),Vector2i(0,0)]))
 	for segment in segments:
 		var p: Array = segment.points
 		paving_quad(mesh,field,origin,[p[0],p[2],p[1],p[3]],0.082)
@@ -453,7 +491,7 @@ static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,cell: Vector2i) -
 		gravel_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		gravel_material.roughness = 0.96
 	var gutter := ImmediateMesh.new()
-	gutter.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gravel_material)
+	gutter.surface_begin(Mesh.PRIMITIVE_TRIANGLES,Photo.architecture("plaster_worn",Color("#79786b"),1.6) if cell in [Vector2i(-1,0),Vector2i(0,0)] else gravel_material)
 	for segment in segments:
 		var p: Array = segment.points
 		var a: Vector2 = p[0]
@@ -506,7 +544,7 @@ static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: fl
 
 static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055) -> void:
 	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint))
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)]))
 	var columns := maxi(1,ceili(area.size.x/2.0))
 	var rows := maxi(1,ceili(area.size.y/2.0))
 	var stride := area.size/Vector2(columns,rows)

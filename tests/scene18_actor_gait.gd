@@ -17,6 +17,7 @@ func run() -> void:
 		var body := humans.create_actor(variant)
 		var visual: Visual = body.get_child(0)
 		check(visual.realistic_human and visual.skeleton.get_bone_count()==69,"NPC uses realistic skinned rig")
+		if variant==0: check(visual.asset_path.ends_with("adventurer.glb"),"variant zero no longer clones explorer player")
 		check(visual.gait_calibrated and visual.gait_walk_reference>0.0 and visual.gait_run_reference>0.0,"calibrated walk and run")
 		check(not visual.cloth_indices.is_empty(),"authored clothing identified")
 		for i in range(visual.mesh_materials.size()):

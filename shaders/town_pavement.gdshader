@@ -2,13 +2,14 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 tint : source_color = vec4(0.62,0.59,0.53,1.0);
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool tropical_pilot = false;
 uniform sampler2D wear_map : filter_linear_mipmap, repeat_enable;
 void fragment() {
 	vec2 p = UV;
 	vec3 stone = texture(concrete,p/1.8).rgb;
 	vec3 worn = texture(wear_map,p/6.0).rgb;
-	vec2 block = p/vec2(0.72,0.72);
-	block.x += 0.5*mod(floor(block.y),2.0);
+	vec2 block = p/(tropical_pilot ? vec2(1.44,1.75) : vec2(0.72,0.72));
+	block.x += (tropical_pilot ? 0.0 : 0.5)*mod(floor(block.y),2.0);
 	vec2 tile = fract(block);
 	vec2 edge = min(tile,1.0-tile)*vec2(0.72,0.72);
 	float aa = max(fwidth(edge.x)+fwidth(edge.y),0.005);
@@ -23,11 +24,12 @@ void fragment() {
 	float split = abs(tile.x-0.35-tile.y*0.25-0.06*sin(tile.y*15.0));
 	float fracture = (1.0-smoothstep(0.009,0.024+aa,split))*step(0.62,tile_tone);
 	float growth = texture(wear_map,p/3.0+vec2(0.17,0.43)).g;
+	if (tropical_pilot) { fracture *= 0.16; chip *= 0.18; }
 	float moss = max(joint*0.85,fracture*0.70)*smoothstep(0.36,0.66,growth);
 	float damp = smoothstep(0.46,0.76,worn.g*0.45+growth*0.55);
 	base *= mix(vec3(1.0),vec3(0.66,0.76,0.55),damp*0.60);
-	base = mix(base,vec3(0.18,0.23,0.12),moss*0.88);
-	ALBEDO = mix(base,base*0.60,max(joint*0.33,max(chip*0.52,fracture*0.40)));
+	base = mix(base,vec3(0.18,0.23,0.12),moss*(tropical_pilot ? 0.22 : 0.88));
+	ALBEDO = mix(base,base*0.60,max(joint*(tropical_pilot ? 0.18 : 0.33),max(chip*0.52,fracture*0.40)));
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;
 }

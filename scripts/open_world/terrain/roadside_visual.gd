@@ -53,6 +53,8 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 				add_child(realistic_visual)
 				replacement_parts.append(fence)
 				set_detail(0)
+	elif kind=="pole" and cell in [Vector2i(-1,0),Vector2i(0,0)]:
+		make_utility_pole(dimensions)
 	elif VEHICLES.has(kind):
 		make_vehicle(kind,dimensions,posmod(hash([cell,data.position]),4),true)
 	else:
@@ -202,6 +204,18 @@ func add_wreck_detail(size: Vector3,variant: int) -> void:
 		piece.scale *= factor
 		piece.position = -Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
 	else: pivot.queue_free()
+
+func make_utility_pole(size: Vector3) -> void:
+	var concrete:=Color("#87877c")
+	var iron:=Color("#514f43")
+	block(Vector3(0,size.y*0.5,0),Vector3(0.23,size.y,0.23),concrete)
+	block(Vector3(0,size.y-0.48,0),Vector3(1.30,0.12,0.13),iron)
+	for x in [-0.52,0.0,0.52]:
+		block(Vector3(x,size.y-0.32,0),Vector3(0.10,0.22,0.10),Color("#aea68c"))
+	block(Vector3(0.19,size.y-1.24,0),Vector3(0.19,0.36,0.22),iron)
+	set_meta("urban_mesh_revision",13)
+	set_meta("tropical_utility_pole",true)
+	set_meta("tropical_pole_height",size.y)
 
 func make_fixture(kind: String,size: Vector3) -> void:
 	var detailed: MeshInstance3D = UrbanDetail.fit(kind,size)
