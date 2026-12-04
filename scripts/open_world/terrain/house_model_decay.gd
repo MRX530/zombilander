@@ -64,6 +64,62 @@ func block(st: SurfaceTool,p: Vector3,size: Vector3,tint: Color,rotation: Basis=
 		var f: Array=faces[i]
 		quad(st,v[f[0]],v[f[1]],v[f[2]],v[f[3]],rotation*normals[i],tint*lerpf(0.85,1.05,float(i)/5.0))
 
+# Rounded fabric case: three bevelled perimeter rings, two broad faces.
+# Dimensions are in metres; the silhouette is genuinely curved in 3D.
+func case_shell(st: SurfaceTool,at: Vector3,size: Vector3,rot: Basis,tint: Color) -> void:
+	var rings: Array[PackedVector3Array]=[]
+	var half: Vector3=size*.5
+	for layer in range(4):
+		var inset:float=.025 if layer==0 or layer==3 else 0.0
+		var depth:float=[-half.z,-half.z+.035,half.z-.035,half.z][layer]
+		var radius:float=.065-inset*.5
+		var ring:=PackedVector3Array()
+		for corner in range(4):
+			var angle:float=corner*PI*.5
+			var c:=Vector2(cos(angle+PI*.25),sin(angle+PI*.25)).sign()
+			var center:=c*Vector2(half.x-inset-radius,half.y-inset-radius)
+			for j in range(4):
+				var a:float=angle+float(j)*PI/6.0
+				var q:Vector2=center+Vector2.from_angle(a)*radius
+				ring.append(at+rot*Vector3(q.x,q.y,depth))
+		rings.append(ring)
+	for layer in range(3):
+		for i in range(16):
+			var j:int=(i+1)%16
+			var a:Vector3=rings[layer][i];var b:Vector3=rings[layer][j]
+			var c:Vector3=rings[layer+1][j];var e:Vector3=rings[layer+1][i]
+			var n:Vector3=(c-a).cross(b-a).normalized()
+			if n.dot((a+b+c+e)*.25-at)<0:n=-n
+			quad(st,a,b,c,e,n,tint*lerpf(.79,1.04,float(layer)/2.0))
+	for layer in [0,3]:
+		var n:Vector3=rot*(Vector3.FORWARD if layer==0 else Vector3.BACK)
+		var center:Vector3=at+rot*Vector3(0,0,-half.z if layer==0 else half.z)
+		for i in range(16):
+			tri(st,center,rings[layer][i],rings[layer][(i+1)%16],n,tint)
+	# Contrasting zipper follows the actual rounded perimeter.
+	var seam:=batch("CaseZippers",plain("zipper",Color("#4b4638")))
+	for i in range(16):
+		var a:Vector3=rings[1][i];var b:Vector3=rings[1][(i+1)%16]
+		rod(seam,a,b,.009,Color.WHITE,4)
+
+# Irregular fracture faces instead of miniature perfect cubes.
+func broken_stone(st: SurfaceTool,at: Vector3,size: Vector3,tint: Color) -> void:
+	var angle:float=rng.randf()*TAU
+	var lower:=PackedVector3Array();var upper:=PackedVector3Array()
+	for i in range(6):
+		var az:float=angle+float(i)*TAU/6.0
+		var r:float=rng.randf_range(.78,1.15)
+		var p:=Vector3(cos(az)*size.x*.5*r,0,sin(az)*size.z*.5*r)
+		lower.append(at+p)
+		upper.append(at+p*rng.randf_range(.46,.86)+Vector3.UP*size.y*rng.randf_range(.48,1.0))
+	var top:Vector3=at+Vector3(size.x*.08,size.y*.82,-size.z*.08)
+	for i in range(6):
+		var j:int=(i+1)%6
+		var n:Vector3=(lower[i]-at).normalized()
+		var tone:Color=tint*rng.randf_range(.78,1.12)
+		quad(st,lower[i],lower[j],upper[j],upper[i],n,tone)
+		tri(st,top,upper[i],upper[j],Vector3.UP,tone.lightened(.10))
+
 func rod(st: SurfaceTool,a: Vector3,b: Vector3,r: float,tint: Color,sides: int=8) -> void:
 	var axis := (b-a).normalized()
 	var side := axis.cross(Vector3.UP).normalized()
@@ -248,7 +304,7 @@ func roof() -> void:
 	for i in range(6):
 		var x:float=2.66-i*.083
 		var z:float=-3.67+sin(float(i)*2.1)*.12
-		block(stone,Vector3(x,2.91,z),Vector3(.10+i%3*.04,.055,.09),Color("#a99d87"),Basis(Vector3.UP,float(i)*.74))
+		broken_stone(stone,Vector3(x,2.876,z),Vector3(.10+i%3*.04,.055,.09),Color("#a99d87"))
 
 
 func soil_strip(a: Vector2,b: Vector2,width: float) -> void:
@@ -260,6 +316,23 @@ func soil_strip(a: Vector2,b: Vector2,width: float) -> void:
 		var w:=width*(0.87+0.10*sin(float(i)*1.5));var w2:=width*(0.87+0.1*sin(float(i+1)*1.5))
 		var p:=u-side*w;var q:=u+side*w;var r:=v+side*w2;var t:=v-side*w2
 		quad(st,Vector3(p.x,level(p.x,p.y)+.022,p.y),Vector3(q.x,level(q.x,q.y)+.022,q.y),Vector3(r.x,level(r.x,r.y)+.022,r.y),Vector3(t.x,level(t.x,t.y)+.022,t.y),Vector3.UP,Color.WHITE*rng.randf_range(.84,1.0))
+
+# Ground-conforming irregular soil islands inside the property. No hard
+# rectangular overlay or change to the walkable terrain collision.
+func soil_island(center: Vector2,radii: Vector2) -> void:
+	var st:=batch("RootedSoil",plain("rooted_soil",Color("#88765b"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+	var edge:=PackedVector2Array()
+	for i in range(14):
+		var a:float=float(i)*TAU/14.0
+		edge.append(center+Vector2.from_angle(a)*radii*rng.randf_range(.78,1.08))
+	for i in range(14):
+		var p:Vector2=edge[i];var q:Vector2=edge[(i+1)%14]
+		var u:Vector2=center.lerp(p,.51);var v:Vector2=center.lerp(q,.51)
+		var c:=Vector3(center.x,level(center.x,center.y)+.028,center.y)
+		var a:=Vector3(u.x,level(u.x,u.y)+.022,u.y)
+		var b:=Vector3(v.x,level(v.x,v.y)+.022,v.y)
+		tri(st,c,a,b,Vector3.UP,Color.WHITE.darkened(.12))
+		quad(st,a,Vector3(p.x,level(p.x,p.y)+.018,p.y),Vector3(q.x,level(q.x,q.y)+.018,q.y),b,Vector3.UP,Color.WHITE*rng.randf_range(.82,.97))
 
 func grass_edge(points: Array[Vector2]) -> void:
 	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_colors=true;mm.use_custom_data=true;mm.mesh=Grass.surface(true);mm.instance_count=points.size()
@@ -367,6 +440,13 @@ func yard_details(model:Node3D) -> void:
 	soil_strip(Vector2(-4.0,-5.6),Vector2(-4.0,-2.22),.69)
 	soil_strip(Vector2(-2.8,-4.56),Vector2(3.8,-4.56),.36)
 	soil_strip(Vector2(4.45,-4.8),Vector2(4.45,4.1),.25)
+	# Damp beds below the tree and along the garden boundary. Leave the
+	# doorway, broken gate and gallery circulation lane unobstructed.
+	soil_island(Vector2(3.95,-3.18),Vector2(.76,.67))
+	soil_island(Vector2(3.67,-4.46),Vector2(.65,.35))
+	soil_island(Vector2(-1.91,-4.67),Vector2(.61,.26))
+	soil_island(Vector2(1.22,-4.64),Vector2(.72,.24))
+	soil_island(Vector2(4.40,2.75),Vector2(.23,.72))
 	# Weathered stepping slabs rise only a few centimetres above the terrain.
 	var paving:=batch("PathPavers",plain("pavers",Color("#9b9380"),"res://assets/models/house_model/cream.jpg"))
 	for i in range(7):
@@ -418,11 +498,13 @@ func yard_details(model:Node3D) -> void:
 	# the central gallery circulation lane. Distinct cases, handles, trim, latches.
 	var luggage:=batch("Suitcases",plain("leather",Color.WHITE))
 	var fittings:=batch("CaseFittings",plain("fittings",Color("#a18e6b")))
-	for spec in [[Vector2(-3.30,-3.02),Vector3(.52,.81,.64),Color("#957353"),-.16],[Vector2(-3.90,-2.95),Vector3(.46,.61,.56),Color("#747951"),.24]]:
+	for spec in [[Vector2(-3.30,-3.02),Vector3(.52,.72,.33),Color("#957353"),-.16],[Vector2(-3.90,-2.95),Vector3(.46,.55,.28),Color("#747951"),.24]]:
 		var p:Vector2=spec[0];var size:Vector3=spec[1];var at:=Vector3(p.x,level(p.x,p.y)+size.y*.5,p.y);var rot:=Basis(Vector3.UP,spec[3]);var tint:Color=spec[2]
-		block(luggage,at,Vector3(size.x*.92,size.y,size.z*.92),tint,rot)
-		block(luggage,at,Vector3(size.x,size.y*.91,size.z*.91),tint*.91,rot)
-		block(luggage,at,Vector3(size.x*.91,size.y*.91,size.z),tint,rot)
+		case_shell(luggage,at,size,rot,tint)
+		# Recessed front pocket and corner protection on the exposed fabric.
+		block(luggage,at+rot*Vector3(0,-size.y*.07,-size.z*.49),Vector3(size.x*.70,size.y*.49,.026),tint.darkened(.16),rot)
+		for sx in [-1.0,1.0]:
+			rod(fittings,at+rot*Vector3(sx*size.x*.29,-size.y*.49,0),at+rot*Vector3(sx*size.x*.29,-size.y*.49,.055),.034,Color("#393a34"),8)
 		for sign in [-1.0,1.0]:
 			block(fittings,at+rot*Vector3(0,sign*size.y*.43,-size.z*.505),Vector3(size.x*.91,.022,.018),Color("#64523d"),rot)
 		for s in [-1.0,1.0]:
@@ -477,7 +559,7 @@ func yard_details(model:Node3D) -> void:
 		for i in range(9):
 			var p:Vector2=cluster+Vector2(rng.randf_range(-.24,.24),rng.randf_range(-.22,.22))
 			var size:=Vector3(rng.randf_range(.08,.19),rng.randf_range(.045,.11),rng.randf_range(.08,.18))
-			block(rubble,Vector3(p.x,level(p.x,p.y)+size.y*.5,p.y),size,Color.WHITE*rng.randf_range(.65,1.0),Basis(Vector3.UP,rng.randf()*TAU))
+			broken_stone(rubble,Vector3(p.x,level(p.x,p.y)+.008,p.y),size,Color.WHITE*rng.randf_range(.65,1.0))
 		for i in range(24):
 			var p:Vector2=cluster+Vector2(rng.randf_range(-.44,.44),rng.randf_range(-.36,.36))
 			var at:=Vector3(p.x,level(p.x,p.y)+.035,p.y)

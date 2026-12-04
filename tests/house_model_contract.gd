@@ -54,6 +54,10 @@ func run():
 	check(not detail.faded and detail.panels.material_override==detail.opaque_zinc,"gallery returns to opaque outside")
 	for name in ["DamagedGallery","BoardedWindow","GlassShards","RoofLitter","RoofPipes","WallWeeds","ClimbingVine","Suitcases","BrokenGate","IncompleteBarricade"]:
 		check(detail.has_node(name),"real mesh present: "+name)
+	for name in ["RootedSoil","CaseZippers","RoofDrain","DrainHardware"]:
+		check(detail.has_node(name),"revision mesh present: "+name)
+		var part:MeshInstance3D=detail.get_node_or_null(name)
+		check(is_instance_valid(part) and part.mesh!=null and part.mesh.get_surface_count()>0,"revision geometry valid: "+name)
 	for r in old_rects:check(rects.has(r),"existing navigation obstacles preserved")
 	var data:Dictionary=w.generate(Vector2i(-1,0));var lot:Dictionary={}
 	for r in data.buildings:

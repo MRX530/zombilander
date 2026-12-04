@@ -51,10 +51,14 @@ static func crown() -> ArrayMesh:
 	st.set_material(Art.mesh_for("tree").surface_get_material(0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 194031
-	var tones: Array[Color] = [Color("#455737"),Color("#65724a"),Color("#788052"),Color("#54633c")]
+	var tones: Array[Color] = [Color("#35472d"),Color("#4a6037"),Color("#647449"),Color("#425637")]
 	var groups: Array[Vector3] = [Vector3(-1.72,3.65,0.05),Vector3(-0.45,4.6,0.4),Vector3(0.95,4.35,0.05),Vector3(1.65,3.75,1.02),Vector3(-1.9,3.52,2.0),Vector3(-0.70,4.30,2.3),Vector3(0.64,4.7,2.5),Vector3(1.83,4.15,2.75),Vector3(0.70,3.68,3.75),Vector3(-0.88,3.63,3.47),Vector3(-0.10,5.0,1.38)]
 	for center in groups:
-		Art.foliage_lobe(st,rng,center,Vector3(0.77,0.52,0.81),92,tones,0.35)
+		Art.foliage_lobe(st,rng,center,Vector3(0.84,0.58,0.88),128,tones,0.42)
+	# Smaller overlapping sprays connect the gaps between main limbs without
+	# creating a solid spherical silhouette.
+	for center in [Vector3(-1.18,4.02,1.22),Vector3(.21,4.41,1.53),Vector3(1.31,3.95,1.91),Vector3(-.15,3.82,3.06),Vector3(-1.32,3.67,2.75)]:
+		Art.foliage_lobe(st,rng,center,Vector3(.56,.37,.61),65,tones,.31)
 	crown_mesh = st.commit()
 	return crown_mesh
 
@@ -66,6 +70,7 @@ static func tree_finish(tree: Node3D, mesh: MeshInstance3D) -> void:
 			var leaf := source.duplicate() as StandardMaterial3D
 			leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			leaf.alpha_scissor_threshold = 0.24
+			leaf.albedo_color *= Color(0.72,0.80,0.64)
 			leaf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			leaf.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mesh.set_surface_override_material(i,leaf)
