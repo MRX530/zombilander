@@ -1,5 +1,6 @@
 extends Node3D
 ## Original volumetric foliage, imported accent plants and bounded MultiMeshes.
+const Grass = preload("res://scripts/open_world/terrain/natural_grass.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var shared_grass: ArrayMesh
@@ -50,7 +51,7 @@ static func make_tuft(flowers: bool) -> ArrayMesh:
 
 static func prepare() -> void:
 	if shared_grass!=null: return
-	shared_grass = Art.mesh_for("grass")
+	shared_grass = Grass.surface(true)
 	shared_flowers = make_tuft(true)
 	foliage_material = ShaderMaterial.new()
 	foliage_material.shader = preload("res://shaders/open_world_ground_cover.gdshader")
@@ -104,15 +105,18 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 			var record: Dictionary = records[i]
 			var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
 			var size: Vector3 = Vector3.ONE*float(record.scale)
-			var pos := Vector3(local.x,float(record.ground)-0.08,local.y)
+			if kind=="grass":
+				var spread: float = clampf(float(record.scale),0.32,1.14)
+				size = Vector3(spread,clampf(float(record.scale),0.55,1.25),spread)
+			var pos := Vector3(local.x,float(record.ground)-(0.015 if kind=="grass" else 0.08),local.y)
 			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
 			mm.set_instance_transform(i,Transform3D(basis,pos))
-			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.16) if kind!="flowers" else record.color)
+			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.38 if kind=="grass" else 0.16) if kind!="flowers" else record.color)
 		var batch = MultiMeshInstance3D.new()
 		batch.name = kind.capitalize()
 		batch.multimesh = mm
-		batch.material_override = foliage_material if kind=="flowers" else null
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["grass","shrubs"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.material_override = Grass.grass_material() if kind=="grass" else (foliage_material if kind=="flowers" else null)
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind=="shrubs" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 		batches[kind] = batch
 	# Use existing cover positions to avoid roads/entrances and new collision IDs.
@@ -120,9 +124,9 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	var litter = MultiMesh.new()
 	litter.transform_format = MultiMesh.TRANSFORM_3D
 	litter.mesh = shared_litter
-	litter.instance_count = ceili(float(grass.size())/4.0)
+	litter.instance_count = ceili(float(grass.size())/16.0)
 	for i in range(litter.instance_count):
-		var record: Dictionary = grass[i*4]
+		var record: Dictionary = grass[i*16]
 		var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
 		var scale_value: float = clampf(float(record.scale),0.75,1.25)
 		litter.set_instance_transform(i,Transform3D(Basis(Vector3.UP,float(record.angle)).scaled(Vector3.ONE*scale_value),Vector3(local.x,float(record.ground)+0.015,local.y)))
@@ -134,9 +138,9 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	add_child(litter_batch)
 	batches["litter"] = litter_batch
 	# Sparse authored accent plants: sample existing deterministic points.
-	add_accent("wispy", "Grass_Wispy_Short",grass,12,0.90,cell)
-	add_accent("ferns", "Fern_1",grass,14,1.05,cell)
-	add_accent("rocks", "Rock_Medium_1",grass,24,0.92,cell)
+	add_accent("wispy", "Grass_Wispy_Short",grass,80,0.42,cell)
+	add_accent("ferns", "Fern_1",grass,62,0.66,cell)
+	add_accent("rocks", "Rock_Medium_1",grass,92,0.65,cell)
 
 func add_accent(key: String,asset: String,records: Array,stride: int,scale_value: float,cell: Vector2i) -> void:
 	var mesh: ArrayMesh = Scene14.mesh_for("fern_02") if asset=="Fern_1" else null
@@ -162,6 +166,9 @@ func add_accent(key: String,asset: String,records: Array,stride: int,scale_value
 func set_detail(tier: int,fraction: float = 1.0) -> void:
 	for kind in batches:
 		var batch: MultiMeshInstance3D = batches[kind]
+		if kind=="grass":
+			var mesh: Mesh = Grass.surface(tier==0 and fraction>=0.95)
+			if batch.multimesh.mesh!=mesh: batch.multimesh.mesh = mesh
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
@@ -171,4 +178,4 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))
 		batch.multimesh.visible_instance_count = visible_count
 		batch.visible = visible_count>0
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==0 and kind in ["grass","shrubs"] and fraction>=0.95 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==0 and kind=="shrubs" and fraction>=0.95 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

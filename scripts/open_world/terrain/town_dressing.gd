@@ -15,7 +15,7 @@ const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visua
 const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const PAVING = Color("#9c9788")
-const MAX_GRASS: int = 230
+const MAX_GRASS: int = 680
 const MAX_SHRUBS: int = 18
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 static var paving_cache: Dictionary = {}
@@ -276,11 +276,36 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 		var cluster: float = smoothstep(-0.43,0.35,patches.get_noise_2d(p.x,p.y))
 		if not in_bed and rng.randf()>lerpf(0.18,0.96,cluster): continue
 		var record: Dictionary = {"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.42,1.35),"angle":rng.randf_range(0.0,TAU),"color":Color("#647641").lerp(Color("#b4a270"),rng.randf())}
-		if result.grass.size()<MAX_GRASS-64: result.grass.append(record)
 		if result.shrubs.size()<MAX_SHRUBS and rng.randf()<(0.30 if in_bed else 0.065):
 			var shrub: Dictionary = record.duplicate()
 			shrub.scale = rng.randf_range(0.65,1.25)
 			result.shrubs.append(shrub)
+	# Fine grass is a low continuous layer, not oversized isolated shrubs.
+	# Permute a jittered 42x42 lattice so capped/medium LOD prefixes remain
+	# spatially balanced. The independent RNG preserves existing shrub positions.
+	var grass_rng := RandomNumberGenerator.new()
+	grass_rng.seed = hash([seed_value,cell,0x6a25])
+	for i in range(1764):
+		if result.grass.size()>=MAX_GRASS-64: break
+		var slot: int = posmod(i*997+posmod(hash([seed_value,cell]),1764),1764)
+		var p: Vector2 = origin+Vector2(float(slot%42)+grass_rng.randf_range(0.08,0.92),float(floori(float(slot)/42.0))+grass_rng.randf_range(0.08,0.92))*32.0/42.0
+		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
+		if cell.x==1 and absf(p.x-48.0)<2.1: continue
+		var occupied: bool = false
+		for area in paved:
+			if area.grow(0.48).has_point(p):
+				occupied = true
+				break
+		if occupied: continue
+		if not park.is_empty():
+			var relative: Vector2 = p-park.position
+			if absf(relative.x)<11.6 and absf(relative.y)<8.0:
+				if absf(relative.y)<2.15 or absf(relative.y)>5.35 or absf(relative.x)>9.05: continue
+				if absf(absf(relative.x)-7.5)<1.65 or relative.distance_to(Vector2(-4.8,5.5))<2.4: continue
+		var cluster: float = smoothstep(-0.38,0.30,patches.get_noise_2d(p.x,p.y))
+		if grass_rng.randf()>lerpf(0.12,0.94,cluster): continue
+		var tint: Color = Color("#71864c").lerp(Color("#b5a675"),clampf(1.0-cluster+grass_rng.randf_range(-0.18,0.18),0.0,1.0))
+		result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":grass_rng.randf_range(0.82,1.13),"angle":grass_rng.randf_range(0.0,TAU),"color":tint})
 	# Narrow, low regrowth at the outer gravel edge. Never in a traffic lane,
 	# on a crossing or in the wider sidewalk band.
 	for route in roads.describe(cell).routes:
@@ -302,7 +327,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				for area in paved:
 					if area.grow(0.20).has_point(p): clear = false
 				if not clear: continue
-				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.28,0.60),"angle":rng.randf_range(0,TAU),"color":Color("#667849").lerp(Color("#ad9860"),rng.randf()),"roadside":true})
+				result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":rng.randf_range(0.32,0.52),"angle":rng.randf_range(0,TAU),"color":Color("#667849").lerp(Color("#ad9860"),rng.randf()),"roadside":true})
 	return result
 
 ## Walkways follow both road corridors, with segmented concrete edging.
