@@ -4,6 +4,7 @@ extends RefCounted
 const Roofs=preload("res://scripts/open_world/terrain/residential_roofs.gd")
 const Scenery=preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const Photo=preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const ZincKit=preload("res://scripts/open_world/terrain/regional_zinc_kit.gd")
 const FORMS=["clay_gable","zinc_hip","zinc_offset","zinc_cross","concrete_flat","timber_hip"]
 const PAINT=["#b5ad93","#8a9e8c","#b39a82","#a4a8aa","#c0b69d","#a99b8c","#9d9f83","#b3a3a0"]
 const WEIGHTS={
@@ -44,14 +45,22 @@ static func box(groups:Dictionary,m:Material,at:Vector3,size:Vector3,rotation:Ba
  groups[m].append(Transform3D(rotation.scaled_local(size),at))
 static func face(groups:Dictionary,m:Material,orientation:Basis,z:float,x:float,y:float,w:float,h:float,d:float)->void:
  box(groups,m,orientation*Vector3(x,y,z),Vector3(w,h,d),orientation)
-static func opening(groups:Dictionary,o:Basis,z:float,x:float,span:float,h:float,extent:Vector2,sill:float,wall:Material,trim:Material,glass:Material,iron:Material,wood:Material,decay:int)->void:
+static func cladding_panel(groups:Dictionary,o:Basis,z:float,x:float,y:float,w:float,h:float,wall:Material,rib:Material)->void:
+ face(groups,wall,o,z,x,y,w,h,.20)
+ if rib==null or w<.10 or h<.12:return
+ # Ribs stop at the actual window or door edge. Never cross an opening.
+ var count:int=maxi(1,ceili(w/.24))
+ for i in range(count):
+  face(groups,rib,o,z+.105,x-w*.5+(float(i)+.5)*w/float(count),y,.035,h-.025,.046)
+
+static func opening(groups:Dictionary,o:Basis,z:float,x:float,span:float,h:float,extent:Vector2,sill:float,wall:Material,trim:Material,glass:Material,iron:Material,wood:Material,decay:int,rib:Material=null)->void:
  var wing:float=(span-extent.x)*.5
  for side in [-1.0,1.0]:
-  face(groups,wall,o,z,x+side*(extent.x+wing)*.5,h*.5,wing,h,.20)
+  cladding_panel(groups,o,z,x+side*(extent.x+wing)*.5,h*.5,wing,h,wall,rib)
   face(groups,trim,o,z+.11,x+side*(extent.x*.5+.045),sill+extent.y*.5,.09,extent.y+.14,.11)
- face(groups,wall,o,z,x,sill*.5,extent.x,sill,.20)
+ cladding_panel(groups,o,z,x,sill*.5,extent.x,sill,wall,rib)
  var top:float=h-sill-extent.y
- face(groups,wall,o,z,x,sill+extent.y+top*.5,extent.x,top,.20)
+ cladding_panel(groups,o,z,x,sill+extent.y+top*.5,extent.x,top,wall,rib)
  face(groups,trim,o,z+.11,x,sill+extent.y+.04,extent.x+.18,.08,.14)
  face(groups,trim,o,z+.13,x,maxf(.035,sill-.04),extent.x+.20,.08,.23)
  if sill>.1:
@@ -106,17 +115,34 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  var zinc:=material("metal",Color("#7b837e"),.75)
  var oxide:=material("metal",Color("#786052"),.65)
  var concrete:=material("plaster_worn",Color("#807b6d"),1.1)
+ var is_zinc:bool=form in [1,2,3,5]
+ var front_rib:Material=null
+ var side_rib:Material=null
+ var side_wall:Material=wall
+ if is_zinc:
+  # Four structural zinc subtypes rather than only roof recolors.
+  # The opening dimensions and usable interior footprint stay unchanged.
+  match design:
+   0:
+    wall=zinc;side_wall=zinc;front_rib=zinc;side_rib=zinc
+   1:
+    pass # masonry under a hipped sheet roof
+   2:
+    side_wall=zinc;side_rib=zinc # mixed masonry/chapa extension
+   3:
+    wall=wood;side_wall=wood # timber with cross-gable
+  parent.set_meta("regional_zinc_subtype",ZincKit.NAMES[design])
  var doorspan:float=1.35
  var side_span:float=(w-doorspan)*.5
- opening(groups,Basis.IDENTITY,d*.5-.10,0,doorspan,h,Vector2(1.05,2.0),0,wall,trim,wood,iron,wood,0)
+ opening(groups,Basis.IDENTITY,d*.5-.10,0,doorspan,h,Vector2(1.05,2.0),0,wall,trim,wood,iron,wood,0,front_rib)
  for side in [-1.0,1.0]:
-  opening(groups,Basis.IDENTITY,d*.5-.10,side*(doorspan+side_span)*.5,side_span,h,Vector2(minf(.94,side_span-.18),.91),1.02,wall,trim,dark,iron,wood,profile.decay if side<0 else 0)
+  opening(groups,Basis.IDENTITY,d*.5-.10,side*(doorspan+side_span)*.5,side_span,h,Vector2(minf(.94,side_span-.18),.91),1.02,wall,trim,dark,iron,wood,profile.decay if side<0 else 0,front_rib)
   var o:=Basis(Vector3.UP,side*PI*.5)
   if design in [0,2] and d>=6.0:
    for offset in [-1.0,1.0]:
-    opening(groups,o,w*.5-.10,offset*d*.25,d*.5,h,Vector2(1.05,.92),1.02,wall,trim,dark,iron,wood,profile.decay if side*offset>0 else 0)
+    opening(groups,o,w*.5-.10,offset*d*.25,d*.5,h,Vector2(1.05,.92),1.02,side_wall,trim,dark,iron,wood,profile.decay if side*offset>0 else 0,side_rib)
   else:
-   opening(groups,o,w*.5-.10,0,d,h,Vector2(1.30 if design==3 else 1.05,.92),1.02,wall,trim,dark,iron,wood,profile.decay if side>0 else 0)
+   opening(groups,o,w*.5-.10,0,d,h,Vector2(1.30 if design==3 else 1.05,.92),1.02,side_wall,trim,dark,iron,wood,profile.decay if side>0 else 0,side_rib)
   # Structural pilasters, service vents and streaked plinth vary by subtype.
   for end in [-1.0,1.0]:
    face(groups,trim,o,w*.5+.02,end*(d*.5-.16),h*.5,.23,h,.12)
@@ -131,9 +157,9 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  var rear:=Basis(Vector3.UP,PI)
  if design in [1,3] and w>=5.0:
   for offset in [-1.0,1.0]:
-   opening(groups,rear,d*.5-.10,offset*w*.25,w*.5,h,Vector2(.90,.92),1.02,wall,trim,dark,iron,wood,profile.decay if offset<0 else 0)
+   opening(groups,rear,d*.5-.10,offset*w*.25,w*.5,h,Vector2(.90,.92),1.02,side_wall,trim,dark,iron,wood,profile.decay if offset<0 else 0,side_rib)
  else:
-  opening(groups,rear,d*.5-.10,0,w,h,Vector2(1.10,.92),1.02,wall,trim,dark,iron,wood,profile.decay)
+  opening(groups,rear,d*.5-.10,0,w,h,Vector2(1.10,.92),1.02,side_wall,trim,dark,iron,wood,profile.decay,side_rib)
  face(groups,base,rear,d*.5+.01,0,.18,w,.36,.05)
  face(groups,trim,Basis.IDENTITY,d*.5+.02,0,h-.13,w,.14,.09)
  # Gallery canopy, fascia and brackets are actual volumes, not painted lines.
@@ -179,25 +205,35 @@ static func build(parent:Node3D,lot:Dictionary)->void:
     var bounds:AABB=roof.mesh.get_aabb()
     roof.position.y=h-bounds.position.y*roof.scale.y
   if roof==null:
-   roof=Roofs.roof(dimensions,1 if form in [0,1,5] else form)
+   if is_zinc:
+    roof=ZincKit.roof(dimensions,design,profile.decay)
+   else:
+    roof=Roofs.roof(dimensions,1)
    roof.position.y=h
   if roof!=null:
    roof.name="RegionalRoof"
    roof.rotation.y=atan2(direction.x,direction.y)
    shell.add_child(roof)
-   if form!=0:
-    # Darken the original roof surface, keeping the actual rib geometry.
-    var weathered:=ShaderMaterial.new()
-    weathered.shader=preload("res://shaders/regional_zinc.gdshader")
-    weathered.set_shader_parameter("weathering",Photo.architecture_texture("metal","albedo"))
-    weathered.set_shader_parameter("tone",Color(["#808a87","#a2a29a","#6b7578","#938479"][design]))
-    weathered.set_shader_parameter("decay",.28+float(profile.decay)*.19)
-    roof.set_surface_override_material(0,weathered)
+   if is_zinc:
+    roof.set_surface_override_material(0,ZincKit.finish(design,profile.decay))
    # Real gutters and fascia; do not leave an exposed thin roof edge.
    for side in [-1.0,1.0]:
-    box(groups,wood,Vector3(side*(w*.5+.18),h-.055,0),Vector3(.12,.18,d+.48))
-    box(groups,zinc,Vector3(side*(w*.5+.23),h-.12,0),Vector3(.12,.13,d+.48))
-    box(groups,wood,Vector3(0,h-.055,side*(d*.5+.18)),Vector3(w+.48,.18,.12))
+    if is_zinc and design==0:
+     # The high edge is at the back. Raked fascia follows the shed slope.
+     var rake:float=atan2(rise,d+.48)
+     box(groups,wood,Vector3(side*(w*.5+.18),h+rise*.5-.055,0),Vector3(.12,.18,Vector2(d+.48,rise).length()),Basis(Vector3.RIGHT,rake))
+     box(groups,wood,Vector3(0,h+(rise if side<0 else 0.0)-.055,side*(d*.5+.18)),Vector3(w+.48,.18,.12))
+    else:
+     box(groups,wood,Vector3(side*(w*.5+.18),h-.055,0),Vector3(.12,.18,d+.48))
+     box(groups,zinc,Vector3(side*(w*.5+.23),h-.12,0),Vector3(.12,.13,d+.48))
+     box(groups,wood,Vector3(0,h-.055,side*(d*.5+.18)),Vector3(w+.48,.18,.12))
+   if is_zinc and design==0:
+    box(groups,zinc,Vector3(0,h-.10,d*.5+.24),Vector3(w+.48,.13,.12))
+   # End caps and overlaps on the canopy, with fasteners batched as geometry.
+   if is_zinc:
+    for i in range(maxi(2,ceili(canopy_width/.28))):
+     var x:float=-canopy_width*.5+(float(i)+.5)*canopy_width/float(maxi(2,ceili(canopy_width/.28)))
+     box(groups,zinc,Vector3(x,canopy_y+.06,d*.5+.14),Vector3(.035,.035,.36),Basis(Vector3.RIGHT,.18))
    for index in range(6):
     var x:float=lerpf(-w*.42,w*.42,float(index)/5.0)
     box(groups,wood,Vector3(x,h-.16,d*.5+.12),Vector3(.075,.16,.26))

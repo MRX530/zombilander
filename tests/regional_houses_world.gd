@@ -21,6 +21,7 @@ func run():
  var counts:Dictionary={}
  var zones:Dictionary={}
  var examples:Dictionary={}
+ var zinc_examples:Dictionary={}
  var ids:Dictionary={}
  var houses:int=0
  var pilot:int=0
@@ -39,6 +40,11 @@ func run():
     var zone:String=lot.get("zone_id","pueblo")
     zones[zone]=int(zones.get(zone,0))+1
     if not examples.has(name):examples[name]=lot
+    if design.form in [1,2,3,5]:
+     var subtype:String="zinc-subtype-"+str(design.design)
+     if not zinc_examples.has(subtype):zinc_examples[subtype]=lot
+ check(zinc_examples.size()==4,"four distinct zinc construction subtypes")
+ examples.merge(zinc_examples)
  check(counts.size()==6,"all six architectural families generated")
  check(houses>1000,"world-wide housing stock")
  var world=World.new(194,2,64,Profile.TOWN_ID)
@@ -52,6 +58,9 @@ func run():
   presenter.add_building(chunk,lot)
   var home:Node3D=chunk.get_child(chunk.get_child_count()-1)
   check(home.get_meta("regional_house_profile")==Kit.describe(lot),"actual runtime family "+name)
+  if name.begins_with("zinc-subtype-"):
+   check(home.has_meta("regional_zinc_subtype"),"authored subtype "+name)
+   check(home.has_node("RegionalHouseShell/RegionalRoof"),"closed roof exists "+name)
   check(int(home.get_meta("regional_house_batches"))<=10,"bounded facade batches "+name)
   check(home.find_children("*","CollisionShape3D",true,false).size()==1,"legacy collision retained "+name)
   check(home.get_meta("building_id")==lot.id,"site identity "+name)
