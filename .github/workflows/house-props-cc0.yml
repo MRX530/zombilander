@@ -1,0 +1,48 @@
+name: House prop candidates
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [.github/workflows/house-props-cc0.yml]
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download official low-resolution model packages
+        run: |
+          python - <<'PY'
+          import urllib.request,json,pathlib,hashlib
+          root=pathlib.Path('/tmp/house-props')
+          root.mkdir()
+          manifest={}
+          def get(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Zombilander visual review/1.0'})
+              with urllib.request.urlopen(req,timeout=45) as r:return r.read(45*1024*1024)
+          for asset in ['plastic_monobloc_chair_01','plastic_crate_01','garden_hose_wall_mounted_01']:
+              try:
+                  meta=json.loads(get('https://api.polyhaven.com/files/'+asset))
+                  entry=meta['gltf']['1k']['gltf']
+                  folder=root/asset
+                  folder.mkdir()
+                  files={'model.gltf':entry,**entry.get('include',{})}
+                  for name,info in files.items():
+                      path=folder/name
+                      assert path.resolve().is_relative_to(folder.resolve())
+                      data=get(info['url'])
+                      assert len(data)==info['size']
+                      assert hashlib.md5(data).hexdigest()==info['md5'].lower()
+                      path.parent.mkdir(parents=True,exist_ok=True)
+                      path.write_bytes(data)
+                      manifest[str(path.relative_to(root))]={'url':info['url'],'sha256':hashlib.sha256(data).hexdigest(),'license':'CC0'}
+                  print('ACQUIRED',asset)
+              except Exception as e:
+                  print('FAILED',asset,repr(e))
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2))
+          assert manifest
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: house-domestic-props-cc0
+          path: /tmp/house-props
+          retention-days: 7
