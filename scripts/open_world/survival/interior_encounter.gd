@@ -115,6 +115,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 		if not world.active.has(member.cell) or not world.active[member.cell].zombies.has(id):
 			retire(id)
 			continue
+		if member.get("vertical_managed",false) or member.get("vertical_engaged",false): continue
 		var p: Vector2 = member.position
 		# A departing player is a route goal, not a phantom attack target.
 		if portal_exit_goal.is_finite() and member.last_player and survivors.members.is_empty():
@@ -143,6 +144,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 			victim = "player"
 		if humans!=null:
 			for human_id in survivors.members:
+				if survivors.members[human_id].get("vertical_managed",false): continue
 				var candidate: Vector2 = survivors.members[human_id].position
 				if (not target.is_finite() or p.distance_squared_to(candidate)<p.distance_squared_to(target)) and Tactics.visible(routes,p,member.facing,candidate):
 					target = candidate
@@ -158,7 +160,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 		var aim: Vector2 = target
 		var locked: String = member.attack_target
 		if float(member.windup)>0.0:
-			aim = player if locked=="player" else (survivors.members[locked].position if survivors.members.has(locked) else Vector2.INF)
+			aim = player if locked=="player" else (survivors.members[locked].position if survivors.members.has(locked) and not survivors.members[locked].get("vertical_managed",false) else Vector2.INF)
 			if not aim.is_finite() or not routes.clear(p,aim): aim = Vector2.INF
 		var combat: Dictionary = Combat.tick_attack(member,aim,delta,func(a: Vector2,b: Vector2) -> bool: return routes.clear(a,b))
 		if combat.started: member.attack_target = victim

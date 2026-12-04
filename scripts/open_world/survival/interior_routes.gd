@@ -10,9 +10,10 @@ var signature: String = ""
 var rebuilds: int = 0
 var portal_depth: float = 0.0
 var portal_half_width: float = 0.625
+var stair_block: Rect2 = Rect2()
 
 func update(room) -> void:
-	var states: Array = [room.entrance_state,room.get_instance_id(),room.damage.revision,portal_depth]
+	var states: Array = [room.entrance_state,room.get_instance_id(),room.damage.revision,portal_depth,stair_block]
 	for id in room.fixture_nodes: states.append([id,room.fixture_nodes[id].state])
 	var key: String = str(states)
 	if key==signature: return
@@ -20,6 +21,7 @@ func update(room) -> void:
 	room_width = room.room_width
 	room_depth = room.room_depth
 	obstacles.assign(room.solid_footprints)
+	if stair_block.has_area(): obstacles.append(stair_block)
 	# Upper-floor pathfinding may never cut across an open stairwell.
 	var opening: Rect2 = room.architecture.get("stair_opening",Rect2())
 	if room.floor_id==1 and opening.has_area(): obstacles.append(opening)

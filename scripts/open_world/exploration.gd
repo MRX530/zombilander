@@ -58,6 +58,8 @@ var continuous_cutaway: Dictionary = {}
 var continuous_near: Vector3 = Vector3.ZERO
 const ContinuousPortal = preload("res://scripts/open_world/survival/continuous_portal.gd")
 var continuous_portal: ContinuousPortal
+const ContinuousVerticalAI = preload("res://scripts/open_world/survival/continuous_vertical_ai.gd")
+var continuous_vertical_ai: ContinuousVerticalAI
 const ContinuousStairs = preload("res://scripts/open_world/survival/continuous_stairs.gd")
 # Opt-in engineering prototype; the approved single-storey exterior remains unchanged.
 @export var continuous_vertical_enabled: bool = false
@@ -1034,6 +1036,9 @@ func prepare_continuous_house(pos: Vector2) -> void:
 	if continuous_portal!=null and (not is_instance_valid(continuous_room) or not continuous_room.is_inside_tree()):
 		# A streamed-out chunk must not retain active route or actor bindings.
 		continuous_portal.encounter.release(world,Vector2.INF,humans)
+		if continuous_vertical_ai!=null:
+			continuous_upper_encounter.release(world,Vector2.INF,humans)
+			continuous_vertical_ai = null
 		continuous_portal.clear_bindings()
 		continuous_portal = null
 		if is_instance_valid(continuous_home): continuous_home.remove_meta("continuous_pilot")
@@ -1046,9 +1051,12 @@ func prepare_continuous_house(pos: Vector2) -> void:
 	var data: Dictionary = humans.supplies.active[CONTINUOUS_SITE]
 	var distance: float = pos.distance_to(data.position)
 	if is_instance_valid(continuous_room):
-		if not continuous_active and (not presenter.presented.has(data.cell) or (distance>13.0 and (continuous_portal==null or (continuous_portal.encounter.reserved.is_empty() and continuous_portal.encounter.survivors.reserved.is_empty())))):
+		if not continuous_active and (not presenter.presented.has(data.cell) or (distance>13.0 and (continuous_portal==null or (continuous_portal.encounter.reserved.is_empty() and continuous_portal.encounter.survivors.reserved.is_empty() and (continuous_vertical_ai==null or (continuous_vertical_ai.reserved(false).is_empty() and continuous_vertical_ai.reserved(true).is_empty())))))):
 			if continuous_portal!=null:
 				continuous_portal.encounter.release(world,Vector2.INF,humans)
+				if continuous_vertical_ai!=null:
+					continuous_upper_encounter.release(world,Vector2.INF,humans)
+					continuous_vertical_ai = null
 				continuous_portal.clear_bindings()
 				continuous_portal = null
 			continuous_home.remove_meta("continuous_pilot")
@@ -1092,6 +1100,9 @@ func prepare_continuous_house(pos: Vector2) -> void:
 		continuous_room.add_child(continuous_stairs)
 		continuous_stairs.build(continuous_upper)
 		continuous_upper_encounter.routes.update(continuous_upper)
+		continuous_portal.upper_encounter = continuous_upper_encounter
+		continuous_vertical_ai = ContinuousVerticalAI.new()
+		continuous_vertical_ai.setup(continuous_room,continuous_upper,continuous_portal.encounter,continuous_upper_encounter,continuous_stairs,player)
 
 
 func step_continuous_portal(delta: float) -> float:
@@ -1100,6 +1111,12 @@ func step_continuous_portal(delta: float) -> float:
 	var target: Vector2 = Vector2(q.x,q.z) if not isolated else Vector2(0,-continuous_room.room_depth-8.0)
 	var damage: float = continuous_portal.step(world,humans,CONTINUOUS_SITE,target,delta)
 	if isolated: damage = 0.0
+	if continuous_vertical_ai!=null and is_instance_valid(continuous_stairs):
+		var upper_target: Vector2 = Vector2(q.x,q.z) if continuous_active and interior_floor==1 else Vector2(0,-continuous_room.room_depth-8.0)
+		var upper_damage: float = continuous_upper_encounter.step(world,continuous_upper,upper_target,delta,humans)
+		continuous_upper_encounter.survivors.step(humans,world,continuous_upper,continuous_upper_encounter,CONTINUOUS_SITE,upper_target,delta)
+		if continuous_active and interior_floor==1: damage += upper_damage
+		damage += continuous_vertical_ai.step(world,humans,q,interior_floor if continuous_active else 0,delta)
 	for id in continuous_portal.encounter.reserved:
 		if zombies.actors.has(id):
 			zombies.recycle(zombies.actors[id])
@@ -1249,6 +1266,7 @@ func floor_fixture_id(level: int,id: String) -> String:
 func reserved_on_floors(human: bool) -> Dictionary:
 	var result: Dictionary = {}
 	if continuous_portal!=null: result.merge(continuous_portal.encounter.survivors.reserved if human else continuous_portal.encounter.reserved)
+	if continuous_vertical_ai!=null and is_instance_valid(continuous_stairs): result.merge(continuous_vertical_ai.reserved(human))
 	for entry in floor_cache.values():
 		var encounter: InteriorEncounter = entry.encounter
 		result.merge(encounter.survivors.reserved if human else encounter.reserved)
@@ -1414,25 +1432,22 @@ func step_interior(delta: float) -> void:
 		interior_encounter.hear_at(local_point,2.6)
 		indoor_step_clock = 0.48
 	var stair_transit: bool = continuous_active and is_instance_valid(continuous_stairs) and continuous_stairs.on_stair(continuous_room.to_local(player.position))
-	if stair_transit and melee.active():
-		melee.cancel()
-		player_visual.cancel_strike()
 	var contact: bool = melee.advance(delta)
 	if not melee.active() and not contact:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
 		var wanted: Vector3 = ScreenInput.world_direction(camera,aim_axis) if mobile_controls else ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 		if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z).normalized()
 	var pointer_clear: bool = get_viewport().gui_get_hovered_control()==null and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position())
-	var can_attack: bool = not modal and not stair_transit
+	var can_attack: bool = not modal
 	var requested: bool = touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
 	if contact and can_attack:
-		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,interior_direction(melee.direction),melee.damage,melee.reach)
+		var hit: Dictionary = continuous_vertical_ai.strike(world,continuous_room.to_local(player.position),interior_direction(melee.direction),melee.damage,melee.reach) if continuous_active and continuous_vertical_ai!=null else interior_encounter.strike(world,interior,local_point,interior_direction(melee.direction),melee.damage,melee.reach)
 		if not hit.is_empty():
 			survival.wear_weapon()
-			var at: Vector3 = interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
+			var at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+float(hit.height),hit.position.y)) if hit.has("height") else interior.to_global(Vector3(hit.position.x,0.9,hit.position.y))
 			ambience.combat_impact(at,melee.style,bool(hit.killed))
 			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
-		else:
+		elif not stair_transit:
 			strike_interior_prop(local_point,interior_direction(melee.direction),melee.reach,pos)
 	if requested and can_attack and not melee.active() and not contact:
 		if not mobile_controls and desktop_fire_buffer>0.0 and desktop_click_aim.length_squared()>0.01: aim = desktop_click_aim
@@ -1670,10 +1685,10 @@ func resolve_melee(pos: Vector2) -> void:
 	if continuous_portal!=null:
 		var q: Vector3 = continuous_room.to_local(player.position)
 		var dir: Vector3 = continuous_room.global_basis.inverse()*Vector3(melee.direction.x,0,melee.direction.y)
-		var hit: Dictionary = continuous_portal.encounter.strike(world,continuous_room,Vector2(q.x,q.z),Vector2(dir.x,dir.z),melee.damage,melee.reach)
+		var hit: Dictionary = continuous_vertical_ai.strike(world,q,Vector2(dir.x,dir.z),melee.damage,melee.reach) if continuous_vertical_ai!=null else continuous_portal.encounter.strike(world,continuous_room,Vector2(q.x,q.z),Vector2(dir.x,dir.z),melee.damage,melee.reach)
 		if not hit.is_empty():
 			survival.wear_weapon()
-			var at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+continuous_portal.height_at(hit.position),hit.position.y))
+			var at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+float(hit.get("height",continuous_portal.height_at(hit.position))),hit.position.y))
 			ambience.combat_impact(at,melee.style,bool(hit.killed))
 			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
 			return

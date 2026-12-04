@@ -14,6 +14,7 @@ var clock: float = 0.0
 var scan: float = 0.0
 var outdoor_steer: Callable
 var site_cell: Vector2i
+var upper_encounter = null
 
 func setup(value: Node3D,presenter,steering: Callable) -> void:
 	room = value
@@ -65,8 +66,8 @@ func admit(world,humans,site: String,player: Vector2) -> void:
 	var cell: Vector2i = Grid.cell_at(world_at(exit))
 	if world.active.has(cell):
 		for id in world.active[cell].zombies:
-			if encounter.members.size()>=Encounter.LIMIT: break
-			if encounter.reserved.has(id) or float(retry.get(id,0.0))>clock: continue
+			if encounter.members.size()+(upper_encounter.members.size() if upper_encounter!=null else 0)>=Encounter.LIMIT: break
+			if encounter.reserved.has(id) or (upper_encounter!=null and upper_encounter.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 			var z: Dictionary = world.active[cell].zombies[id]
 			var p: Vector2 = local_at(z.position)
 			if not eligible(p,player) or (float(z.get("memory",0.0))<=0.0 and not world.noise.audible_at(z.position)): continue
@@ -76,8 +77,8 @@ func admit(world,humans,site: String,player: Vector2) -> void:
 				member.last_player = true
 				member.memory = 5.0
 	for id in humans.active:
-		if encounter.survivors.members.size()>=2: break
-		if encounter.survivors.reserved.has(id) or float(retry.get(id,0.0))>clock: continue
+		if encounter.survivors.members.size()+(upper_encounter.survivors.members.size() if upper_encounter!=null else 0)>=2: break
+		if encounter.survivors.reserved.has(id) or (upper_encounter!=null and upper_encounter.survivors.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 		var h: Dictionary = humans.active[id]
 		if float(h.hp)<=0.0 or not str(h.get("sheltered_site","")).is_empty(): continue
 		var p: Vector2 = local_at(h.position)
@@ -101,6 +102,7 @@ func step(world,humans,site: String,player: Vector2,delta: float) -> float:
 	encounter.survivors.step(humans,world,room,encounter,site,player,delta)
 	for id in encounter.members.keys():
 		var member: Dictionary = encounter.members[id]
+		if member.get("vertical_managed",false) or member.get("vertical_engaged",false): continue
 		var p: Vector2 = member.position
 		if p.y<edge+1.12 or player.y<=edge or not member.last_player: continue
 		if room.entrance_state not in ["open","broken"]: continue
@@ -119,7 +121,7 @@ func step(world,humans,site: String,player: Vector2,delta: float) -> float:
 		retry[id] = clock+3.0
 	for id in encounter.survivors.members.keys():
 		var member: Dictionary = encounter.survivors.members[id]
-		if member.mode!="retreat" or member.position.y<edge+1.12 or room.entrance_state not in ["open","broken"]: continue
+		if member.get("vertical_managed",false) or member.get("vertical_engaged",false) or member.mode!="retreat" or member.position.y<edge+1.12 or room.entrance_state not in ["open","broken"]: continue
 		if humans.active.has(id):
 			humans.active[id].position = world_at(member.position)
 		encounter.survivors.release_one(humans,id)

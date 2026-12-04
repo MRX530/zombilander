@@ -106,6 +106,7 @@ func nearest_zombie(encounter,p: Vector2) -> String:
 	var best: String = ""
 	var distance: float = 5.5
 	for id in encounter.members:
+		if encounter.members[id].get("vertical_managed",false): continue
 		var at: Vector2 = encounter.members[id].position
 		var d: float = p.distance_to(at)
 		if d<distance and encounter.routes.clear(p,at):
@@ -141,6 +142,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 			continue
 		var actor: Dictionary = humans.active[id]
 		var member: Dictionary = members[id]
+		if member.get("vertical_managed",false) or member.get("vertical_engaged",false): continue
 		var p: Vector2 = member.position
 		member.elapsed += delta
 		member.cooldown = maxf(0.0,float(member.cooldown)-delta)
@@ -169,6 +171,7 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 				if member.slot.is_empty():
 					member.mode = "retreat"
 					member.looted = true
+					member["no_supply"] = true
 			goal = member.goal
 			if not member.slot.is_empty() and p.distance_to(goal)<0.32:
 				if humans.supplies.take(site,member.resource): actor[member.resource] += 1
