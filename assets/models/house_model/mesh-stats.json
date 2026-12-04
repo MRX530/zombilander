@@ -1,0 +1,19 @@
+{
+  "triangles": 12700,
+  "mesh_groups": 13,
+  "parts": {
+    "01_Faded_masonry": 1328,
+    "11_Window_dark": 396,
+    "03_Sill_trim": 2024,
+    "05_Weathered_concrete": 704,
+    "09_Iron": 4832,
+    "08_Wood": 480,
+    "02_Repair_plaster": 440,
+    "04_Damp_plinth": 220,
+    "07_Exposed_masonry": 264,
+    "10_Rust": 56,
+    "12_Black_polyethylene": 1496,
+    "13_PVC": 144,
+    "06_Corrugated_iron": 316
+  }
+}

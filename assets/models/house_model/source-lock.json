@@ -1,0 +1,32 @@
+{
+  "worn_concrete_floor_diff.jpg": {
+    "bytes": 1037067,
+    "sha256": "a2f71e7433f8e1ec62760f636f1b38a8da6d14f19761be32f130614b0e6e8e0b",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_concrete_floor/worn_concrete_floor_diff_1k.jpg"
+  },
+  "worn_concrete_floor_nor_gl.jpg": {
+    "bytes": 570814,
+    "sha256": "403e03f0a0475c981eb711cb72658d62d3c4ef8ebec0a35df7dd3b2471b83b0d",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_concrete_floor/worn_concrete_floor_nor_gl_1k.jpg"
+  },
+  "worn_corrugated_iron_diff.jpg": {
+    "bytes": 868207,
+    "sha256": "8980bec97815510c828cb6b3d840c05345eb44212e34c212c39ec54c0abecaa3",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_corrugated_iron/worn_corrugated_iron_diff_1k.jpg"
+  },
+  "worn_corrugated_iron_nor_gl.jpg": {
+    "bytes": 1032507,
+    "sha256": "e3972aa29ba1443f44f51a0fd5e5ca178cdbaf0b24b1af93d9e71c7b81c34d95",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_corrugated_iron/worn_corrugated_iron_nor_gl_1k.jpg"
+  },
+  "worn_plaster_wall_diff.jpg": {
+    "bytes": 750361,
+    "sha256": "f769bee35504ff713e89e89d2b64c1eb3c373dd184973ac8706310f19fd63efe",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_plaster_wall/worn_plaster_wall_diff_1k.jpg"
+  },
+  "worn_plaster_wall_nor_gl.jpg": {
+    "bytes": 680164,
+    "sha256": "5d1dc80a354fc7de3f0ada286176b56d50067c85c9f95140aadf7d5db15adee1",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_plaster_wall/worn_plaster_wall_nor_gl_1k.jpg"
+  }
+}
