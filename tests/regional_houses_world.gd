@@ -68,12 +68,15 @@ func run():
   if scene.preparing:quit(1);return
   scene.set_process(false);scene.set_physics_process(false)
   scene.select_quality(2)
+  scene.presenter.prediction.enabled=false
   for name in examples:
    var lot:Dictionary=examples[name]
    var p:Vector2=lot.position+lot.facing*(maxf(lot.footprint.x,lot.footprint.y)*.5+2.0)
-   for i in range(12):
+   for i in range(30):
     scene.presenter.sync_at(p,25)
+    if scene.presenter.presented.size()==scene.world.expected_chunks(p):break
     await process_frame
+   check(scene.presenter.presented.size()==scene.world.expected_chunks(p),"complete streamed neighborhood "+name)
    var local:Vector2=scene.presenter.origin.to_local(p)
    scene.player.position=Vector3(local.x,scene.presenter.field.height_at(p.x,p.y)+.15,local.y)
    scene.camera_visibility.clear()
