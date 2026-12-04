@@ -1,0 +1,23 @@
+name: Prepare coastal foliage textures
+on:
+  push:
+    branches: [art/coastal-leaf-textures]
+    paths: [tools/fetch_coastal_leaf_textures.py]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: python tools/fetch_coastal_leaf_textures.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coastal-photographs
+          path: botanical-assets/
+          retention-days: 7
