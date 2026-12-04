@@ -1,0 +1,30 @@
+name: Scene25 verified transfer
+on:
+  push:
+    branches: [art/scene25-story-transfer]
+    paths: [tools/scene25-tested.patch.b64]
+permissions:
+  contents: write
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply verified local patch
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base64 -d tools/scene25-tested.patch.b64 | gzip -d > /tmp/scene25.patch
+          git apply --check /tmp/scene25.patch
+          git apply /tmp/scene25.patch
+          cat <<'HASHES' | sha256sum -c -
+          9b78f73a201749f84215275cc4d264781846f5d2f15eb198ff6e434013cbe355  scripts/open_world/terrain/town_dressing.gd
+          655b6315e9e3ad149338a006234c38ada25ec82db80c506f44eee5e8e65eb4b0  scripts/open_world/terrain/evacuation_stories.gd
+          f6ff2a79f355a3daa761aa9867081a5d2d9918a75207771bdbeff6626878395a  tests/scene25_stories.gd
+          37aeca6758c8af94680a5f71f668b6bfd495d17355591bbe08a661abb2f7b5a2  tests/scene25_capture.gd
+          HASHES
+          git add scripts/open_world/terrain/town_dressing.gd scripts/open_world/terrain/evacuation_stories.gd tests/scene25_stories.gd tests/scene25_capture.gd
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Apply verified Scene 25 sources'
+          git push origin HEAD:refs/heads/art/scene25-story-transfer
