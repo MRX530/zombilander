@@ -14,15 +14,37 @@ def fetch(url,maxsize=100*1024*1024):
  if len(data)>maxsize:raise ValueError("budget exceeded")
  return data
 def acquire(asset,key):
- meta=json.loads(fetch("https://api.polyhaven.com/files/"+asset,2*1024*1024))
- files=meta[key]["1k"]
- entry=files.get("jpg") or files.get("png")
- if not entry:raise RuntimeError(str(files))
- data=fetch(entry["url"],20*1024*1024)
- assert len(data)==entry["size"] and hashlib.md5(data).hexdigest()==entry["md5"].lower()
- path=src/(asset+"_"+key+(".jpg" if "jpg" in files else ".png"))
- path.write_bytes(data)
- lock[path.name]={"url":entry["url"],"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)}
+ meta={}
+ try:meta=json.loads(fetch("https://api.polyhaven.com/files/"+asset,2*1024*1024))
+ except Exception as e:print("metadata",asset,e)
+ print("MAP_KEYS",asset,list(meta))
+ aliases=["diff","diffuse","albedo","color"] if key=="diff" else ["nor_gl","normal_gl","normal"]
+ entry=None
+ for alias in aliases:
+  maps=meta.get(alias,{}).get("1k",{})
+  entry=maps.get("jpg") or maps.get("png")
+  if entry:break
+ candidates=[]
+ if entry:candidates.append((entry["url"],entry))
+ for ext in ["jpg","png"]:
+  candidates.append(("https://dl.polyhaven.org/file/ph-assets/Textures/"+ext+"/1k/"+asset+"/"+asset+"_"+key+"_1k."+ext,None))
+ for url,e in candidates:
+  try:
+   data=fetch(url,20*1024*1024)
+   if e:assert len(data)==e["size"] and hashlib.md5(data).hexdigest()==e["md5"].lower()
+   import io
+   im=Image.open(io.BytesIO(data));im.verify()
+   path=src/(asset+"_"+key+"."+url.rsplit(".",1)[1])
+   path.write_bytes(data);lock[path.name]={"url":url,"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)}
+   return path
+  except Exception as ex:print("SOURCE_RETRY",url,str(ex))
+ # Use only existing verified CC0 repository maps; explicitly record fallback.
+ kind={"worn_plaster_wall":"plaster_worn","worn_corrugated_iron":"metal","worn_concrete_floor":"ground"}[asset]
+ name="albedo" if key=="diff" else "normal"
+ p=Path("assets/textures/terrain_cc0")/kind/(name+".jpg")
+ data=p.read_bytes();path=src/(asset+"_"+key+".jpg");path.write_bytes(data)
+ lock[path.name]={"fallback_repository_path":str(p),"sha256":hashlib.sha256(data).hexdigest(),"bytes":len(data)}
+ print("FALLBACK_CC0",asset,key,str(p))
  return path
 for asset in ["worn_plaster_wall","worn_corrugated_iron","worn_concrete_floor"]:
  for key in ["diff","nor_gl"]:

@@ -2,7 +2,7 @@ name: Build Dominican house geometry
 on:
   push:
     branches: [art/house-model-toolchain]
-    paths: [tools/build_house_model.py]
+    paths: [tools/build_house_model.py, tools/fetch_house_assets.py]
 permissions:
   contents: read
 jobs:
