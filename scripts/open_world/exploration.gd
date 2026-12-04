@@ -49,6 +49,9 @@ var exterior_position: Vector3
 # INT-C01: experimental same-world pilot. Other buildings retain the legacy path.
 const ContinuousCutaway = preload("res://scripts/open_world/survival/continuous_cutaway.gd")
 const CONTINUOUS_SITE = "building:-1:0:3"
+const CONTINUOUS_TILE_SITE = "building:-1:0:0"
+var continuous_site: String = ""
+var continuous_parked: Dictionary = {} # occupied, nearby homes awaiting the player
 @export var continuous_green_enabled: bool = true
 var continuous_home: Node3D
 var continuous_room: Node3D
@@ -387,6 +390,8 @@ func warm_stream_assets(graphical: bool) -> void:
 		anchor.free()
 
 func _exit_tree() -> void:
+	for context in continuous_parked.values(): context.portal.clear_bindings()
+	continuous_parked.clear()
 	if continuous_portal!=null:
 		continuous_portal.clear_bindings()
 		continuous_portal = null
@@ -566,7 +571,7 @@ func _physics_process(delta: float) -> void:
 	if not driving and continuous_crossed_inside():
 		activate_continuous_house()
 		return
-	if continuous_portal!=null:
+	if continuous_portal!=null or not continuous_parked.is_empty():
 		var portal_damage: float = step_continuous_portal(delta)
 		if portal_damage>0.0: survival.needs.zombie_wound(portal_damage)
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
@@ -721,8 +726,8 @@ func _physics_process(delta: float) -> void:
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		zombies.routes.begin_tick()
-		context["advanced_steer"] = continuous_portal.steer if continuous_portal!=null else zombies.routes.advance
-		if continuous_portal!=null: context["steer"] = continuous_portal.steer
+		context["advanced_steer"] = continuous_steer if continuous_portal!=null or not continuous_parked.is_empty() else zombies.routes.advance
+		if continuous_portal!=null or not continuous_parked.is_empty(): context["steer"] = continuous_steer
 		context["collective_ai"] = true
 		context["functional_jobs"] = true
 		context["cooperative_ai"] = true
@@ -916,7 +921,7 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 
 func transition_interior(entering: bool,pos: Vector2 = Vector2.ZERO) -> void:
 	if changing_interior: return
-	if entering and continuous_green_enabled and world_seed==194 and humans.supplies.entry_nearby(pos)==CONTINUOUS_SITE:
+	if entering and supports_continuous(humans.supplies.entry_nearby(pos)):
 		enter_interior(pos)
 		return
 	if not entering and continuous_active:
@@ -940,17 +945,22 @@ func operate_door(site: String,action: String,inside: bool) -> void:
 	if site.is_empty() or not humans.supplies.active.has(site):
 		survival.announce("Acércate a la puerta")
 		return
-	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room) and action=="door_toggle" and survival.interiors.door(site)=="open" and (continuous_room.blocks_close("entrance",player.position) or (continuous_portal!=null and continuous_portal.encounter.blocks_close(continuous_room,"entrance"))):
+	var door_room: Node3D = continuous_room if site==continuous_site else continuous_parked.get(site,{}).get("room")
+	var door_portal = continuous_portal if site==continuous_site else continuous_parked.get(site,{}).get("portal")
+	if is_instance_valid(door_room) and action=="door_toggle" and survival.interiors.door(site)=="open" and (door_room.blocks_close("entrance",player.position) or (door_portal!=null and door_portal.encounter.blocks_close(door_room,"entrance"))):
 		survival.announce("Aparta el cuerpo del paso")
 		return
 	if not survival.interiors.operate(site,action,inside):
 		survival.announce("La puerta no puede cambiar de estado")
 		return
 	var state: String = survival.interiors.door(site)
-	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room):
+	if site==continuous_site and is_instance_valid(continuous_room):
 		continuous_room.set_door(state)
 		continuous_room.show_reinforcement(survival.interiors.occupation.strength(site))
 		continuous_room.set_continuous_cutaway(continuous_active,continuous_near)
+	if is_instance_valid(door_room) and site!=continuous_site:
+		door_room.set_door(state)
+		door_room.show_reinforcement(survival.interiors.occupation.strength(site))
 	if inside:
 		interior.set_door(state)
 		interior.show_reinforcement(survival.interiors.occupation.strength(site))
@@ -977,9 +987,11 @@ func enter_interior(pos: Vector2) -> bool:
 			survival.announce("Entrada atrancada. Fuerza la puerta o busca otro edificio.")
 			return false
 	if survival.interiors.door(site)=="closed": operate_door(site,"door_toggle",false)
-	if continuous_green_enabled and world_seed==194 and site==CONTINUOUS_SITE:
-		prepare_continuous_house(pos)
-		if not is_instance_valid(continuous_room): return false
+	if supports_continuous(site):
+		prepare_continuous_house(pos,site)
+		if not is_instance_valid(continuous_room) or continuous_site!=site:
+			survival.announce("Interior aún ocupado o no disponible")
+			return false
 		survival.announce("Puerta abierta · camina hacia dentro")
 		return true
 	exterior_position = player.position
@@ -1031,70 +1043,150 @@ func enter_interior(pos: Vector2) -> bool:
 	refresh_interior_ui(interior.nearest(player.position,player),Vector2(entry.x,entry.y))
 	return true
 
-func prepare_continuous_house(pos: Vector2) -> void:
-	if not continuous_green_enabled or world_seed!=194: return
-	if continuous_portal!=null and (not is_instance_valid(continuous_room) or not continuous_room.is_inside_tree()):
-		# A streamed-out chunk must not retain active route or actor bindings.
+func supports_continuous(site: String) -> bool:
+	return continuous_green_enabled and world_seed==194 and site in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]
+
+func continuous_has_actors() -> bool:
+	return continuous_portal!=null and (not continuous_portal.encounter.reserved.is_empty() or not continuous_portal.encounter.survivors.reserved.is_empty() or (continuous_vertical_ai!=null and (not continuous_vertical_ai.reserved(false).is_empty() or not continuous_vertical_ai.reserved(true).is_empty())))
+
+func continuous_context() -> Dictionary:
+	return {"home":continuous_home,"room":continuous_room,"portal":continuous_portal,"cutaway":continuous_cutaway,"near":continuous_near,"upper":continuous_upper,"upper_encounter":continuous_upper_encounter,"vertical":continuous_vertical_ai,"stairs":continuous_stairs}
+
+func park_continuous_house() -> void:
+	# Keep the actual nodes and encounters attached: no release or actor relocation.
+	continuous_parked[continuous_site] = continuous_context()
+	continuous_home = null
+	continuous_room = null
+	continuous_portal = null
+	continuous_cutaway = {}
+	continuous_upper = null
+	continuous_upper_encounter = null
+	continuous_vertical_ai = null
+	continuous_stairs = null
+	continuous_site = ""
+
+func resume_continuous_house(site: String) -> void:
+	var context: Dictionary = continuous_parked[site]
+	continuous_parked.erase(site)
+	continuous_site = site
+	continuous_home = context.home
+	continuous_room = context.room
+	continuous_portal = context.portal
+	continuous_cutaway = context.cutaway
+	continuous_near = context.near
+	continuous_upper = context.upper
+	continuous_upper_encounter = context.upper_encounter
+	continuous_vertical_ai = context.vertical
+	continuous_stairs = context.stairs
+	continuous_room.set_door(survival.interiors.door(site))
+	continuous_room.show_reinforcement(survival.interiors.occupation.strength(site))
+
+func continuous_steer(p: Vector2,goal: Vector2,actor: Dictionary,amount: float,route_id: String = "") -> Vector2:
+	var portals: Array = []
+	if continuous_portal!=null: portals.append(continuous_portal)
+	for context in continuous_parked.values(): portals.append(context.portal)
+	for portal in portals:
+		if not is_instance_valid(portal.room): continue
+		var q: Vector2 = portal.local_at(goal)
+		if absf(q.x)<portal.room.room_width*0.5 and q.y>=-portal.edge and q.y<=portal.edge+1.8:
+			return portal.steer(p,goal,actor,amount,route_id)
+	return zombies.routes.advance(p,goal,actor,amount,route_id)
+
+func clean_parked_continuous() -> void:
+	for site in continuous_parked.keys():
+		var context: Dictionary = continuous_parked[site]
+		if is_instance_valid(context.room) and context.room.is_inside_tree(): continue
+		context.portal.encounter.release(world,Vector2.INF,humans)
+		if context.vertical!=null: context.upper_encounter.release(world,Vector2.INF,humans)
+		context.portal.clear_bindings()
+		if is_instance_valid(context.home): context.home.remove_meta("continuous_pilot")
+		ContinuousCutaway.restore(context.cutaway.get("originals",{}))
+		if is_instance_valid(context.room): context.room.queue_free()
+		continuous_parked.erase(site)
+
+func release_continuous_house() -> void:
+	if continuous_portal!=null:
 		continuous_portal.encounter.release(world,Vector2.INF,humans)
 		if continuous_vertical_ai!=null:
 			continuous_upper_encounter.release(world,Vector2.INF,humans)
-			continuous_vertical_ai = null
 		continuous_portal.clear_bindings()
-		continuous_portal = null
-		if is_instance_valid(continuous_home): continuous_home.remove_meta("continuous_pilot")
-		ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
-		continuous_cutaway.clear()
-		if is_instance_valid(continuous_room): continuous_room.queue_free()
-		continuous_room = null
-		continuous_home = null
-	if not humans.supplies.active.has(CONTINUOUS_SITE): return
-	var data: Dictionary = humans.supplies.active[CONTINUOUS_SITE]
-	var distance: float = pos.distance_to(data.position)
+	continuous_portal = null
+	continuous_vertical_ai = null
+	continuous_upper_encounter = null
+	continuous_upper = null
+	continuous_stairs = null
+	if is_instance_valid(continuous_home): continuous_home.remove_meta("continuous_pilot")
+	ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
+	continuous_cutaway.clear()
+	if is_instance_valid(continuous_room): continuous_room.queue_free()
+	continuous_room = null
+	continuous_home = null
+	continuous_site = ""
+
+func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
+	if not continuous_green_enabled or world_seed!=194: return
+	clean_parked_continuous()
+	if continuous_portal!=null and (not is_instance_valid(continuous_room) or not continuous_room.is_inside_tree()):
+		release_continuous_house()
+	if continuous_active: return
+	var selected: String = ""
+	var nearest: float = 9.0
+	for candidate in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]:
+		if not humans.supplies.active.has(candidate): continue
+		var info: Dictionary = humans.supplies.active[candidate]
+		if not presenter.presented.has(info.cell): continue
+		var distance: float = pos.distance_to(info.position)
+		if candidate==requested and distance<9.0:
+			selected = candidate
+			break
+		if distance<nearest:
+			selected = candidate
+			nearest = distance
 	if is_instance_valid(continuous_room):
-		if not continuous_active and (not presenter.presented.has(data.cell) or (distance>13.0 and (continuous_portal==null or (continuous_portal.encounter.reserved.is_empty() and continuous_portal.encounter.survivors.reserved.is_empty() and (continuous_vertical_ai==null or (continuous_vertical_ai.reserved(false).is_empty() and continuous_vertical_ai.reserved(true).is_empty())))))):
-			if continuous_portal!=null:
-				continuous_portal.encounter.release(world,Vector2.INF,humans)
-				if continuous_vertical_ai!=null:
-					continuous_upper_encounter.release(world,Vector2.INF,humans)
-					continuous_vertical_ai = null
-				continuous_portal.clear_bindings()
-				continuous_portal = null
-			continuous_home.remove_meta("continuous_pilot")
-			ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
-			continuous_cutaway.clear()
-			continuous_room.queue_free()
-			continuous_room = null
-			continuous_home = null
+		var current: Dictionary = humans.supplies.active.get(continuous_site,{})
+		var unavailable: bool = current.is_empty() or not presenter.presented.has(current.get("cell"))
+		var distance: float = pos.distance_to(current.position) if not current.is_empty() else INF
+		var switching: bool = not selected.is_empty() and selected!=continuous_site and (selected==requested or nearest+1.5<distance)
+		if unavailable or (distance>13.0 and not continuous_has_actors()):
+			release_continuous_house()
+		elif switching:
+			if continuous_has_actors(): park_continuous_house()
+			else: release_continuous_house()
+		else: return
+	if selected.is_empty(): return
+	if continuous_parked.has(selected):
+		resume_continuous_house(selected)
 		return
-	if distance>9.0: return
+	var data: Dictionary = humans.supplies.active[selected]
 	var chunk: Node3D = presenter.presented.get(data.cell)
 	if not is_instance_valid(chunk): return
 	for child in chunk.get_children():
-		if child.get_meta("building_id","")==CONTINUOUS_SITE and child.has_node("CasaModelo"):
+		if child.get_meta("building_id","")==selected and (child.has_node("CasaModelo") or child.has_node("CasaTejas")):
 			continuous_home = child
 			break
 	if not is_instance_valid(continuous_home): return
+	continuous_site = selected
 	camera_visibility.clear()
 	continuous_home.set_meta("continuous_pilot",true)
 	continuous_room = Interior.new()
 	continuous_room.name = "ContinuousGroundFloor"
 	continuous_home.add_child(continuous_room)
-	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,CONTINUOUS_SITE,world_seed,0,data.architecture,false)
-	restore_interior_room(continuous_room,0,data,CONTINUOUS_SITE)
+	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,continuous_site,world_seed,0,data.architecture,false)
+	restore_interior_room(continuous_room,0,data,continuous_site)
 	continuous_near=continuous_home.global_basis.inverse()*camera.global_basis.z
 	continuous_cutaway=ContinuousCutaway.build(continuous_home,continuous_room,continuous_near)
 	continuous_room.set_continuous_cutaway(false,continuous_near)
 	install_continuous_approach()
 	continuous_portal = ContinuousPortal.new()
 	continuous_portal.setup(continuous_room,presenter,zombies.routes.advance)
-	if continuous_vertical_enabled:
+	if continuous_vertical_enabled and continuous_site==CONTINUOUS_SITE:
 		continuous_upper = Interior.new()
 		continuous_upper.name = "ContinuousUpperFloor"
 		continuous_room.add_child(continuous_upper)
 		var profile: Dictionary = data.architecture.duplicate()
 		profile["stair_opening"] = ContinuousStairs.HOLE
-		continuous_upper.setup_architecture(Vector3(0,ContinuousStairs.RISE,0),data.interior_kind,CONTINUOUS_SITE,world_seed,1,profile,false)
-		continuous_upper_encounter = restore_interior_room(continuous_upper,1,data,CONTINUOUS_SITE).encounter
+		continuous_upper.setup_architecture(Vector3(0,ContinuousStairs.RISE,0),data.interior_kind,continuous_site,world_seed,1,profile,false)
+		continuous_upper_encounter = restore_interior_room(continuous_upper,1,data,continuous_site).encounter
 		continuous_stairs = ContinuousStairs.new()
 		continuous_stairs.name = "ContinuousStairs"
 		continuous_room.add_child(continuous_stairs)
@@ -1105,23 +1197,41 @@ func prepare_continuous_house(pos: Vector2) -> void:
 		continuous_vertical_ai.setup(continuous_room,continuous_upper,continuous_portal.encounter,continuous_upper_encounter,continuous_stairs,player)
 
 
-func step_continuous_portal(delta: float) -> float:
+func step_current_continuous_portal(delta: float) -> float:
+	if continuous_portal==null or not is_instance_valid(continuous_room): return 0.0
 	var q: Vector3 = continuous_room.to_local(player.position)
 	var isolated: bool = continuous_active and is_instance_valid(continuous_stairs) and (interior_floor==1 or continuous_stairs.on_stair(q))
 	var target: Vector2 = Vector2(q.x,q.z) if not isolated else Vector2(0,-continuous_room.room_depth-8.0)
-	var damage: float = continuous_portal.step(world,humans,CONTINUOUS_SITE,target,delta)
+	var damage: float = continuous_portal.step(world,humans,continuous_site,target,delta,reserved_on_floors(false),reserved_on_floors(true),not isolated)
 	if isolated: damage = 0.0
 	if continuous_vertical_ai!=null and is_instance_valid(continuous_stairs):
 		var upper_target: Vector2 = Vector2(q.x,q.z) if continuous_active and interior_floor==1 else Vector2(0,-continuous_room.room_depth-8.0)
 		var upper_damage: float = continuous_upper_encounter.step(world,continuous_upper,upper_target,delta,humans)
-		continuous_upper_encounter.survivors.step(humans,world,continuous_upper,continuous_upper_encounter,CONTINUOUS_SITE,upper_target,delta)
+		continuous_upper_encounter.survivors.step(humans,world,continuous_upper,continuous_upper_encounter,continuous_site,upper_target,delta)
 		if continuous_active and interior_floor==1: damage += upper_damage
 		damage += continuous_vertical_ai.step(world,humans,q,interior_floor if continuous_active else 0,delta)
-	for id in continuous_portal.encounter.reserved:
+	return damage
+
+func step_continuous_portal(delta: float) -> float:
+	var damage: float = step_current_continuous_portal(delta)
+	# Other occupied homes keep their own simulation and identities while the
+	# player visits this home. Actor reservations are global across both portals.
+	clean_parked_continuous()
+	for site in continuous_parked:
+		var context: Dictionary = continuous_parked[site]
+		var other = context.portal
+		var local: Vector3 = context.room.to_local(player.position)
+		damage += other.step(world,humans,site,Vector2(local.x,local.z),delta,reserved_on_floors(false),reserved_on_floors(true))
+		if context.vertical!=null:
+			var remote: Vector2 = Vector2(local.x,local.z)
+			context.upper_encounter.step(world,context.upper,remote,delta,humans)
+			context.upper_encounter.survivors.step(humans,world,context.upper,context.upper_encounter,site,remote,delta)
+			context.vertical.step(world,humans,local,0,delta)
+	for id in reserved_on_floors(false):
 		if zombies.actors.has(id):
 			zombies.recycle(zombies.actors[id])
 			zombies.actors.erase(id)
-	for id in continuous_portal.encounter.survivors.reserved:
+	for id in reserved_on_floors(true):
 		if human_visuals.actors.has(id):
 			var node: Node3D = human_visuals.actors[id]
 			node.hide()
@@ -1171,10 +1281,7 @@ func continuous_crossed_inside() -> bool:
 func set_continuous_shell(active: bool) -> void:
 	if active:
 		continuous_shell.clear()
-		var model: Node3D = continuous_home.get_node("CasaModelo")
-		var nodes: Array[Node3D] = [model.get_node("Architecture")]
-		for node in model.get_node("PropertyAbandonment").get_children():
-			if node is Node3D and (str(node.name).begins_with("Roof") or str(node.name) in ["DamagedGallery","WindowRecess","GlassShards","BoardedWindow","Hardware"]): nodes.append(node)
+		var nodes: Array[Node3D] = ContinuousCutaway.shell_nodes(continuous_home)
 		for node in nodes:
 			continuous_shell[node] = node.visible
 			node.hide()
@@ -1189,7 +1296,7 @@ func activate_continuous_house() -> void:
 	if not continuous_crossed_inside(): return
 	continuous_active = true
 	interior = continuous_room
-	interior_site = CONTINUOUS_SITE
+	interior_site = continuous_site
 	interior_floor = 0
 	building_levels.assign([0,1] if is_instance_valid(continuous_stairs) else [0])
 	interior_encounter = continuous_portal.encounter
@@ -1267,6 +1374,9 @@ func reserved_on_floors(human: bool) -> Dictionary:
 	var result: Dictionary = {}
 	if continuous_portal!=null: result.merge(continuous_portal.encounter.survivors.reserved if human else continuous_portal.encounter.reserved)
 	if continuous_vertical_ai!=null and is_instance_valid(continuous_stairs): result.merge(continuous_vertical_ai.reserved(human))
+	for context in continuous_parked.values():
+		result.merge(context.portal.encounter.survivors.reserved if human else context.portal.encounter.reserved)
+		if context.vertical!=null: result.merge(context.vertical.reserved(human))
 	for entry in floor_cache.values():
 		var encounter: InteriorEncounter = entry.encounter
 		result.merge(encounter.survivors.reserved if human else encounter.reserved)
@@ -1498,8 +1608,8 @@ func step_interior(delta: float) -> void:
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
 		zombies.routes.begin_tick()
-		context["advanced_steer"] = continuous_portal.steer if continuous_portal!=null else zombies.routes.advance
-		if continuous_portal!=null: context["steer"] = continuous_portal.steer
+		context["advanced_steer"] = continuous_steer if continuous_portal!=null or not continuous_parked.is_empty() else zombies.routes.advance
+		if continuous_portal!=null or not continuous_parked.is_empty(): context["steer"] = continuous_steer
 		humans.step(world,presenter.presented,context,step)
 		context["humans"] = humans.targets(context["interior_humans"])
 		world.step(step,context)

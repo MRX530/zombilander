@@ -61,13 +61,13 @@ func clear_bindings() -> void:
 func eligible(p: Vector2,player: Vector2) -> bool:
 	return p.y>=edge+0.32 and p.y<=edge+1.50 and encounter.routes.free_point(p) and not encounter.occupied(p,0.55) and not encounter.survivors.occupied(p,0.55) and p.distance_to(player)>0.60
 
-func admit(world,humans,site: String,player: Vector2) -> void:
+func admit(world,humans,site: String,player: Vector2,excluded_z: Dictionary={},excluded_h: Dictionary={}) -> void:
 	if room.entrance_state not in ["open","broken"]: return
 	var cell: Vector2i = Grid.cell_at(world_at(exit))
 	if world.active.has(cell):
 		for id in world.active[cell].zombies:
 			if encounter.members.size()+(upper_encounter.members.size() if upper_encounter!=null else 0)>=Encounter.LIMIT: break
-			if encounter.reserved.has(id) or (upper_encounter!=null and upper_encounter.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
+			if excluded_z.has(id) or encounter.reserved.has(id) or (upper_encounter!=null and upper_encounter.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 			var z: Dictionary = world.active[cell].zombies[id]
 			var p: Vector2 = local_at(z.position)
 			if not eligible(p,player) or (float(z.get("memory",0.0))<=0.0 and not world.noise.audible_at(z.position)): continue
@@ -78,7 +78,7 @@ func admit(world,humans,site: String,player: Vector2) -> void:
 				member.memory = 5.0
 	for id in humans.active:
 		if encounter.survivors.members.size()+(upper_encounter.survivors.members.size() if upper_encounter!=null else 0)>=2: break
-		if encounter.survivors.reserved.has(id) or (upper_encounter!=null and upper_encounter.survivors.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
+		if excluded_h.has(id) or encounter.survivors.reserved.has(id) or (upper_encounter!=null and upper_encounter.survivors.reserved.has(id)) or float(retry.get(id,0.0))>clock: continue
 		var h: Dictionary = humans.active[id]
 		if float(h.hp)<=0.0 or not str(h.get("sheltered_site","")).is_empty(): continue
 		var p: Vector2 = local_at(h.position)
@@ -87,7 +87,7 @@ func admit(world,humans,site: String,player: Vector2) -> void:
 		if h.task!="flee" and not (h.task=="scavenge" and (plan.get("site","")==site or h.goal.distance_to(world_at(exit))<2.0)) and not (h.task in ["return_home","rest"] and h.home.distance_to(world_at(exit))<2.0): continue
 		encounter.survivors.attach(humans,room,id,p,false)
 
-func step(world,humans,site: String,player: Vector2,delta: float) -> float:
+func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dictionary={},excluded_h: Dictionary={},allow_exit: bool=true) -> float:
 	clock += delta
 	scan -= delta
 	encounter.routes.update(room)
@@ -95,16 +95,17 @@ func step(world,humans,site: String,player: Vector2,delta: float) -> float:
 		scan = 0.10
 		for id in retry.keys():
 			if float(retry[id])<=clock: retry.erase(id)
-		admit(world,humans,site,player)
+		admit(world,humans,site,player,excluded_z,excluded_h)
 	# Pursuit beyond the lane uses a route goal, never an attack target.
-	encounter.portal_exit_goal = exit if player.y>exit.y+0.6 and room.entrance_state in ["open","broken"] else Vector2.INF
+	var player_outside: bool = allow_exit and (player.y>exit.y+0.6 or player.y< -edge or absf(player.x)>room.room_width*0.5)
+	encounter.portal_exit_goal = exit if player_outside and room.entrance_state in ["open","broken"] else Vector2.INF
 	var damage: float = encounter.step(world,room,player,delta,humans)
 	encounter.survivors.step(humans,world,room,encounter,site,player,delta)
 	for id in encounter.members.keys():
 		var member: Dictionary = encounter.members[id]
 		if member.get("vertical_managed",false) or member.get("vertical_engaged",false): continue
 		var p: Vector2 = member.position
-		if p.y<edge+1.12 or player.y<=edge or not member.last_player: continue
+		if p.y<edge+1.12 or not player_outside or not member.last_player: continue
 		if room.entrance_state not in ["open","broken"]: continue
 		if not world.active.has(member.cell) or not world.active[member.cell].zombies.has(id): continue
 		var at: Vector2 = world_at(p)

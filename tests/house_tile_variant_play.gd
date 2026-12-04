@@ -13,6 +13,8 @@ func run():
 	Tile.enabled=true
 	var scene=load("res://scenes/open_world_exploration.tscn").instantiate()
 	scene.world_seed=194
+	# Legacy compatibility probe; continuous navigation has its own physical tests.
+	scene.continuous_green_enabled=false
 	root.add_child(scene)
 	var start:int=Time.get_ticks_msec()
 	while scene.preparing and Time.get_ticks_msec()-start<90000:await process_frame
