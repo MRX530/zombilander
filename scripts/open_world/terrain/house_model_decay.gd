@@ -1,6 +1,7 @@
 extends Node3D
 ## Authored abandonment pass, exclusively on the green house. All dimensions
 ## are local metres; deterministic detail is batched by material.
+const FinishAtlas = preload("res://scripts/open_world/terrain/house_model_finish.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Grass = preload("res://scripts/open_world/terrain/natural_grass.gd")
 const Weather = preload("res://shaders/house_model_weathering.gdshader")
@@ -47,6 +48,10 @@ func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3, c
 		st.set_color(color)
 		var uv := Vector2(v.x,v.z) if absf(normal.y)>0.5 else (Vector2(v.z,v.y) if absf(normal.x)>0.5 else Vector2(v.x,v.y))
 		st.set_uv(uv*1.6)
+		# Separate non-repeating gallery charts for upper and lower sheet faces.
+		var chart: int=5 if normal.y>=0.0 else 6
+		var uv2:=Vector2((v.z+2.15)/4.3,(v.x+4.5)/1.65).clamp(Vector2.ZERO,Vector2.ONE)
+		st.set_uv2((uv2*751.0+Vector2(8,8)+Vector2(chart%3,floori(float(chart)/3.0))*768.0)/2304.0)
 		st.add_vertex(v)
 
 func quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,n: Vector3,tint: Color) -> void:
@@ -223,14 +228,11 @@ func zinc_finish(architecture: Node3D) -> void:
 				quad(st,a+down,d+down,c+down,b+down,-normal,Color("#b8b6a9"))
 				if j==2 or (torn and i>17 and j==1):quad(st,b,c,c+down,b+down,Vector3.LEFT,Color("#9d8b75"))
 				if i==0 or i==n-1:quad(st,a,b,b+down,a+down,Vector3.FORWARD if i==0 else Vector3.BACK,Color.WHITE)
-	opaque_zinc=ShaderMaterial.new();opaque_zinc.shader=Weather
-	opaque_zinc.set_shader_parameter("photograph",load("res://assets/models/house_model/zinc.jpg"))
-	opaque_zinc.set_shader_parameter("detail_normal",load("res://assets/models/house_model/zinc_normal.jpg"))
-	opaque_zinc.set_shader_parameter("paint",Color("#78786b"));opaque_zinc.set_shader_parameter("mode",3.0)
+	opaque_zinc=FinishAtlas.baked()
 	var transparent_shader := Shader.new()
-	transparent_shader.code=Weather.code.replace("SPECULAR=0.16;","SPECULAR=0.16; ALPHA=0.47;")
-	faded_zinc=ShaderMaterial.new();faded_zinc.shader=transparent_shader
-	for key in ["photograph","detail_normal","paint","mode"]: faded_zinc.set_shader_parameter(key,opaque_zinc.get_shader_parameter(key))
+	transparent_shader.code=opaque_zinc.shader.code.replace("SPECULAR=0.16;","SPECULAR=0.16; ALPHA=0.47;")
+	faded_zinc=opaque_zinc.duplicate() as ShaderMaterial
+	faded_zinc.shader=transparent_shader
 	panels=MeshInstance3D.new();panels.name="DamagedGallery";panels.mesh=st.commit();panels.material_override=opaque_zinc
 	add_child(panels)
 
@@ -256,7 +258,6 @@ func roof() -> void:
 	var leaves:=batch("RoofLitter",plain("leaves",Color.WHITE))
 	var stone:=batch("RoofDebris",plain("concrete",Color("#b0a28a"),"res://assets/models/house_model/concrete.jpg"))
 	var metal:=batch("RoofPipes",plain("pipe",Color("#8a7962")))
-	var cracks:=batch("RoofCracks",plain("cracks",Color("#3a3c33")))
 	for cluster in [Vector2(2.45,-3.48),Vector2(2.7,-0.8),Vector2(-2.51,3.10),Vector2(-0.2,-3.60),Vector2(-2.46,-1.45),Vector2(-1.34,3.64)]:
 		for i in range(110):
 			var p:=Vector3(clampf(cluster.x+rng.randfn(0.0,0.25),-2.78,2.78),2.886+rng.randf_range(0.0,0.017),clampf(cluster.y+rng.randfn(0.0,0.43),-3.78,3.78))
@@ -279,10 +280,10 @@ func roof() -> void:
 			var q:Vector2=p+Vector2(rng.randf_range(-.18,.18),rng.randf_range(-.32,-.12))
 			if absf(q.x)>2.86 or absf(q.y)>3.8:break
 			var a:=Vector3(p.x,2.876,p.y);var b:=Vector3(q.x,2.876,q.y);var s:Vector3=(b-a).cross(Vector3.UP).normalized()*rng.randf_range(.009,.017)
-			quad(cracks,a-s,b-s,b+s,a+s,Vector3.UP,Color.WHITE)
+			# Fracture is baked into albedo and normal atlas; preserve RNG sequence.
 			if i%4==2:
 				var e:=b+Vector3(rng.randf_range(.16,.38),0,-.18)
-				quad(cracks,b-s*.55,e-s*.25,e+s*.25,b+s*.55,Vector3.UP,Color.WHITE)
+				pass
 			p=q
 	var route: Array[Vector3]=[Vector3(-1.78,2.98,-3.67),Vector3(-1.78,3.04,-3.58),Vector3(-0.65,3.04,-3.58),Vector3(-0.65,3.04,-2.9),Vector3(1.7,3.04,-2.9),Vector3(1.7,3.39,-2.9)]
 	for i in range(route.size()-1):rod(metal,route[i],route[i+1],0.036,Color.WHITE,10)

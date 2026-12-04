@@ -4,7 +4,18 @@ const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Realistic = preload("res://scripts/open_world/terrain/realistic_assets.gd")
 const ROOT = "res://assets/models/house_model/"
 const Weather = preload("res://shaders/house_model_weathering.gdshader")
+const Atlas = preload("res://shaders/house_exterior_atlas.gdshader")
 static var finishes: Dictionary = {}
+
+static func baked(tint: Color = Color.WHITE, neutralize: float = 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader=Atlas
+	m.set_shader_parameter("exterior_albedo",load(ROOT+"baked/exterior_albedo.jpg"))
+	m.set_shader_parameter("exterior_normal",load(ROOT+"baked/exterior_normal.png"))
+	m.set_shader_parameter("exterior_ao",load(ROOT+"baked/exterior_ao.png"))
+	m.set_shader_parameter("material_tint",tint)
+	m.set_shader_parameter("neutralize",neutralize)
+	return m
 static var crown_mesh: ArrayMesh
 static var pottery: Dictionary = {}
 
@@ -27,15 +38,15 @@ static func architecture(model: Node3D) -> void:
 			var key: String = source.resource_name
 			var replacement: Material
 			if key.begins_with("01_"):
-				replacement = material(key,"wall","wall_normal",Color("#6c8273"),0.0)
+				replacement = baked()
 			elif key.begins_with("02_"):
-				replacement = material(key,"wall_warm","wall_normal",Color("#828475"),0.0)
+				replacement = baked(Color("#eee4ce"),0.75)
 			elif key.begins_with("03_"):
-				replacement = material(key,"cream","wall_normal",Color("#8b8d7e"),0.0)
+				replacement = baked(Color.WHITE,0.95)
 			elif key.begins_with("04_"):
-				replacement = material(key,"plinth","wall_normal",Color("#747c68"),1.0)
+				replacement = baked(Color("#e6e3d1"),0.86)
 			elif key.begins_with("05_"):
-				replacement = material(key,"concrete","concrete_normal",Color("#706d60"),2.0)
+				replacement = baked()
 			elif key.begins_with("09_"):
 				replacement = material(key,"zinc","zinc_normal",Color("#57594f"),5.0)
 			elif key.begins_with("12_") and source is StandardMaterial3D:

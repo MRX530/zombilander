@@ -1,6 +1,6 @@
 [gd_scene load_steps=13 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/models/house_model/casa_modelo.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/house_model/baked/casa_modelo_uv.glb" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/house_model/tree_hero.glb" id="2"]
 [ext_resource type="PackedScene" path="res://assets/models/realistic_cc0/painted_wooden_chair_02/model.gltf" id="3"]
 [ext_resource type="PackedScene" path="res://assets/models/scene14_cc0/fern_02/model.gltf" id="4"]

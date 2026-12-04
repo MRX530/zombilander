@@ -43,7 +43,7 @@ void fragment() {
  } else if(mode>3.5) {
   float vertical=clamp(pos.y+0.5,0.0,1.0);
   float splatter=fbm(UV*vec2(17.0,11.0));
-  base=mix(base,vec3(0.095,0.083,0.052),0.33+(1.0-vertical)*0.29+splatter*0.17);
+  base=mix(base,vec3(0.095,0.083,0.052),0.13+(1.0-vertical)*0.19+splatter*0.10);
   base*=mix(0.81,1.09,noise2(UV*28.0));
  } else if(mode>2.5) {
   float band=fbm(vec2(pos.z*3.1,pos.x*1.1));
