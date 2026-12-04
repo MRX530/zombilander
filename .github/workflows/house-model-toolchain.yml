@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           mkdir -p snapshot
-          git archive HEAD^ -o snapshot/project.zip
+          git archive HEAD -o snapshot/project.zip . ':!.github/workflows/house-model-toolchain.yml'
       - uses: actions/upload-artifact@v4
         with:
           name: exact-project-base
