@@ -41,7 +41,7 @@ void fragment() {
 	land *= mix(0.87,1.08,soil.b);
 	float worn_edge = (soil.r-0.5)*0.48+(meso.g-0.5)*0.48;
 	float paved = 1.0-smoothstep(2.96+worn_edge-aa,3.04+worn_edge+aa,distance_to_road);
-	float shoulder = (1.0-smoothstep(3.02,4.43+(macro.g-0.5)*0.65,distance_to_road))*0.73;
+	float shoulder = (1.0-smoothstep(3.02,4.43+(macro.g-0.5)*0.65+(drift.r-0.5)*0.85,distance_to_road))*0.73;
 	vec3 gravel = gravel_tint.rgb*mix(0.63,1.14,soil.r);
 	float crack = (1.0-asphalt.b)*smoothstep(0.38,0.70,macro.r);
 	vec3 tarmac = asphalt_tint.rgb*mix(0.72,1.05,soil.g)*mix(0.86,1.10,macro.r);
@@ -132,7 +132,11 @@ void fragment() {
 	// Roots and moss follow cracks and ragged edges, not the entire lane.
 	float moss = max(fractures*0.70,broken_shoulder*damage)*smoothstep(0.40,0.67,meso.g*0.65+soil.g*0.35);
 	tarmac = mix(tarmac,vec3(0.18,0.23,0.11)*mix(0.75,1.24,soil.g),moss*0.82);
-	ALBEDO = mix(mix(land,gravel,shoulder),tarmac,paved)*mix(1.0,0.77,wetness);
-	ROUGHNESS = mix(dry_roughness,mix(0.86,0.49,paved),wetness);
+	// Damp ruts and irregular soil/grass incursions rather than a uniform wet coat.
+	float pooled = smoothstep(0.48,0.72,meso.g*0.60+soil.r*0.40)*paved*wetness;
+	float verge = shoulder*smoothstep(3.22,4.35,distance_to_road)*smoothstep(0.38,0.66,drift.g*0.55+soil.g*0.45);
+	vec3 ground = mix(mix(land,gravel,shoulder),land,verge*0.84);
+	ALBEDO = mix(ground,tarmac,paved)*mix(1.0,0.77,wetness)*(1.0-pooled*0.16);
+	ROUGHNESS = mix(mix(dry_roughness,mix(0.86,0.49,paved),wetness),0.29,pooled*0.62);
 	SPECULAR = 0.22;
 }

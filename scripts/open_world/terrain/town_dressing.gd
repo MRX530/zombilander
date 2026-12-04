@@ -3,6 +3,7 @@ const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd
 const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const StreetDecay = preload("res://scripts/open_world/terrain/street_decay.gd")
 const StreetWear = preload("res://scripts/open_world/terrain/street_wear.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const ResidentialYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
@@ -85,6 +86,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		surface(chunk,field,origin,area,Color("#928a78"),0.058)
 	ResidentialYards.decorate(chunk,cell,data,field,roads)
 	StreetWear.decorate(chunk,cell,data,field,roads)
+	StreetDecay.decorate(chunk,cell,field,roads)
 	plant_trees(chunk,cell,data,field,roads)
 	plant_street_props(chunk,cell,data,field,roads)
 	if ReferenceBlock.enabled(cell):
@@ -356,13 +358,16 @@ static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,cell: Vector2i) -
 	for segment in segments:
 		if not segment.curb: continue
 		var p: Array = segment.points
-		var a: Vector2 = p[0].lerp(p[2],0.012)
-		var b: Vector2 = p[2].lerp(p[0],0.012)
+		var wear: float = float(posmod(hash([field.world_seed,p[0],0x24]),100))/100.0
+		var inset: float = 0.10 if wear>0.83 else 0.012
+		var top: float = 0.090 if wear>0.83 else 0.12
+		var a: Vector2 = p[0].lerp(p[2],inset)
+		var b: Vector2 = p[2].lerp(p[0],inset)
 		var u: Vector2 = (p[1]-p[0]).normalized()
 		var v: Vector2 = (p[3]-p[2]).normalized()
-		paving_quad(curb,field,origin,[a,a+u*0.18,b,b+v*0.18],0.12)
+		paving_quad(curb,field,origin,[a,a+u*0.18,b,b+v*0.18],top)
 		var normal := -Vector3(u.x,0,u.y)
-		var face: Array[Vector3] = [paving_at(a,field,origin,0.012),paving_at(b,field,origin,0.012),paving_at(a,field,origin,0.12),paving_at(b,field,origin,0.12)]
+		var face: Array[Vector3] = [paving_at(a,field,origin,0.012),paving_at(b,field,origin,0.012),paving_at(a,field,origin,top),paving_at(b,field,origin,top)]
 		var order: Array = [0,1,2,1,3,2] if (face[1]-face[0]).cross(face[2]-face[0]).dot(normal)<0 else [0,2,1,1,2,3]
 		for j in order:
 			curb.surface_set_normal(normal)
