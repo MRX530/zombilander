@@ -4,7 +4,8 @@ extends RefCounted
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Stairs = preload("res://scripts/open_world/survival/continuous_stairs.gd")
 const KEY = "continuous_residency"
-const SITES = ["building:-1:0:3","building:-1:0:0"]
+const SITES = ["building:-1:0:3","building:-1:0:0","building:-2:0:0"]
+const VERTICAL_SITES = ["building:-1:0:3","building:-2:0:0"]
 const DISTANCE: float = 26.0
 const Z_FIELDS = ["facing","last_seen","memory","mode","search_cursor","search_bias","search_goal","wait","last_player"]
 const H_FIELDS = ["facing","goal","mode","resource","slot","elapsed","looted","resident","home","visited_upper","no_supply"]
@@ -13,10 +14,10 @@ var sleeping: Dictionary = {}
 static func valid(r,seed_value: int) -> bool:
 	if not r is Dictionary or seed_value!=194 or r.get("site") not in SITES: return false
 	if not r.get("human") is bool or not r.get("cell") is Vector2i or not r.get("floor") is int or r.floor not in [0,1]: return false
-	if r.floor==1 and r.site!=SITES[0]: return false
+	if r.floor==1 and r.site not in VERTICAL_SITES: return false
 	if not r.get("position") is Vector2 or not r.position.is_finite() or absf(r.position.x)>5.0 or absf(r.position.y)>6.5: return false
 	if not r.get("state") is Dictionary or not r.get("ramp") is bool: return false
-	if r.ramp and (r.site!=SITES[0] or absf(r.position.x-Stairs.X)>0.10 or r.position.y< -2.31 or r.position.y>3.36): return false
+	if r.ramp and (r.site not in VERTICAL_SITES or absf(r.position.x-Stairs.X)>0.10 or r.position.y< -2.31 or r.position.y>3.36): return false
 	if not (r.get("height") is float or r.get("height") is int) or not is_finite(float(r.height)) or float(r.height)<-1.0 or float(r.height)>Stairs.RISE+0.01: return false
 	for k in r.state:
 		if k not in (H_FIELDS if r.human else Z_FIELDS): return false

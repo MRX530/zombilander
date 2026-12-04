@@ -43,7 +43,7 @@ func build(upper_room: Node3D) -> void:
 	# that one collider only while the experimental two-storey deck is present.
 	var home: Node3D = get_parent().get_parent()
 	for child in home.get_node("SolidVolumes").get_children():
-		if child is CollisionShape3D and child.shape is BoxShape3D and is_equal_approx(child.shape.size.y,0.14) and is_equal_approx(child.shape.size.x,6.0) and is_equal_approx(child.shape.size.z,8.0):
+		if child is CollisionShape3D and child.shape is BoxShape3D and is_equal_approx(child.shape.size.y,0.14) and is_equal_approx(child.shape.size.x,home.dimensions.x) and is_equal_approx(child.shape.size.z,home.dimensions.z):
 			original_ceiling = child
 			original_disabled = child.disabled
 			child.set_deferred("disabled",true)

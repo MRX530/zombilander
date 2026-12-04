@@ -10,7 +10,9 @@ const TILE_ROOF := ["ClayTiles","HipRidgeCaps","RoofFascia","TerracottaGutter","
 
 static func shell_nodes(home: Node3D) -> Array[Node3D]:
  var nodes: Array[Node3D]=[]
- if home.has_node("CasaTejas"):
+ if home.has_node("CasaDosPlantas"):
+  nodes.append(home.get_node("CasaDosPlantas"))
+ elif home.has_node("CasaTejas"):
   var tile=home.get_node("CasaTejas")
   for node in tile.get_children():
    if node is MeshInstance3D and str(node.name) in TILE_WALLS+TILE_ROOF: nodes.append(node)
@@ -62,6 +64,7 @@ static func apply_mesh(node: MeshInstance3D,mesh: Mesh,overrides:Array) -> void:
   if overrides[i]!=null: node.set_surface_override_material(i,overrides[i])
 
 static func build(home:Node3D,room:Node3D,near:Vector3) -> Dictionary:
+ if home.has_node("CasaDosPlantas"): return build_two_storey(home,room,near)
  var tile:bool=home.has_node("CasaTejas")
  var meshes:Array[Node]=[]
  if tile:
@@ -96,6 +99,35 @@ static func build(home:Node3D,room:Node3D,near:Vector3) -> Dictionary:
  cutaway.hide()
  return {"node":cutaway,"originals":originals,"removed":removed}
 
+static func build_two_storey(home: Node3D,room: Node3D,near: Vector3) -> Dictionary:
+ var shell: Node3D=home.get_node("CasaDosPlantas")
+ var cutaway:=Node3D.new()
+ cutaway.name="AuthoredFarFacades"
+ room.add_child(cutaway)
+ var originals: Dictionary={}
+ for mesh in shell.find_children("*","MeshInstance3D",true,false):
+  if mesh.get_meta("c06_door_leaf",false):
+   originals[mesh]={"visible":mesh.visible}
+   mesh.hide()
+ for group in shell.get_children():
+  if not group.has_meta("c06_floor"): continue
+  var normal: Vector3=group.get_meta("c06_normal")
+  if normal.dot(near)>0.1: continue
+  var clone:=group.duplicate() as Node3D
+  cutaway.add_child(clone,true)
+  clone.global_transform=group.global_transform
+  clone.visible=int(group.get_meta("c06_floor"))==0
+ cutaway.hide()
+ return {"node":cutaway,"originals":originals,"removed":originals.size()}
+
+static func select_floor(context: Dictionary,floor_id: int) -> void:
+ var node: Node3D=context.get("node")
+ if not is_instance_valid(node): return
+ for child in node.get_children():
+  if child.has_meta("c06_floor"): child.visible=int(child.get_meta("c06_floor"))==floor_id
+
 static func restore(originals:Dictionary) -> void:
  for node in originals:
-  if is_instance_valid(node): apply_mesh(node,originals[node].mesh,originals[node].overrides)
+  if not is_instance_valid(node): continue
+  if originals[node].has("visible"): node.visible=originals[node].visible
+  else: apply_mesh(node,originals[node].mesh,originals[node].overrides)

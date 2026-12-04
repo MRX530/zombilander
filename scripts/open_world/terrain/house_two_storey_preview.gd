@@ -1,8 +1,9 @@
 extends RefCounted
-## C06-A: isolated architectural candidate. No new gameplay or save contract.
+## C06-B: isolated two-storey candidate with physical upper shell.
 ## The existing third lot and ground collision remain authoritative.
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const TARGET_CELL := Vector2i(-2,0)
+const SITE := "building:-2:0:0"
 const RISE: float = 3.10
 const WALL_TOP: float = 5.92
 static var enabled: bool = false
@@ -51,7 +52,8 @@ static func panel(p: Node3D,n: String,center: float,span: float,base: float,heig
 	if top>.001: block(p,n+"Lintel",Vector3(center,base+sill+opening.y+top*.5,z),Vector3(opening.x,top,.24),wall)
 	block(p,n+"Head",Vector3(center,y+opening.y*.5+.045,z+.09),Vector3(opening.x+.18,.09,.15),trim)
 	block(p,n+"Sill",Vector3(center,base+sill-.035,z+.11),Vector3(opening.x+.22,.07,.28),trim)
-	block(p,n+"Recess",Vector3(center,y,z-.085),Vector3(opening.x,opening.y,.025),glass)
+	var recess:=block(p,n+"Recess",Vector3(center,y,z-.085),Vector3(opening.x,opening.y,.025),glass)
+	if sill<.1: recess.set_meta("c06_door_leaf",true)
 	if sill>.1:
 		for i in range(5):
 			block(p,n+"Grille",Vector3(center+opening.x*(float(i)/4.0-.5),y,z+.13),Vector3(.025,opening.y,.035),iron)
@@ -92,6 +94,8 @@ static func mount(home: Node3D) -> void:
 		var front:=Node3D.new()
 		front.name="GroundFacade" if floor_id==0 else "UpperFacade"
 		p.add_child(front)
+		front.set_meta("c06_floor",floor_id)
+		front.set_meta("c06_normal",Vector3.BACK)
 		panel(front,"Central",0,center_span,y,h,d-.12,Vector2(.9,2.1) if floor_id==0 else Vector2(.88,1.04),0.0 if floor_id==0 else .94,wall,concrete,wood if floor_id==0 else glass,iron,wood)
 		for side in [-1.0,1.0]:
 			panel(front,"Window",side*(center_span+side_span)*.5,side_span,y,h,d-.12,Vector2(minf(1.30,side_span-.35),1.05),.95,wall,concrete,glass,iron,wood,floor_id==0 and side<0)
@@ -99,16 +103,25 @@ static func mount(home: Node3D) -> void:
 			side_wall.name="SideElevation"
 			side_wall.rotation.y=side*PI*.5
 			p.add_child(side_wall,true)
+			side_wall.set_meta("c06_floor",floor_id)
+			side_wall.set_meta("c06_normal",Vector3(side,0,0))
 			panel(side_wall,"SideWindow",0,size.z,y,h,w-.12,Vector2(1.30,1.05),.95,wall,concrete,glass,iron,wood)
 		var rear:=Node3D.new()
 		rear.name="RearElevation"
 		rear.rotation.y=PI
 		p.add_child(rear,true)
+		rear.set_meta("c06_floor",floor_id)
+		rear.set_meta("c06_normal",Vector3.FORWARD)
 		panel(rear,"RearWindow",0,size.x,y,h,d-.12,Vector2(1.45,1.05),.95,wall,concrete,glass,iron,wood)
 	# Wrap exposed floor edge and plinth continuously around the facade.
 	for side in [-1.0,1.0]:
 		for band in [[.22,.44,base],[RISE-.11,.22,concrete],[WALL_TOP+.02,.20,concrete]]:
-			block(p,"FacadeBand",Vector3(0,float(band[0]),side*d),Vector3(size.x+.12,float(band[1]),.14),band[2])
+			if side>0 and float(band[0])<.3:
+				var span: float=(size.x-.90)*.5
+				for wing in [-1.0,1.0]:
+					block(p,"FacadeBand",Vector3(wing*(span+.90)*.5,float(band[0]),side*d),Vector3(span,float(band[1]),.14),band[2])
+			else:
+				block(p,"FacadeBand",Vector3(0,float(band[0]),side*d),Vector3(size.x+.12,float(band[1]),.14),band[2])
 			block(p,"SideBand",Vector3(side*w,float(band[0]),0),Vector3(.14,float(band[1]),size.z+.12),band[2])
 	# Flat concrete roof, parapet cap and one recessed drainage gap.
 	block(p,"RoofSlab",Vector3(0,WALL_TOP+.11,0),Vector3(size.x+.18,.22,size.z+.18),concrete)
@@ -138,4 +151,22 @@ static func mount(home: Node3D) -> void:
 	var pipe:=block(p,"DrainPipe",Vector3(w-.26,WALL_TOP*.5,d+.055),Vector3(.075,WALL_TOP,.075),iron)
 	pipe.set_meta("drainage",true)
 	p.set_meta("floor_rise",RISE)
-	p.set_meta("visual_preview_only",true)
+	# Exterior physics stays present when the camera hides the architectural shell.
+	var body:=StaticBody3D.new()
+	body.name="UpperEnvelopeCollision"
+	p.add_child(body)
+	var lower: float=size.y*.73-.02
+	var height: float=WALL_TOP-lower
+	for side in [-1.0,1.0]:
+		add_solid(body,Vector3(side*(w-.12),lower+height*.5,0),Vector3(.24,height,size.z))
+		add_solid(body,Vector3(0,lower+height*.5,side*(d-.12)),Vector3(size.x,height,.24))
+	add_solid(body,Vector3(0,WALL_TOP+.11,0),Vector3(size.x+.18,.22,size.z+.18))
+	p.set_meta("visual_preview_only",false)
+
+static func add_solid(body: StaticBody3D,at: Vector3,size: Vector3) -> void:
+	var shape:=CollisionShape3D.new()
+	var bounds:=BoxShape3D.new()
+	bounds.size=size
+	shape.shape=bounds
+	shape.position=at
+	body.add_child(shape)

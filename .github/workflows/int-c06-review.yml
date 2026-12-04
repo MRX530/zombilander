@@ -42,7 +42,7 @@ jobs:
           godot --version > build/c06/engine.txt
           timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c06/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c06/import.log
-          for suite in continuous_two_storey_preview continuous_stairs_play continuous_residency_play house_model_contract house_tile_variant_contract; do
+          for suite in continuous_two_storey_preview continuous_two_storey_play continuous_two_storey_residency continuous_stairs_play continuous_residency_play house_model_contract house_tile_variant_contract; do
             timeout 240s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/c06/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/c06/$suite.log"
           done
@@ -53,6 +53,11 @@ jobs:
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c06/render.log
           test -s build/c06/captures/01-player-camera.png
           test -s build/c06/captures/02-night-camera.png
+          timeout 240s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/continuous_two_storey_play.gd -- --output="$PWD/build/c06/interiors" 2>&1 | tee build/c06/interior-render.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c06/interior-render.log
+          test -s build/c06/interiors/01-stair-ascent.png
+          test -s build/c06/interiors/02-upper-floor.png
+          test -s build/c06/interiors/03-exit.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

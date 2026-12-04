@@ -50,6 +50,7 @@ var exterior_position: Vector3
 const ContinuousCutaway = preload("res://scripts/open_world/survival/continuous_cutaway.gd")
 const CONTINUOUS_SITE = "building:-1:0:3"
 const CONTINUOUS_TILE_SITE = "building:-1:0:0"
+const TwoStorey = preload("res://scripts/open_world/terrain/house_two_storey_preview.gd")
 var continuous_site: String = ""
 var continuous_parked: Dictionary = {} # occupied, nearby homes awaiting the player
 const Residency = preload("res://scripts/open_world/survival/continuous_residency.gd")
@@ -1049,7 +1050,7 @@ func enter_interior(pos: Vector2) -> bool:
 	return true
 
 func supports_continuous(site: String) -> bool:
-	return continuous_green_enabled and world_seed==194 and site in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]
+	return continuous_green_enabled and world_seed==194 and (site in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE] or (TwoStorey.enabled and site==TwoStorey.SITE))
 
 func continuous_has_actors() -> bool:
 	return continuous_portal!=null and (not continuous_portal.encounter.reserved.is_empty() or not continuous_portal.encounter.survivors.reserved.is_empty() or (continuous_vertical_ai!=null and (not continuous_vertical_ai.reserved(false).is_empty() or not continuous_vertical_ai.reserved(true).is_empty())))
@@ -1159,7 +1160,9 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	if continuous_active: return
 	var selected: String = ""
 	var nearest: float = 9.0
-	for candidate in [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]:
+	var candidates: Array = [CONTINUOUS_SITE,CONTINUOUS_TILE_SITE]
+	if TwoStorey.enabled: candidates.append(TwoStorey.SITE)
+	for candidate in candidates:
 		if not humans.supplies.active.has(candidate): continue
 		var info: Dictionary = humans.supplies.active[candidate]
 		if not presenter.presented.has(info.cell): continue
@@ -1192,7 +1195,7 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	var chunk: Node3D = presenter.presented.get(data.cell)
 	if not is_instance_valid(chunk): return
 	for child in chunk.get_children():
-		if child.get_meta("building_id","")==selected and (child.has_node("CasaModelo") or child.has_node("CasaTejas")):
+		if child.get_meta("building_id","")==selected and (child.has_node("CasaModelo") or child.has_node("CasaTejas") or child.has_node("CasaDosPlantas")):
 			continuous_home = child
 			break
 	if not is_instance_valid(continuous_home): return
@@ -1202,7 +1205,16 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	continuous_room = Interior.new()
 	continuous_room.name = "ContinuousGroundFloor"
 	continuous_home.add_child(continuous_room)
-	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,continuous_site,world_seed,0,data.architecture,false)
+	var house_profile: Dictionary = data.architecture.duplicate()
+	if continuous_site==TwoStorey.SITE:
+		house_profile["upper"] = true
+		house_profile["rise"] = ContinuousStairs.RISE
+		house_profile["upper_windows"] = true
+		house_profile["window_offset"] = (house_profile.width+1.48)*.25
+		house_profile["window_width"] = minf(1.30,(house_profile.width-1.48)*.5-.35)
+		house_profile["window_height"] = 1.05
+		house_profile["window_y"] = 1.475
+	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,continuous_site,world_seed,0,house_profile,false)
 	restore_interior_room(continuous_room,0,data,continuous_site)
 	continuous_near=continuous_home.global_basis.inverse()*camera.global_basis.z
 	continuous_cutaway=ContinuousCutaway.build(continuous_home,continuous_room,continuous_near)
@@ -1210,11 +1222,11 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	install_continuous_approach()
 	continuous_portal = ContinuousPortal.new()
 	continuous_portal.setup(continuous_room,presenter,zombies.routes.advance)
-	if (continuous_vertical_enabled or residency.needs_upper(continuous_site)) and continuous_site==CONTINUOUS_SITE:
+	if continuous_site==TwoStorey.SITE or ((continuous_vertical_enabled or residency.needs_upper(continuous_site)) and continuous_site==CONTINUOUS_SITE):
 		continuous_upper = Interior.new()
 		continuous_upper.name = "ContinuousUpperFloor"
 		continuous_room.add_child(continuous_upper)
-		var profile: Dictionary = data.architecture.duplicate()
+		var profile: Dictionary = house_profile.duplicate()
 		profile["stair_opening"] = ContinuousStairs.HOLE
 		continuous_upper.setup_architecture(Vector3(0,ContinuousStairs.RISE,0),data.interior_kind,continuous_site,world_seed,1,profile,false)
 		continuous_upper_encounter = restore_interior_room(continuous_upper,1,data,continuous_site).encounter
@@ -1325,6 +1337,9 @@ func set_continuous_shell(active: bool) -> void:
 		continuous_shell.clear()
 	continuous_cutaway.node.visible=active
 	continuous_room.set_continuous_cutaway(active,continuous_near)
+	if continuous_site==TwoStorey.SITE:
+		if is_instance_valid(continuous_upper): continuous_upper.set_continuous_cutaway(active and interior_floor==1,continuous_near)
+		ContinuousCutaway.select_floor(continuous_cutaway,interior_floor)
 
 func activate_continuous_house() -> void:
 	if not continuous_crossed_inside(): return
@@ -1562,6 +1577,9 @@ func step_interior(delta: float) -> void:
 				interior = continuous_upper if next==1 else continuous_room
 				interior_encounter = continuous_upper_encounter if next==1 else continuous_portal.encounter
 				continuous_stairs.set_view(true,next)
+				if continuous_site==TwoStorey.SITE:
+					continuous_upper.set_continuous_cutaway(next==1,continuous_near)
+					ContinuousCutaway.select_floor(continuous_cutaway,next)
 				refresh_interior_light()
 		if interior_floor==0 and continuous_room.to_local(player.position).z>continuous_room.room_depth*0.5+0.40:
 			deactivate_continuous_house()
