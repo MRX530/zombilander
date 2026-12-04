@@ -1,0 +1,40 @@
+name: Acquire scanned clay roof materials
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [.github/workflows/house-clay-material.yml]
+permissions:
+  contents: read
+jobs:
+  material:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified source maps
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,pathlib,hashlib
+          root=pathlib.Path('/tmp/clay-source');root.mkdir()
+          manifest={}
+          def get(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Zombilander material review/1.0'})
+              with urllib.request.urlopen(req,timeout=50) as r:return r.read()
+          for asset in ['clay_roof_tiles_02','roof_09']:
+              meta=json.loads(get('https://api.polyhaven.com/files/'+asset))
+              for kind in ['diff','nor_gl','rough','ao']:
+                  if kind not in meta:continue
+                  info=meta[kind]['2k'].get('jpg') or meta[kind]['2k'].get('png')
+                  if not info:continue
+                  data=get(info['url'])
+                  assert len(data)==info['size']
+                  assert hashlib.md5(data).hexdigest()==info['md5'].lower()
+                  name=asset+'_'+kind+'.'+info['url'].rsplit('.',1)[-1]
+                  (root/name).write_bytes(data)
+                  manifest[name]={'source':info['url'],'sha256':hashlib.sha256(data).hexdigest(),'license':'CC0'}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2))
+          assert len(manifest)>=6
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: house-clay-source-maps
+          path: /tmp/clay-source
+          retention-days: 7
