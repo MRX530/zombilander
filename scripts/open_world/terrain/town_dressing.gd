@@ -96,7 +96,14 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	if ReferenceBlock.enabled(cell):
 		var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
 		for court in courts:
-			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10)
+			var finish: Material
+			if HouseModel.preview_enabled and field.world_seed==194 and court.site==HouseModel.SITE:
+				var worn := paving_material(Color("#a59c83"),true).duplicate() as ShaderMaterial
+				worn.set_shader_parameter("private_court",true)
+				worn.set_shader_parameter("court_min",court.rect.position)
+				worn.set_shader_parameter("court_max",court.rect.end)
+				finish=worn
+			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10,finish)
 		var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
 		for record in walls: ReferenceBlock.wall(chunk,field,origin,record)
 		for child in chunk.get_children():
@@ -546,9 +553,9 @@ static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: fl
 	if end<=start: return
 	surface(chunk,field,origin,Rect2(Vector2(x-width*0.5,start),Vector2(width,end-start)),PAVING)
 
-static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055) -> void:
+static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055,finish: Material = null) -> void:
 	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)]))
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,finish if finish!=null else (MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)])))
 	var columns := maxi(1,ceili(area.size.x/2.0))
 	var rows := maxi(1,ceili(area.size.y/2.0))
 	var stride := area.size/Vector2(columns,rows)

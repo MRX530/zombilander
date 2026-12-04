@@ -4,6 +4,18 @@ uniform vec4 tint : source_color = vec4(0.62,0.59,0.53,1.0);
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool tropical_pilot = false;
 uniform sampler2D wear_map : filter_linear_mipmap, repeat_enable;
+uniform bool private_court = false;
+uniform vec2 court_min;
+uniform vec2 court_max;
+float grain(vec2 p) {
+	vec2 i=floor(p), f=fract(p);
+	f=f*f*(3.0-2.0*f);
+	float a=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5453);
+	float b=fract(sin(dot(i+vec2(1,0),vec2(127.1,311.7)))*43758.5453);
+	float c=fract(sin(dot(i+vec2(0,1),vec2(127.1,311.7)))*43758.5453);
+	float d=fract(sin(dot(i+vec2(1,1),vec2(127.1,311.7)))*43758.5453);
+	return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
+}
 void fragment() {
 	vec2 p = UV;
 	vec3 stone = texture(concrete,p/1.8).rgb;
@@ -30,6 +42,27 @@ void fragment() {
 	base *= mix(vec3(1.0),vec3(0.66,0.76,0.55),damp*0.60);
 	base = mix(base,vec3(0.18,0.23,0.12),moss*(tropical_pilot ? 0.22 : 0.88));
 	ALBEDO = mix(base,base*0.60,max(joint*(tropical_pilot ? 0.18 : 0.33),max(chip*0.52,fracture*0.40)));
+	if (private_court) {
+		// Original patio surface, not another overlapping decal. Worn cement
+		// transitions to dirt at the actual outer edges, joints retain moss.
+		vec2 local=p-court_min;
+		vec2 span=court_max-court_min;
+		float edge_dist=min(min(local.x,span.x-local.x),min(local.y,span.y-local.y));
+		float coarse=grain(local*2.1);
+		float fine=grain(local*15.0);
+		float margin=1.0-smoothstep(.04,.46,edge_dist+(coarse-.5)*.36);
+		vec2 grid=local/vec2(1.05,1.18);
+		vec2 cell=fract(grid);
+		float j=min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y));
+		float seam=1.0-smoothstep(.006,.022+fwidth(j),j);
+		float damp=smoothstep(.40,.78,grain(local*.84)+coarse*.13);
+		vec3 cement=tint.rgb*(.72+stone*.55);
+		cement*=.85+.19*grain(floor(grid)+vec2(8.1,2.0));
+		cement=mix(cement,vec3(.055,.058,.034),margin*(.43+.27*coarse)+damp*.18);
+		cement=mix(cement,vec3(.075,.092,.041),margin*smoothstep(.40,.70,fine)*.50);
+		cement=mix(cement,vec3(.045,.043,.032),seam*.50);
+		ALBEDO=cement;
+	}
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;
 }

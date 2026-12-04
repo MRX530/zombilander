@@ -514,7 +514,14 @@ func yard_details(model:Node3D) -> void:
 		for s in [-1.0,1.0]:rod(fittings,at+rot*Vector3(s*.10,size.y*.5,0),at+rot*Vector3(s*.10,size.y*.5+.04,0),.019,Color("#675945"),6)
 	# Overturned chair reuses the existing authored CC0 model and collider.
 	var chair:Node3D=model.get_node("ChairAnchor/Chair")
-	chair.rotation=Vector3(0.06,-0.42,1.48);chair.position.y=.29;chair.scale=Vector3.ONE*.88
+	chair.rotation=Vector3(0.06,-0.42,1.48);chair.position.y=0.0;chair.scale=Vector3.ONE*.88
+	# Seat the actual rotated imported model on the existing paved surface.
+	var chair_bottom:float=INF
+	for item in chair.find_children("*","MeshInstance3D",true,false):
+		var part:=item as MeshInstance3D
+		var bounds:AABB=chair.get_parent().global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+		chair_bottom=minf(chair_bottom,bounds.position.y)
+	if chair_bottom!=INF: chair.position.y=.095-chair_bottom
 	var boards:=batch("IncompleteBarricade",plain("wood",Color("#8b7a62"),"res://assets/textures/terrain_cc0/wood_planks/albedo.jpg"))
 	var steel:=batch("BrokenGate",plain("rust",Color("#805a40")))
 	var anchor:=Vector3(-2.44,level(-2.44,-5.45),-5.45)

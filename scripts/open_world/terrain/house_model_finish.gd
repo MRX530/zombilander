@@ -38,6 +38,12 @@ static func architecture(model: Node3D) -> void:
 				replacement = material(key,"concrete","concrete_normal",Color("#706d60"),2.0)
 			elif key.begins_with("09_"):
 				replacement = material(key,"zinc","zinc_normal",Color("#57594f"),5.0)
+			elif key.begins_with("12_") and source is StandardMaterial3D:
+				# Recycled black polyethylene, not the light grey imported plastic.
+				var tank := source.duplicate() as StandardMaterial3D
+				tank.albedo_color = Color("#343b35")
+				tank.roughness = .88
+				replacement=tank
 			elif key.begins_with("13_"):
 				replacement = material(key,"cream","wall_normal",Color("#858879"),6.0)
 			if replacement!=null: item.set_surface_override_material(i,replacement)

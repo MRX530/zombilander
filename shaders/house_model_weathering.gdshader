@@ -57,17 +57,17 @@ void fragment() {
   // remains relatively quiet rather than a uniform high-contrast noise field.
   float warp=fbm(pos.xz*1.65);
   float edge_break=(warp-.5)*.26;
-  float damp=1.0-smoothstep(.025,.46,edge+edge_break);
+  float damp=1.0-smoothstep(.055,.68,edge+edge_break);
   float tank_dist=length((pos.xz-vec2(-1.78,-2.62))*vec2(.83,1.0));
   float tank=1.0-smoothstep(.59,1.26,tank_dist+edge_break);
   float basin_a=1.0-smoothstep(.54,1.0,length((pos.xz-vec2(1.82,-2.05))*vec2(.85,.56))+edge_break);
   float basin_b=1.0-smoothstep(.32,.83,length((pos.xz-vec2(-1.86,2.28))*vec2(1.0,.67))+edge_break);
   float runoff=(1.0-smoothstep(.06,.30,abs(pos.x-1.86+(warp-.5)*.31)))*(1.0-smoothstep(-1.8,1.1,pos.z));
-  float moisture=max(damp*.69,max(tank*.64,max(basin_a*.52,max(basin_b*.43,runoff*.30))));
+  float moisture=max(damp*.76,max(tank*.75,max(basin_a*.66,max(basin_b*.50,runoff*.51))));
   float mineral=smoothstep(.56,.76,fbm(pos.xz*7.1))*(1.0-moisture);
   float moss=smoothstep(.46,.73,fbm(pos.xz*9.0))*max(damp,tank);
-  base=paint.rgb*(.97+micro*.48);
-  base=mix(base,vec3(.11,.115,.083),moisture);
+  base=paint.rgb*(.82+lum*.42+micro*.65);
+  base=mix(base,vec3(.045,.052,.030)*(0.85+fine*.3),moisture);
   base=mix(base,vec3(.18,.21,.105),moss*.35);
   base=mix(base,vec3(.48,.46,.39),mineral*.13);
   if(pos.y<2.55) base=mix(paint.rgb,vec3(.15,.13,.095),smoothstep(.4,.76,fbm(pos.xz*1.6))*.42);
