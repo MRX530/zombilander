@@ -54,8 +54,19 @@ jobs:
           python tools/fetch_apocalypse.py --verify-only
           python tools/fetch_assets.py --verify-only
           python -m pip install numpy==2.3.5 Pillow==12.3.0
+          cp assets/models/house_tile_variant/source-lock.json /tmp/original-clay-lock.json
+          cp assets/models/house_tile_variant/facade-source-lock.json /tmp/original-facade-lock.json
           python tools/build_tile_clay_atlas.py /tmp/tile-clay-source assets/models/house_tile_variant
           python tools/build_tile_facade_atlas.py
+          python - <<'PY'
+          import pathlib,json
+          # Directory enumeration order is not part of the texture provenance.
+          for name,original in [('source-lock.json','/tmp/original-clay-lock.json'),('facade-source-lock.json','/tmp/original-facade-lock.json')]:
+              p=pathlib.Path('assets/models/house_tile_variant')/name
+              old=pathlib.Path(original).read_bytes()
+              assert json.loads(p.read_bytes())==json.loads(old),f'Lock metadata changed: {name}'
+              p.write_bytes(old)
+          PY
           python - <<'PY'
           import json,hashlib,pathlib
           hashes=json.loads(pathlib.Path('/tmp/tile-r21-hashes.json').read_text())
