@@ -50,6 +50,18 @@ static func describe(data: Dictionary) -> Dictionary:
 	# Industrial halls are tall single spaces; do not invent a second storey.
 	var upper: bool = wall_height>=5.0 and kind in ["house","shop","clinic","school"]
 	var rise: float = wall_height*0.5 if upper else wall_height
+	if data.get("two_storey_authored",false):
+		# Keep the underlying assembly dimensions for legacy collisions and
+		# parcel allocation. The architecture profile describes the authored shell.
+		height=6.75
+		wall_height=5.92
+		flat=true
+		upper=true
+		rise=3.10
+		window_offset=(width+1.48)*.25
+		window_width=minf(1.30,(width-1.48)*.5-.35)
+		window_height=1.05
+		window_y=1.475
 	return {"width":width,"depth":depth,"height":height,"wall_height":wall_height,"front":front,"yaw":atan2(front.x,front.y),"flat":flat,"upper":upper,"rise":rise,"door":door,"window_width":window_width,"window_offset":window_offset,"window_height":window_height,"window_y":window_y,"paired":paired,"upper_windows":upper and kind=="house"}
 
 static func levels(profile: Dictionary,basement: bool) -> Array[int]:

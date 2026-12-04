@@ -82,7 +82,8 @@ func add_lot(lots: Array[Dictionary],cell: Vector2i,slot: int,kind: String,varia
 		"floor_y":high+0.06,"foundation_y":low-0.24,"facing":facing,"yaw":yaw,
 		"variant":variant,"scale_v3":true,"door_depth":size.z*0.5,"settlement_id":SITE_ID,
 		"loot_level":3,"zone_id":"pueblo","settlement_priority":3,"faction_presence":true,
-		"yard":back if place_yard else Vector2.INF})
+		"yard":back if place_yard else Vector2.INF,
+		"two_storey_authored":seed_value==194 and cell==Vector2i(-2,0) and slot==0 and kind=="house"})
 
 func public_space(cell: Vector2i) -> Dictionary:
 	if cell!=PARK_CELL: return {}

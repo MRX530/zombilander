@@ -13,8 +13,7 @@ func check(ok: bool,label: String):
 	if not ok: failures+=1;push_error("FAIL: "+label)
 func run():
 	root.size=Vector2i(960,540)
-	check(not Candidate.enabled,"disabled by default")
-	Candidate.enabled=true
+	check(Candidate.enabled,"authored house enabled by default in integrated world")
 	var scene=load("res://scenes/open_world_exploration.tscn").instantiate()
 	scene.world_seed=194
 	root.add_child(scene)

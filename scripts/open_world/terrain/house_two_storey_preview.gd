@@ -6,16 +6,14 @@ const TARGET_CELL := Vector2i(-2,0)
 const SITE := "building:-2:0:0"
 const RISE: float = 3.10
 const WALL_TOP: float = 5.92
-static var enabled: bool = false
+static var enabled: bool = true # normal open-world entry; diagnostic override only
 static var materials: Dictionary = {}
 
 static func pick_site(cell: Vector2i,data: Dictionary) -> String:
 	if cell!=TARGET_CELL: return ""
-	var ids: Array[String] = []
 	for lot in data.buildings:
-		if lot.kind=="house" and lot.get("scale_v3",false): ids.append(lot.id)
-	ids.sort()
-	return ids[0] if not ids.is_empty() else ""
+		if lot.id==SITE and lot.kind=="house" and lot.get("two_storey_authored",false): return SITE
+	return ""
 
 static func mat(key: String,tint: Color,scale: float) -> Material:
 	var id: Array = [key,tint,scale]

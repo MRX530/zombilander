@@ -1206,14 +1206,6 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	continuous_room.name = "ContinuousGroundFloor"
 	continuous_home.add_child(continuous_room)
 	var house_profile: Dictionary = data.architecture.duplicate()
-	if continuous_site==TwoStorey.SITE:
-		house_profile["upper"] = true
-		house_profile["rise"] = ContinuousStairs.RISE
-		house_profile["upper_windows"] = true
-		house_profile["window_offset"] = (house_profile.width+1.48)*.25
-		house_profile["window_width"] = minf(1.30,(house_profile.width-1.48)*.5-.35)
-		house_profile["window_height"] = 1.05
-		house_profile["window_y"] = 1.475
 	continuous_room.setup_architecture(Vector3.ZERO,data.interior_kind,continuous_site,world_seed,0,house_profile,false)
 	restore_interior_room(continuous_room,0,data,continuous_site)
 	continuous_near=continuous_home.global_basis.inverse()*camera.global_basis.z
@@ -1338,7 +1330,9 @@ func set_continuous_shell(active: bool) -> void:
 	continuous_cutaway.node.visible=active
 	continuous_room.set_continuous_cutaway(active,continuous_near)
 	if continuous_site==TwoStorey.SITE:
-		if is_instance_valid(continuous_upper): continuous_upper.set_continuous_cutaway(active and interior_floor==1,continuous_near)
+		if is_instance_valid(continuous_upper):
+			continuous_upper.set_continuous_cutaway(active and interior_floor==1,continuous_near)
+			continuous_upper.door_mesh.hide()
 		ContinuousCutaway.select_floor(continuous_cutaway,interior_floor)
 
 func activate_continuous_house() -> void:
@@ -1579,6 +1573,7 @@ func step_interior(delta: float) -> void:
 				continuous_stairs.set_view(true,next)
 				if continuous_site==TwoStorey.SITE:
 					continuous_upper.set_continuous_cutaway(next==1,continuous_near)
+					continuous_upper.door_mesh.hide()
 					ContinuousCutaway.select_floor(continuous_cutaway,next)
 				refresh_interior_light()
 		if interior_floor==0 and continuous_room.to_local(player.position).z>continuous_room.room_depth*0.5+0.40:
