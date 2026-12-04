@@ -40,6 +40,17 @@ func run():
 			if child.has_meta("building_id"):current[child.get_meta("building_id")]=true
 			if child.get_meta("authored_house_model",false):models+=1
 	check(current==ids and models==1,"site identities preserved and no map extension")
+	var courts:int=0
+	for chunk in p.presented.values():
+		for child in chunk.get_children():
+			if not child is MeshInstance3D or child.mesh==null:continue
+			for i in range(child.mesh.get_surface_count()):
+				var mat:Material=child.get_active_material(i)
+				if mat is ShaderMaterial and mat.shader.resource_path=="res://shaders/town_pavement.gdshader":
+					if mat.get_shader_parameter("private_court"):courts+=1
+	check(courts==1,"exactly one authored private court material")
+	var bin:Node3D=model.get_node_or_null("CasaModelo/ServiceBin/SingleRustedBin")
+	check(is_instance_valid(bin) and bin.get_meta("rusted_bin",false),"one actual rusted CC0 bin fitted")
 	var rects:Array=p.presented[Vector2i(-1,0)].get_meta("town_solids",[])
 	var detail: Node3D=model.get_node("CasaModelo/PropertyAbandonment")
 	var wall_shapes=detail.find_children("*","CollisionShape3D",true,false)

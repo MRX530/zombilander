@@ -60,11 +60,11 @@ static func crown() -> ArrayMesh:
 	var tones: Array[Color] = [Color("#35472d"),Color("#4a6037"),Color("#647449"),Color("#425637")]
 	var groups: Array[Vector3] = [Vector3(-1.72,3.65,0.05),Vector3(-0.45,4.6,0.4),Vector3(0.95,4.35,0.05),Vector3(1.65,3.75,1.02),Vector3(-1.9,3.52,2.0),Vector3(-0.70,4.30,2.3),Vector3(0.64,4.7,2.5),Vector3(1.83,4.15,2.75),Vector3(0.70,3.68,3.75),Vector3(-0.88,3.63,3.47),Vector3(-0.10,5.0,1.38)]
 	for center in groups:
-		Art.foliage_lobe(st,rng,center,Vector3(0.84,0.58,0.88),128,tones,0.42)
+		Art.foliage_lobe(st,rng,center,Vector3(0.84,0.58,0.88),105,tones,0.42)
 	# Smaller overlapping sprays connect the gaps between main limbs without
 	# creating a solid spherical silhouette.
 	for center in [Vector3(-1.18,4.02,1.22),Vector3(.21,4.41,1.53),Vector3(1.31,3.95,1.91),Vector3(-.15,3.82,3.06),Vector3(-1.32,3.67,2.75)]:
-		Art.foliage_lobe(st,rng,center,Vector3(.56,.37,.61),65,tones,.31)
+		Art.foliage_lobe(st,rng,center,Vector3(.56,.37,.61),43,tones,.33)
 	crown_mesh = st.commit()
 	return crown_mesh
 
@@ -135,6 +135,29 @@ static func vessel(anchor: Node3D, radius: float, height: float, tint: Color, pl
 		anchor.add_child(foliage)
 		plant(foliage,"shrub1",0.39,1.2)
 
+# The CC0 source contains two complete trash cans; fitting both together
+# miniaturizes the props. Retain just the rusted variant and its loose lid.
+static func rusted_bin(anchor: Node3D) -> void:
+	var packed:PackedScene=Realistic.scene("metal_trash_can")
+	if packed==null: return
+	var pivot:=Node3D.new()
+	pivot.name="SingleRustedBin"
+	anchor.add_child(pivot)
+	var source:=packed.instantiate() as Node3D
+	if source==null:
+		pivot.free();return
+	pivot.add_child(source)
+	for item in Realistic.parts(source):
+		if not str(item.name).to_lower().contains("rust"): item.free()
+	var report:Dictionary=Realistic.inspect(source,pivot)
+	if not report.valid:
+		pivot.free();return
+	var bounds:AABB=report.bounds
+	var factor:float=minf(.46/bounds.size.x,minf(.68/bounds.size.y,.46/bounds.size.z))
+	pivot.scale=Vector3.ONE*factor
+	pivot.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)*factor
+	pivot.set_meta("rusted_bin",true)
+
 static func yard(model: Node3D) -> void:
 	# Fixed clusters, all against the rear wall or inside the tree planting bed.
 	# No new physical volumes or interaction targets.
@@ -144,7 +167,7 @@ static func yard(model: Node3D) -> void:
 		plant(node,spec[0],spec[1],spec[2])
 	# Used domestic bin, deliberately kept within the existing chair's blocked footprint.
 	var bin := model.get_node("ServiceBin") as Node3D
-	Realistic.fit(bin,"metal_trash_can",Vector3(0.37,0.48,0.37),0.3,false,true)
+	rusted_bin(bin)
 	vessel(model.get_node("PlanterA"),0.22,0.32,Color("#987357"),true)
 	vessel(model.get_node("PlanterB"),0.16,0.24,Color("#7f7862"),true)
 	vessel(model.get_node("WashBucket"),0.18,0.29,Color("#526e78"),false)

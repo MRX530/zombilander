@@ -120,7 +120,7 @@ metadata/grounded = true
 position = Vector3(-2.57, 0, -4.28)
 metadata/grounded = true
 [node name="ServiceBin" type="Node3D" parent="."]
-position = Vector3(-4.65, 0, -0.65)
+position = Vector3(-4.30, 0, -1.93)
 metadata/grounded = true
 
 [node name="PlanterA" type="Node3D" parent="."]
@@ -130,5 +130,5 @@ metadata/grounded = true
 position = Vector3(-3.69, 0, -4.04)
 metadata/grounded = true
 [node name="WashBucket" type="Node3D" parent="."]
-position = Vector3(-2.47, 0, -4.27)
+position = Vector3(-3.38, 0, -3.63)
 metadata/grounded = true

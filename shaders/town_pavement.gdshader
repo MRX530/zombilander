@@ -51,16 +51,20 @@ void fragment() {
 		float coarse=grain(local*2.1);
 		float fine=grain(local*15.0);
 		float margin=1.0-smoothstep(.04,.46,edge_dist+(coarse-.5)*.36);
-		vec2 grid=local/vec2(1.05,1.18);
+		// Cast-in-place slab, few restrained expansion joints, no ceramic grid.
+		vec2 grid=local/vec2(1.60,2.78);
 		vec2 cell=fract(grid);
 		float j=min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y));
-		float seam=1.0-smoothstep(.006,.022+fwidth(j),j);
+		float seam=1.0-smoothstep(.002,.007+fwidth(j)*.45,j);
 		float damp=smoothstep(.40,.78,grain(local*.84)+coarse*.13);
-		vec3 cement=tint.rgb*(.72+stone*.55);
-		cement*=.85+.19*grain(floor(grid)+vec2(8.1,2.0));
-		cement=mix(cement,vec3(.055,.058,.034),margin*(.43+.27*coarse)+damp*.18);
-		cement=mix(cement,vec3(.075,.092,.041),margin*smoothstep(.40,.70,fine)*.50);
-		cement=mix(cement,vec3(.045,.043,.032),seam*.50);
+		vec3 cement=tint.rgb*(.68+stone*.18);
+		cement*=.94+.08*grain(floor(grid)+vec2(8.1,2.0));
+		cement=mix(cement,vec3(.055,.058,.034),margin*(.34+.22*coarse)+damp*.18);
+		cement=mix(cement,vec3(.075,.092,.041),margin*smoothstep(.40,.70,fine)*.37);
+		cement=mix(cement,vec3(.075,.071,.055),seam*.22);
+		float worn_crack=abs(local.x-1.05-local.y*.15-.085*sin(local.y*7.0));
+		float fracture=(1.0-smoothstep(.005,.016+fwidth(worn_crack)*.45,worn_crack))*smoothstep(1.1,1.4,local.y)*(1.0-smoothstep(3.3,3.65,local.y));
+		cement=mix(cement,vec3(.065,.064,.050),fracture*.34);
 		ALBEDO=cement;
 	}
 	ROUGHNESS = 0.96;

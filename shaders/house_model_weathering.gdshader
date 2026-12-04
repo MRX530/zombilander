@@ -60,18 +60,18 @@ void fragment() {
   float damp=1.0-smoothstep(.055,.68,edge+edge_break);
   float tank_dist=length((pos.xz-vec2(-1.78,-2.62))*vec2(.83,1.0));
   float tank=1.0-smoothstep(.59,1.26,tank_dist+edge_break);
-  float basin_a=1.0-smoothstep(.54,1.0,length((pos.xz-vec2(1.82,-2.05))*vec2(.85,.56))+edge_break);
+  float basin_a=1.0-smoothstep(.36,1.12,length((pos.xz-vec2(1.82,-2.05))*vec2(.85,.56))+edge_break*1.8);
   float basin_b=1.0-smoothstep(.32,.83,length((pos.xz-vec2(-1.86,2.28))*vec2(1.0,.67))+edge_break);
   float runoff=(1.0-smoothstep(.06,.30,abs(pos.x-1.86+(warp-.5)*.31)))*(1.0-smoothstep(-1.8,1.1,pos.z));
   float moisture=max(damp*.76,max(tank*.75,max(basin_a*.66,max(basin_b*.50,runoff*.51))));
-  float mineral=smoothstep(.56,.76,fbm(pos.xz*7.1))*(1.0-moisture);
+  float mineral=smoothstep(.50,.76,fbm(pos.xz*3.4))*(1.0-moisture);
   float moss=smoothstep(.46,.73,fbm(pos.xz*9.0))*max(damp,tank);
-  base=paint.rgb*(.82+lum*.42+micro*.65);
+  base=paint.rgb*(.96+micro*.22+fbm(pos.xz*.82)*.09);
   base=mix(base,vec3(.045,.052,.030)*(0.85+fine*.3),moisture);
   base=mix(base,vec3(.18,.21,.105),moss*.35);
-  base=mix(base,vec3(.48,.46,.39),mineral*.13);
+  base=mix(base,vec3(.40,.38,.32),mineral*.055);
   if(pos.y<2.55) base=mix(paint.rgb,vec3(.15,.13,.095),smoothstep(.4,.76,fbm(pos.xz*1.6))*.42);
-  normal_depth=.22;
+  normal_depth=.17;
  } else {
   float ground=(1.0-smoothstep(.18,.90+(wall_noise-.5)*.44,pos.y))*.69;
   float sill=(1.0-smoothstep(.1,.66,abs(abs(along)-1.55)))*smoothstep(.38,.76,streak)*(1.0-smoothstep(.60,1.35,pos.y))*.46;

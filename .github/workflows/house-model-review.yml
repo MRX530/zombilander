@@ -55,7 +55,7 @@ jobs:
       - name: House contract and interaction tests
         run: |
           set -euo pipefail
-          for suite in house_model_contract house_model_play; do
+          for suite in house_model_contract house_model_play open_world_persistence open_world_chunks open_world_residential_art open_world_residential_yards open_world_optimization; do
             timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
           done
@@ -65,4 +65,17 @@ jobs:
           name: casa-modelo-godot-evidence
           path: build/house-review
           if-no-files-found: error
+          retention-days: 7
+      - name: Package the exact runnable source and engine for local repeatability
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/house-runtime
+          cp /tmp/godot.zip /tmp/house-runtime/godot-linux.zip
+          git rev-parse HEAD > /tmp/house-runtime/commit.txt
+          tar --exclude=.git --exclude=.godot --exclude=build -czf /tmp/house-runtime/project.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: casa-modelo-local-runtime
+          path: /tmp/house-runtime
+          compression-level: 0
           retention-days: 7
