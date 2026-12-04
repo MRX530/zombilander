@@ -303,6 +303,8 @@ static func service_wire(chunk: Node3D) -> void:
 	var home: Node3D=houses[0]
 	for house in houses:
 		if house.position.distance_squared_to(pole.position)<home.position.distance_squared_to(pole.position): home=house
+	# This authored property has no verified service mast; disconnect only its drop.
+	if home.get_meta("authored_house_model",false): return
 	var relative: Vector3=home.transform.affine_inverse()*pole.position
 	var size: Vector3=home.dimensions
 	var at: Vector3

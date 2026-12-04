@@ -69,6 +69,21 @@ func run() -> void:
 	scene.camera_visibility.clear()
 	scene.camera_visibility.step(scene.camera,scene.player.position,scene.presenter.presented,1.0)
 	await shot("04-property")
+	# Additional verification: real player standing under the gallery.
+	var home: Node3D
+	for candidate in scene.presenter.presented[Vector2i(-1,0)].get_children():
+		if candidate.get_meta("building_id","")==HouseModel.SITE: home=candidate;break
+	if is_instance_valid(home) and home.has_node("CasaModelo/PropertyAbandonment"):
+		var detail: Node3D=home.get_node("CasaModelo/PropertyAbandonment")
+		var under: Vector3=home.to_global(Vector3(-3.64,0,0.52))
+		var world_at: Vector2=scene.presenter.origin.to_world(Vector2(under.x,under.z))
+		scene.player.position=Vector3(under.x,scene.presenter.field.height_at(world_at.x,world_at.y)+.15,under.z)
+		look()
+		scene.camera_visibility.clear()
+		scene.camera_visibility.step(scene.camera,scene.player.position,scene.presenter.presented,1.0)
+		detail.set_gallery_actor(scene.player.global_position)
+		if not detail.faded: failures+=1
+		await shot("05-under-gallery")
 	print("HOUSE_REVIEW ",JSON.stringify({"before":before,"failures":failures,"chunks":scene.presenter.presented.size(),"hp":scene.health}))
 	scene.queue_free()
 	for i in range(6): await process_frame

@@ -73,6 +73,7 @@ func step(camera: Camera3D, actor: Vector3, chunks: Dictionary, delta: float) ->
 				# Compute the envelope from physical dimensions, independent of batching.
 				var hit := false
 				for shape in node.find_children("*","CollisionShape3D",true,false):
+					if shape.get_meta("house_boundary",false): continue
 					if shape.shape is BoxShape3D and blocks(AABB(-shape.shape.size*0.5,shape.shape.size),shape.global_transform,start,target):
 						hit = true
 						break

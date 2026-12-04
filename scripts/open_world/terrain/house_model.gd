@@ -1,6 +1,7 @@
 extends RefCounted
 ## Single authored property: scene transforms are hand-selected, never RNG.
 ## Existing lot identity, structural bodies, entrance, save data are preserved.
+const Decay = preload("res://scripts/open_world/terrain/house_model_decay.gd")
 const Finish = preload("res://scripts/open_world/terrain/house_model_finish.gd")
 const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const SITE: String = "building:-1:0:3"
@@ -32,7 +33,9 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 	# Hide only old visual surfaces. Keep foundation and every original collider.
 	for child in house.get_children():
 		if not child is Node3D or child is CollisionObject3D: continue
-		if child is MeshInstance3D and child.position.y<0.0: continue
+		if child is MeshInstance3D and child.position.y<0.0:
+			child.material_override=Finish.material("foundation","plinth","wall_normal",Color("#938a73"),4.0)
+			continue
 		child.hide()
 	house.set_meta("authored_house_model",true)
 	house.add_child(model)
@@ -64,6 +67,10 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		mesh.set_meta("house_model_tree",true)
 		mesh.set_meta("near_mesh",mesh.mesh)
 		mesh.set_meta("far_mesh",mesh.mesh)
+	var decay := Decay.new()
+	decay.name = "PropertyAbandonment"
+	model.add_child(decay)
+	decay.build(house,lot,field,ground,register_solid)
 	var lens: MeshInstance3D = model.get_node("RearLens")
 	var lamp: OmniLight3D = model.get_node("RearLamp")
 	lamp.add_to_group("tropical_pilot_lamps")

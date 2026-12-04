@@ -36,6 +36,8 @@ static func architecture(model: Node3D) -> void:
 				replacement = material(key,"plinth","wall_normal",Color("#747c68"),1.0)
 			elif key.begins_with("05_"):
 				replacement = material(key,"concrete","concrete_normal",Color("#6d7369"),2.0)
+			elif key.begins_with("09_"):
+				replacement = material(key,"zinc","zinc_normal",Color("#626258"),3.0)
 			if replacement!=null: item.set_surface_override_material(i,replacement)
 
 static func crown() -> ArrayMesh:

@@ -41,7 +41,19 @@ func run():
 			if child.get_meta("authored_house_model",false):models+=1
 	check(current==ids and models==1,"site identities preserved and no map extension")
 	var rects:Array=p.presented[Vector2i(-1,0)].get_meta("town_solids",[])
-	check(rects.size()==old_rects.size()+4,"four new physical objects registered in existing navigation")
+	var detail: Node3D=model.get_node("CasaModelo/PropertyAbandonment")
+	var wall_shapes=detail.find_children("*","CollisionShape3D",true,false)
+	check(wall_shapes.size()>=3,"actual enclosing wall segments")
+	check(rects.size()==old_rects.size()+4+wall_shapes.size(),"original four physical props plus every new wall registered")
+	for shape in wall_shapes:
+		check(shape.get_meta("house_boundary",false),"boundary collider does not hide house")
+	var under:Vector3=model.to_global(Vector3(-3.65,0,0))
+	detail.set_gallery_actor(under)
+	check(detail.faded and detail.panels.material_override==detail.faded_zinc,"gallery fades below its actual roof")
+	detail.set_gallery_actor(model.to_global(Vector3(-5.0,0,0)))
+	check(not detail.faded and detail.panels.material_override==detail.opaque_zinc,"gallery returns to opaque outside")
+	for name in ["DamagedGallery","BoardedWindow","GlassShards","RoofLitter","RoofPipes","WallWeeds","ClimbingVine","Suitcases","BrokenGate","IncompleteBarricade"]:
+		check(detail.has_node(name),"real mesh present: "+name)
 	for r in old_rects:check(rects.has(r),"existing navigation obstacles preserved")
 	var data:Dictionary=w.generate(Vector2i(-1,0));var lot:Dictionary={}
 	for r in data.buildings:
