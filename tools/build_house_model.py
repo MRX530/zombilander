@@ -17,7 +17,7 @@ def material(name,tint,tex=None,normal=None,rough=.9,metal=0):
  if tex:
   t=n.new("ShaderNodeTexImage");t.image=bpy.data.images.load(str(tex),check_existing=True);m.node_tree.links.new(t.outputs["Color"],p.inputs["Base Color"])
  if normal:
-  t=n.new("ShaderNodeTexImage");t.image=bpy.data.images.load(str(normal),check_existing=True);t.image.colorspace_settings="Non-Color"
+  t=n.new("ShaderNodeTexImage");t.image=bpy.data.images.load(str(normal),check_existing=True);t.image.colorspace_settings.name="Non-Color"
   norm=n.new("ShaderNodeNormalMap");norm.inputs["Strength"].default_value=.38;m.node_tree.links.new(t.outputs["Color"],norm.inputs["Color"]);m.node_tree.links.new(norm.outputs["Normal"],p.inputs["Normal"])
  return m
 T=Path("assets/textures/terrain_cc0").resolve()
