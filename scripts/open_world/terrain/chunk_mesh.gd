@@ -6,6 +6,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const GrassCoverage = preload("res://scripts/open_world/terrain/grass_coverage.gd")
 const SEGMENTS: int = 16
 const SPACING: float = Grid.CHUNK_SIZE/SEGMENTS
 
@@ -13,6 +14,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	if regions==null: regions = BiomeField.new(field.world_seed)
 	if roads==null: roads = RoadNetwork.new(field.world_seed)
 	var colors = PackedColorArray()
+	var growth_field := GrassCoverage.field(field.world_seed)
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
 	var tangents = PackedFloat32Array()
@@ -39,6 +41,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 			tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,-1.0]))
 			var color := regions.color_at(wx,wz)
 			if profile!=null: color = color.lerp(profile.tint_at(Vector2(wx,wz)),0.70)
+			color.a = GrassCoverage.sample(growth_field,wx,wz)
 			colors.append(color)
 			# Signed transverse distances allow pixel-sharp road widths and markings.
 			# Non-road axes use a constant outside the shoulder to avoid false roads.

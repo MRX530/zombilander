@@ -115,6 +115,7 @@ const PlayerMelee = preload("res://scripts/open_world/population/player_melee.gd
 var melee = PlayerMelee.new()
 var desktop_fire_held: bool = false
 var desktop_fire_buffer: float = 0.0
+var desktop_click_aim: Vector2 = Vector2.ZERO
 const FIRE_BUFFER_SECONDS: float = 0.20
 var aim: Vector2 = Vector2(0,1)
 @export var world_seed: int = 194
@@ -582,8 +583,10 @@ func _physics_process(delta: float) -> void:
 			resolve_melee(pos)
 		if attack_requested and not melee.active() and not contact and not survival_hud.bag.visible:
 			if not mobile_controls:
-				var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
-				if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
+				if desktop_fire_buffer>0.0 and desktop_click_aim.length_squared()>0.01: aim = desktop_click_aim
+				else:
+					var wanted: Vector3 = ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
+					if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z)
 			if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
 				desktop_fire_buffer = 0.0
 				touch.consume_fire()
@@ -972,6 +975,7 @@ func enter_interior(pos: Vector2) -> bool:
 	var first_visit: bool = survival.interiors.discover(site,global_sim.clock.day())
 	var clue: String = ExplorationSites.hint(site_data.get("landmark",""))
 	survival.announce(clue if first_visit and not clue.is_empty() else "E: registrar · H: empujar · R: refugio · B: barricada · G: salir")
+	refresh_interior_ui(interior.nearest(player.position,player),Vector2(entry.x,entry.y))
 	return true
 
 func build_interior_floor(level: int) -> Dictionary:
@@ -1061,6 +1065,7 @@ func switch_floor(direction: int) -> void:
 		camera.look_at(player.position+Vector3(0,0.5,0))
 		refresh_interior_light()
 		survival.announce(InteriorLevels.label(next))
+		refresh_interior_ui(interior.nearest(player.position,player),spawn)
 	fade = create_tween()
 	fade.tween_property(interior_fade,"color:a",0.0,0.16)
 	await fade.finished
@@ -1095,6 +1100,7 @@ func leave_interior() -> void:
 	environment.fog_enabled = interior_fog_before
 	ambience.leave_interior()
 	survival_hud.bag.hide()
+	survival_hud.zone_status.show()
 	hud_clock = 1.0
 	update_view()
 
@@ -1161,6 +1167,7 @@ func step_interior(delta: float) -> void:
 		else:
 			strike_interior_prop(local_point,melee.direction,melee.reach,pos)
 	if requested and can_attack and not melee.active() and not contact:
+		if not mobile_controls and desktop_fire_buffer>0.0 and desktop_click_aim.length_squared()>0.01: aim = desktop_click_aim
 		if melee.begin(aim,survival.melee_damage(),survival.weapon_profile()):
 			desktop_fire_buffer = 0.0
 			touch.consume_fire()
@@ -1281,23 +1288,27 @@ func step_interior(delta: float) -> void:
 	hud_clock += delta
 	if hud_clock>=0.12:
 		hud_clock = 0.0
-		touch.loot_available = not nearby.is_empty()
-		touch.queue_redraw()
-		survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0,true)
-		survival_hud.camp_actions.hide()
-		survival_hud.map_interior()
-		survival_hud.refresh_noise(world.noise.player_signal())
-		var room_name: String = ExplorationSites.label(humans.supplies.active[interior_site].get("landmark",""))
-		if room_name.is_empty(): room_name = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
-		var fixture_hint: String = interior.nearby_fixture(player.position,player)
-		var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
-		status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
-		if interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
-		if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
-		if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
-		var owner: String = occupation_label(interior_site)
-		status.text += " · "+(owner if not owner.is_empty() else "R: reclamar")
-		if survival.interiors.occupation.owner(interior_site)=="player": status.text += " · B: reforzar / T: descansar"
+		refresh_interior_ui(nearby,local_point)
+
+func refresh_interior_ui(nearby: Dictionary,local_point: Vector2) -> void:
+	touch.loot_available = not nearby.is_empty()
+	touch.queue_redraw()
+	survival_hud.refresh(survival,interior_site,humans.supplies.stores.get(interior_site,{}),0.0,true)
+	survival_hud.camp_actions.hide()
+	survival_hud.map_interior()
+	survival_hud.refresh_noise(world.noise.player_signal())
+	var room_name: String = ExplorationSites.label(humans.supplies.active[interior_site].get("landmark",""))
+	if room_name.is_empty(): room_name = InteriorTypes.LABELS[humans.supplies.active[interior_site].interior_kind]
+	var fixture_hint: String = interior.nearby_fixture(player.position,player)
+	var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
+	status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
+	if interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
+	if not interior.damage.target(interior,local_point,aim,1.25,false).is_empty(): status.text += " · H: empujar"
+	if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
+	var owner: String = occupation_label(interior_site)
+	status.text += " · "+(owner if not owner.is_empty() else "R: reclamar")
+	if survival.interiors.occupation.owner(interior_site)=="player": status.text += " · B: reforzar / T: descansar"
+	survival_hud.zone_status.hide()
 
 func occupation_label(site: String) -> String:
 	var owner: String = survival.interiors.occupation.owner(site)
@@ -1491,6 +1502,7 @@ func combat_modal_open() -> bool:
 func _clear_attack_input() -> void:
 	desktop_fire_held = false
 	desktop_fire_buffer = 0.0
+	desktop_click_aim = Vector2.ZERO
 	if is_instance_valid(touch): touch.clear_input()
 	if melee.active():
 		melee.cancel()
@@ -1568,6 +1580,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		var click: Vector3 = ScreenInput.pointer_direction(camera,event.position,player.position)
+		desktop_click_aim = Vector2(click.x,click.z)
 		desktop_fire_held = true
 		desktop_fire_buffer = FIRE_BUFFER_SECONDS
 		get_viewport().set_input_as_handled()

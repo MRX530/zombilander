@@ -117,12 +117,15 @@ func run() -> void:
 			await physics_frame
 		check(is_instance_valid(scene.interior) and scene.interior_site==selected,"G enters house")
 		if is_instance_valid(scene.interior):
+			check(scene.survival_hud.minimap.indoors and not scene.survival_hud.map_panel.visible,"interior never shows stale outside minimap")
+			check(not scene.status.text.contains("E / G: entrar") and not scene.survival_hud.zone_status.visible,"interior prompt replaces exterior status immediately")
 			await shot("inside")
 			await tap(KEY_G)
 			for i in range(90):
 				if not is_instance_valid(scene.interior) and not scene.changing_interior: break
 				await physics_frame
 			check(not is_instance_valid(scene.interior),"G exits house")
+			check(not scene.survival_hud.minimap.indoors and scene.survival_hud.zone_status.visible,"exterior HUD restored")
 	var saved: Vector2 = position_world()
 	var food: int = scene.survival.inventory.count("food")
 	var water: int = scene.survival.inventory.count("water")

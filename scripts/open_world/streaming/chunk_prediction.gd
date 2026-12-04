@@ -8,6 +8,7 @@ const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const Cover = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
+const Town = preload("res://scripts/open_world/terrain/town_dressing.gd")
 const LIMIT: int = 4
 var ready: Dictionary = {}
 var worker: Thread
@@ -21,7 +22,7 @@ static func prepare(seed_value: int,cell: Vector2i,profile: Profile = null) -> D
 	var mesh := Builder.build(Height.new(seed_value),cell,Biome.new(seed_value),Roads.new(seed_value),profile)
 	var trees: Array[Dictionary] = []
 	var props: Array[Dictionary] = []
-	if data.town: return {"mesh":mesh,"trees":trees,"props":props,"cover":{}}
+	if data.town: return {"mesh":mesh,"trees":trees,"props":props,"cover":Town.cover_layout(cell,data,Height.new(seed_value),Roads.new(seed_value),seed_value)}
 	var buildings: Array = data.buildings
 	trees = Vegetation.new(seed_value).describe(cell,buildings)
 	props = Roadside.new(seed_value).describe(cell,buildings,trees)

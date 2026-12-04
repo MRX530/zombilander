@@ -7,17 +7,17 @@ void fragment() {
 	vec2 p = UV;
 	vec3 stone = texture(concrete,p/1.8).rgb;
 	vec3 worn = texture(wear_map,p/6.0).rgb;
-	vec2 block = p/vec2(1.20,0.72);
+	vec2 block = p/vec2(0.72,0.72);
 	block.x += 0.5*mod(floor(block.y),2.0);
 	vec2 tile = fract(block);
-	vec2 edge = min(tile,1.0-tile)*vec2(1.20,0.72);
+	vec2 edge = min(tile,1.0-tile)*vec2(0.72,0.72);
 	float aa = max(fwidth(edge.x)+fwidth(edge.y),0.005);
-	float joint = 1.0-smoothstep(0.012,0.035+aa,min(edge.x,edge.y));
+	float joint = 1.0-smoothstep(0.006,0.015+aa,min(edge.x,edge.y));
 	float dirt = smoothstep(0.40,0.79,worn.r);
 	float cracks = (1.0-worn.b)*smoothstep(0.45,0.69,worn.r);
 	float tile_tone = fract(sin(dot(floor(block),vec2(13.17,7.31)))*43758.5);
 	vec3 base = tint.rgb*mix(vec3(0.75),stone*1.40,0.38);
-	base *= mix(0.86,1.11,tile_tone)*(1.0-0.28*dirt-0.22*cracks);
+	base *= mix(0.92,1.06,tile_tone)*(1.0-0.19*dirt-0.17*cracks);
 	// Broken slab corners and dirt in irregular fractures. No displaced collider.
 	float chip = (1.0-smoothstep(0.0,0.16,length(tile-vec2(0.0,1.0))))*step(0.65,tile_tone);
 	float split = abs(tile.x-0.35-tile.y*0.25-0.06*sin(tile.y*15.0));
@@ -27,7 +27,7 @@ void fragment() {
 	float damp = smoothstep(0.46,0.76,worn.g*0.45+growth*0.55);
 	base *= mix(vec3(1.0),vec3(0.66,0.76,0.55),damp*0.60);
 	base = mix(base,vec3(0.18,0.23,0.12),moss*0.88);
-	ALBEDO = mix(base,base*0.60,max(joint*0.58,max(chip*0.72,fracture*0.65)));
+	ALBEDO = mix(base,base*0.60,max(joint*0.33,max(chip*0.52,fracture*0.40)));
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.12;
 }

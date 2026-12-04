@@ -331,10 +331,16 @@ func build_desktop_hud() -> void:
 	quick_panel.minimum_size_changed.connect(func(): layout_column.call_deferred())
 
 func refresh_map(at: Vector2,facing: Vector2,presenter,camps: Dictionary,explored: Dictionary = {}) -> void:
-	if is_instance_valid(minimap) and map_panel.visible: minimap.refresh(at,facing,presenter,camps,explored)
+	if is_instance_valid(minimap):
+		if minimap.indoors:
+			minimap.indoors = false
+			layout_column()
+		if map_panel.visible: minimap.refresh(at,facing,presenter,camps,explored)
 
 func map_interior() -> void:
-	if is_instance_valid(minimap): minimap.set_indoor()
+	if is_instance_valid(minimap):
+		minimap.set_indoor()
+		map_panel.hide()
 
 static func panel_style(tint: Color) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
@@ -363,7 +369,7 @@ func layout_column() -> void:
 	hud_column.size = Vector2(minf(width,maxf(160.0,available.x-24.0)),maxf(180.0,available.y-24.0))
 	update_vital_visibility()
 	if is_instance_valid(map_panel):
-		map_panel.visible = available.x>=740.0 and available.y>=360.0 and not bag.visible
+		map_panel.visible = available.x>=740.0 and available.y>=360.0 and not bag.visible and not minimap.indoors
 		map_panel.position = Vector2(available.x-180.0,12.0)
 		var panel: Control = get_node("QuickAccess")
 		panel.visible = available.x>=600.0 and available.y>=320.0 and not bag.visible
@@ -406,8 +412,8 @@ func refresh(model: RefCounted,site: String,stock: Dictionary,rest_bonus: float,
 	if rest_bonus>0.0: detail += " | Mantén T para descansar"
 	if model.feedback_time>0.0: detail = model.feedback
 	var warnings: PackedStringArray = []
-	if n.bleeding>0.5: warnings.append("Hemorragia")
-	if n.infection>0.5: warnings.append("Infección")
+	if n.bleeding>0.5: warnings.append("Hemorragia %.0f · %s" % [n.bleeding,"3: venda" if inv.count("bandage")>0 else ("4: fabricar venda" if inv.count("cloth")>=2 else "busca vendas")])
+	if n.infection>0.5: warnings.append("Infección %.0f · %s" % [n.infection,"desinfectante en mochila" if inv.count("antiseptic")>0 else "busca desinfectante"])
 	if n.sickness>10.0: warnings.append("Malestar")
 	if n.trauma>10.0: warnings.append("Lesión")
 	if n.temperature<35.0: warnings.append("Frío")

@@ -36,7 +36,7 @@ void fragment() {
 	vec3 drift = texture(soil_detail,p/32.0+vec2(0.11,0.63)).rgb;
 	float cover = meso.r*0.53+drift.g*0.32+macro.r*0.15;
 	// Broad soil gaps with ragged borders, not a uniform beige wash.
-	float dry = smoothstep(0.49,0.76,cover+(soil.r-0.5)*0.45);
+	float dry = smoothstep(0.25,0.82,1.0-COLOR.a+(soil.r-0.5)*0.21+(cover-0.5)*0.12);
 	vec3 grass = COLOR.rgb * vec3(0.86,1.12,0.90) * mix(0.92,1.22,soil.g);
 	vec3 land = mix(grass,dry_earth.rgb*mix(0.70,1.07,soil.r),dry*0.83);
 	land *= mix(0.87,1.08,soil.b);
@@ -81,8 +81,8 @@ void fragment() {
 		vec3 earth_grade = mix(earth_photo,vec3(earth_value)*vec3(1.16,1.02,0.78),0.25);
 		vec3 road_grade = mix(asphalt_photo,vec3(road_value)*vec3(0.94,0.99,1.03),0.62);
 		// Irregular damp vegetation patches and exposed dry soil at a larger scale.
-		float growth = smoothstep(0.24,0.60,meso.g*0.52+drift.r*0.30+soil.g*0.18);
-		vec3 green_grade = grass_grade*mix(vec3(1.03,0.97,0.80),vec3(0.81,0.95,0.75),growth);
+		float growth = smoothstep(0.15,0.85,COLOR.a);
+		vec3 green_grade = grass_grade*mix(vec3(1.05,1.00,0.84),vec3(0.85,1.03,0.83),growth);
 		green_grade *= mix(0.88,1.09,smoothstep(0.26,0.70,macro.g*0.4+meso.b*0.6));
 		land = mix(land,mix(green_grade,earth_grade*0.82,exposed*0.86)*mix(0.94,1.10,drift.g),0.995);
 		gravel = mix(gravel,earth_grade*0.92,0.86);
@@ -138,7 +138,7 @@ void fragment() {
 	tarmac = mix(tarmac,vec3(0.18,0.23,0.11)*mix(0.75,1.24,soil.g),moss*0.82);
 	// Damp ruts and irregular soil/grass incursions rather than a uniform wet coat.
 	float pooled = smoothstep(0.48,0.72,meso.g*0.60+soil.r*0.40)*paved*wetness;
-	float verge = shoulder*smoothstep(3.35,4.65,distance_to_road)*smoothstep(0.30,0.64,drift.g*0.55+soil.g*0.45);
+	float verge = shoulder*smoothstep(3.35,4.65,distance_to_road)*smoothstep(0.30,0.64,COLOR.a*0.70+soil.g*0.30);
 	vec3 ground = mix(mix(land,gravel,shoulder),land,verge*0.84);
 	ALBEDO = mix(ground,tarmac,paved)*mix(1.0,0.77,wetness)*(1.0-pooled*0.16);
 	ROUGHNESS = mix(mix(dry_roughness,mix(0.86,0.49,paved),wetness),0.29,pooled*0.62);

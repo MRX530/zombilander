@@ -103,13 +103,13 @@ func run() -> void:
 	var local: Vector2 = scene.presenter.origin.to_local(target)
 	var cursor: Vector2 = scene.camera.unproject_position(Vector3(local.x,scene.player.position.y,local.y))
 	click(scene,cursor)
+	# Moving the pointer after clicking must not redirect the committed strike.
+	Input.warp_mouse(scene.camera.unproject_position(scene.player.position-Vector3(chosen.x,0,chosen.y)*3.0))
 	await physics_frame
 	await physics_frame
 	check(scene.melee.active(),"mouse input starts committed attack")
 	check(absf(scene.player_visual.attack_phase()-scene.melee.elapsed)<0.001,"player animation shares authoritative combat clock")
-	# Headless pointer warping may be unsupported; aim is explicitly set for the
-	# controlled fixture only if pointer cannot be sampled by the display backend.
-	if DisplayServer.get_name()=="headless": scene.melee.direction = chosen
+	check(scene.melee.direction.dot(chosen)>0.98,"buffered click preserves event direction without display-dependent override")
 	var early_hp: float = z.hp
 	for i in range(8): await physics_frame
 	check(is_equal_approx(z.hp,early_hp),"no damage during windup")

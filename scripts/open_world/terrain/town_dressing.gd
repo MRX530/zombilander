@@ -14,6 +14,7 @@ const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
 const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const GrassCoverage = preload("res://scripts/open_world/terrain/grass_coverage.gd")
 const PAVING = Color("#9c9788")
 const MAX_GRASS: int = 1750
 const MAX_SHRUBS: int = 18
@@ -249,10 +250,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value,cell,0x1905])
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
-	var patches := FastNoiseLite.new()
-	patches.seed = seed_value ^ 0x51313
-	patches.frequency = 0.19
-	patches.fractal_octaves = 3
+	var patches := GrassCoverage.field(seed_value)
 	var park: Dictionary = data.plaza
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
@@ -283,6 +281,8 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	# Fine grass is a low continuous layer, not oversized isolated shrubs.
 	# Permute a jittered 64x64 lattice so capped/medium LOD prefixes remain
 	# spatially balanced. The independent RNG preserves existing shrub positions.
+	var grass_blockers: Array[Rect2] = []
+	for area in paved: grass_blockers.append(area.grow(0.58))
 	var grass_rng := RandomNumberGenerator.new()
 	grass_rng.seed = hash([seed_value,cell,0x6a25])
 	for i in range(4096):
@@ -295,8 +295,8 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 		if (minf(d.x,d.y)<6.5 and not corner) or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
 		if cell.x==1 and absf(p.x-48.0)<2.1: continue
 		var occupied: bool = false
-		for area in paved:
-			if area.grow(0.58).has_point(p):
+		for area in grass_blockers:
+			if area.has_point(p):
 				occupied = true
 				break
 		if occupied: continue
@@ -305,7 +305,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 			if absf(relative.x)<11.6 and absf(relative.y)<8.0:
 				if absf(relative.y)<2.15 or absf(relative.y)>5.35 or absf(relative.x)>9.05: continue
 				if absf(absf(relative.x)-7.5)<1.65 or relative.distance_to(Vector2(-4.8,5.5))<2.4: continue
-		var cluster: float = smoothstep(-0.38,0.30,patches.get_noise_2d(p.x,p.y))
+		var cluster: float = GrassCoverage.sample(patches,p.x,p.y)
 		if grass_rng.randf()>lerpf(0.48,0.99,cluster): continue
 		var tint: Color = Color("#71864c").lerp(Color("#b5a675"),clampf(1.0-cluster+grass_rng.randf_range(-0.18,0.18),0.0,1.0))
 		result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":grass_rng.randf_range(0.82,1.10) if not corner else 0.78,"angle":grass_rng.randf_range(0.0,TAU),"color":tint,"corner":corner})
@@ -368,9 +368,13 @@ static func sidewalk(chunk: Node3D,field: Heights,roads: Roads,cell: Vector2i) -
 	# shared mesh stays on the ground and does not modify road physics.
 	if gravel_material==null:
 		gravel_material = StandardMaterial3D.new()
-		gravel_material.albedo_color = Color("#80786a")
-		gravel_material.albedo_texture = Surfaces.tile("soil")
-		gravel_material.roughness = 1.0
+		Photo.prepare()
+		# soil_detail is packed data, not an albedo; do not display its green channel.
+		gravel_material.albedo_color = Color("#aaa18d")
+		gravel_material.albedo_texture = Photo.textures.get("ground_albedo")
+		gravel_material.uv1_scale = Vector3(0.65,0.65,1.0)
+		gravel_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		gravel_material.roughness = 0.96
 	var gutter := ImmediateMesh.new()
 	gutter.surface_begin(Mesh.PRIMITIVE_TRIANGLES,gravel_material)
 	for segment in segments:
