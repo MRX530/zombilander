@@ -21,7 +21,7 @@ jobs:
           for asset in ['clay_roof_tiles_02','roof_09']:
               meta=json.loads(get('https://api.polyhaven.com/files/'+asset))
               print(asset, list(meta))
-              for kind in ['diff','nor_gl','rough','ao','arm']:
+              for kind in ['Diffuse','nor_gl','Rough','AO','arm']:
                   if kind not in meta:continue
                   formats=meta[kind].get('2k',{})
                   print(kind, list(formats))
@@ -30,7 +30,7 @@ jobs:
                   data=get(info['url'])
                   assert len(data)==info['size']
                   assert hashlib.md5(data).hexdigest()==info['md5'].lower()
-                  name=asset+'_'+kind+'.'+info['url'].rsplit('.',1)[-1]
+                  name=asset+'_'+('diff' if kind=='Diffuse' else kind.lower())+'.'+info['url'].rsplit('.',1)[-1]
                   (root/name).write_bytes(data)
                   manifest[name]={'source':info['url'],'sha256':hashlib.sha256(data).hexdigest(),'license':'CC0'}
           (root/'manifest.json').write_text(json.dumps(manifest,indent=2))
