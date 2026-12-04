@@ -1,0 +1,41 @@
+name: Archive exact authored house assets
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [.github/workflows/archive-house-assets.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: house-authored-model
+          run-id: 47309582814
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: scanned-tree-game-mesh
+          run-id: 47309192751
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .
+      - run: |
+          set -eu
+          mkdir -p art_source/house_model
+          touch art_source/.gdignore
+          mv assets/models/house_model/casa_modelo.blend art_source/house_model/
+          cat <<'EOF' | sha256sum -c
+          5048e88c076238134b44fc6b77cf929eb259eae11dc05d67fc275d284b5d2037  assets/models/house_model/casa_modelo.glb
+          a6451326365f3221f9a52d787aacf264098a60a1a2817e7f39e156207ee32e34  assets/models/house_model/tree_hero.glb
+          72765c380d69dc9144dd3edfb14ab0de5bd2922d785cbaef1952ca851a5ab858  art_source/house_model/casa_modelo.blend
+          EOF
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f assets/models/house_model art_source/.gdignore art_source/house_model/casa_modelo.blend
+          git add tools/build_house_model.py tools/fetch_house_assets.py tools/fetch_house_tree.py tools/optimize_house_tree.py
+          git commit -m 'Archive exact Blender outputs and verified CC0 source locks'
+          git push origin HEAD:refs/heads/art/house-model-toolchain
