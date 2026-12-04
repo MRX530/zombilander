@@ -99,6 +99,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
+		mm.use_custom_data = kind=="grass"
 		mm.mesh = mesh
 		mm.instance_count = records.size()
 		for i in range(records.size()):
@@ -107,7 +108,8 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 			var size: Vector3 = Vector3.ONE*float(record.scale)
 			if kind=="grass":
 				var spread: float = clampf(float(record.scale),0.24,1.10)
-				size = Vector3(spread,clampf(float(record.scale),0.30,1.12),spread)
+				size = Vector3(spread,clampf(float(record.scale),0.24,1.12)*float(record.get("height_scale",0.55 if record.get("roadside",false) else 0.85)),spread)
+				mm.set_instance_custom_data(i,Color((float(record.get("species",0))+0.5)/3.0,float(record.get("variation",fposmod(float(record.angle),1.0))),0.0,1.0))
 			var pos := Vector3(local.x,float(record.ground)-(0.015 if kind=="grass" else 0.08),local.y)
 			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
 			mm.set_instance_transform(i,Transform3D(basis,pos))

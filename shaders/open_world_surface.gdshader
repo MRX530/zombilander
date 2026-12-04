@@ -36,7 +36,7 @@ void fragment() {
 	vec3 drift = texture(soil_detail,p/32.0+vec2(0.11,0.63)).rgb;
 	float cover = meso.r*0.53+drift.g*0.32+macro.r*0.15;
 	// Broad soil gaps with ragged borders, not a uniform beige wash.
-	float dry = smoothstep(0.25,0.82,1.0-COLOR.a+(soil.r-0.5)*0.21+(cover-0.5)*0.12);
+	float dry = smoothstep(0.18,0.89,1.0-COLOR.a+(soil.r-0.5)*0.13+(cover-0.5)*0.10);
 	vec3 grass = COLOR.rgb * vec3(0.86,1.12,0.90) * mix(0.92,1.22,soil.g);
 	vec3 land = mix(grass,dry_earth.rgb*mix(0.70,1.07,soil.r),dry*0.83);
 	land *= mix(0.87,1.08,soil.b);
@@ -77,14 +77,14 @@ void fragment() {
 		float grass_value = dot(grass_photo,vec3(0.299,0.587,0.114));
 		float earth_value = dot(earth_photo,vec3(0.299,0.587,0.114));
 		float road_value = dot(asphalt_photo,vec3(0.299,0.587,0.114));
-		vec3 grass_grade = mix(grass_photo,vec3(grass_value)*vec3(0.87,1.00,0.75),0.22);
+		vec3 grass_grade = mix(grass_photo,vec3(grass_value)*vec3(0.98,1.00,0.78),0.38);
 		vec3 earth_grade = mix(earth_photo,vec3(earth_value)*vec3(1.16,1.02,0.78),0.25);
 		vec3 road_grade = mix(asphalt_photo,vec3(road_value)*vec3(0.94,0.99,1.03),0.62);
 		// Irregular damp vegetation patches and exposed dry soil at a larger scale.
 		float growth = smoothstep(0.15,0.85,COLOR.a);
-		vec3 green_grade = grass_grade*mix(vec3(1.05,1.00,0.84),vec3(0.85,1.03,0.83),growth);
+		vec3 green_grade = grass_grade*mix(vec3(1.01,0.96,0.83),vec3(0.80,0.92,0.73),growth);
 		green_grade *= mix(0.88,1.09,smoothstep(0.26,0.70,macro.g*0.4+meso.b*0.6));
-		land = mix(land,mix(green_grade,earth_grade*0.82,exposed*0.86)*mix(0.94,1.10,drift.g),0.995);
+		land = mix(land,mix(green_grade,earth_grade*0.76,exposed*0.78)*mix(0.94,1.10,drift.g),0.995);
 		gravel = mix(gravel,earth_grade*0.92,0.86);
 		tarmac = mix(tarmac,road_grade*mix(0.90,1.12,macro.r),0.82);
 		tarmac *= 1.0-crack*0.46;

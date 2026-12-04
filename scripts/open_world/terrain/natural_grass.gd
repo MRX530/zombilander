@@ -1,45 +1,46 @@
 extends RefCounted
 ## Dense textured grass ribbons. An authored procedural blade atlas supplies
 ## fine silhouettes without paying for hundreds of triangles per patch.
-const NEAR_CARDS: int = 20
+const NEAR_CARDS: int = 16
 const MID_CARDS: int = 7
-const ATLAS_WIDTH: int = 512
-const ATLAS_HEIGHT: int = 256
+const ATLAS_WIDTH: int = 1024
+const ATLAS_HEIGHT: int = 1024
 const PATCH_RADIUS: float = 0.57
 static var meshes: Dictionary = {}
 static var material: ShaderMaterial
 static var atlas: ImageTexture
 
 static func make_atlas() -> Image:
+	# Four independent silhouettes per species; padded tiles prevent sampling neighbors.
 	var img := Image.create_empty(ATLAS_WIDTH,ATLAS_HEIGHT,false,Image.FORMAT_RGBA8)
-	# Extend leaf-colored RGB outside the silhouette for clean mip filtering.
-	img.fill(Color(0.28,0.36,0.17,0.0))
+	img.fill(Color(0.30,0.34,0.18,0.0))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 592581
-	var palette: Array[Color] = [Color("#536b36"),Color("#697e3e"),Color("#81904a"),Color("#485b30"),Color("#99905b"),Color("#747e42")]
-	# Each ribbon contains dozens of individually curved, tapered leaves.
-	# Draw back leaves first, then lighter stems and occasional dried leaves.
-	for i in range(78):
-		var root: float = rng.randf_range(28.0,484.0)
-		var height: int = rng.randi_range(40,230)
-		# Stagger leaf roots and shorten stems near each edge.
-		height = int(float(height)*lerpf(0.45,1.0,smoothstep(0.0,105.0,minf(root,512.0-root))))
-		var width: float = rng.randf_range(2.2,6.0)
-		var curve: float = rng.randf_range(-54.0,54.0)
-		var lean: float = rng.randf_range(-15.0,15.0)
-		var color: Color = palette[rng.randi_range(0,palette.size()-1)].lerp(Color("#a3ad71"),rng.randf()*0.16)
-		for y in range(height):
-			var t: float = float(y)/height
-			var x: float = root+lean*t+curve*t*t
-			var half: float = maxf(0.33,width*pow(1.0-t,0.75))
-			var row: int = ATLAS_HEIGHT-1-y
-			for px in range(maxi(0,floori(x-half-1.0)),mini(ATLAS_WIDTH,ceili(x+half+1.0))):
-				var dist: float = absf(float(px)+0.5-x)
-				var coverage: float = clampf(half+0.65-dist,0.0,1.0)
-				if coverage<0.02: continue
-				var tone: Color = color * lerpf(0.78,1.20,smoothstep(0.0,0.76,t))*lerpf(0.88,1.05,1.0-clampf(dist/half,0.0,1.0))
-				tone.a = coverage
-				if coverage>=img.get_pixel(px,row).a: img.set_pixel(px,row,tone)
+	var palette: Array[Color] = [Color("#6d7b48"),Color("#7f8751"),Color("#9b9862"),Color("#5e693e"),Color("#b0a177")]
+	for species in range(3):
+		for variant in range(4):
+			rng.seed = 592581+species*971+variant*131
+			var ox: int = variant*256
+			var oy: int = species*256
+			for i in range([33,25,16][species]):
+				var root: float = rng.randf_range(28.0,228.0)
+				var height: int = rng.randi_range(80,225)
+				var width: float = rng.randf_range(2.1,4.3) if species!=2 else rng.randf_range(1.7,3.5)
+				var curve: float = rng.randf_range(-28.0,28.0)
+				var color: Color = palette[rng.randi_range(0,palette.size()-1)]
+				for y in range(height):
+					var t: float = float(y)/height
+					var x: float = root+curve*t*t
+					var half: float = maxf(0.4,width*pow(1.0-t,0.65))
+					# Sparse dry seed heads on tall weeds, not flowers on every blade.
+					if species==2 and i%3==0 and t>0.78: half = maxf(half,3.2*sin((t-0.78)/0.22*PI))
+					for px in range(maxi(8,floori(x-half-1.0)),mini(248,ceili(x+half+1.0))):
+						var dist: float = absf(float(px)+0.5-x)
+						var coverage: float = clampf(half+0.65-dist,0.0,1.0)
+						if coverage<0.04: continue
+						var tone: Color = (Color("#b7a17b") if species==2 and i%3==0 and t>0.78 else color)*lerpf(0.70,1.20,t)
+						tone.a = coverage
+						var row: int = oy+247-y
+						if coverage>=img.get_pixel(ox+px,row).a: img.set_pixel(ox+px,row,tone)
 	img.generate_mipmaps()
 	return img
 
@@ -54,11 +55,14 @@ static func surface(near: bool) -> ArrayMesh:
 		var angle: float = rng.randf_range(0.0,PI)
 		var across := Vector3(cos(angle),0,sin(angle))
 		var facing := Vector3(-across.z,0,across.x)
-		var slot: int = posmod(i*7,20)
-		var center := Vector3((float(slot%5)-2.0)*0.16+rng.randf_range(-0.065,0.065),-0.035,(float(floori(float(slot)/5.0))-1.5)*0.21+rng.randf_range(-0.07,0.07))
-		var width: float = rng.randf_range(0.13,0.18)
-		var height: float = rng.randf_range(0.25,0.39)
-		var lean: Vector3 = facing*rng.randf_range(-0.065,0.065)
+		# Independent scattered groups, no straight rows or star-shaped spokes.
+		var polar: float = rng.randf_range(0,TAU)
+		var radius: float = sqrt(rng.randf())*0.38
+		var center := Vector3(cos(polar)*radius,-0.026,sin(polar)*radius)
+		if i<4: center = Vector3(cos(i*PI*0.5)*0.28,-0.026,sin(i*PI*0.5)*0.28)
+		var width: float = rng.randf_range(0.105,0.165)
+		var height: float = rng.randf_range(0.22,0.39)
+		var lean: Vector3 = facing*rng.randf_range(-0.04,0.04)
 		var a: Vector3 = center-across*width
 		var b: Vector3 = center+across*width
 		var c: Vector3 = a+Vector3.UP*height+lean
@@ -67,8 +71,8 @@ static func surface(near: bool) -> ArrayMesh:
 			st.set_normal(Vector3.UP)
 			st.set_color(Color.WHITE)
 			var uv: Vector2 = [Vector2(0,1),Vector2(1,1),Vector2(0,0),Vector2(1,0)][v]
-			if i%2==1: uv.x = 1.0-uv.x
 			st.set_uv(uv)
+			st.set_uv2(Vector2(float(i%4),float(i)/NEAR_CARDS))
 			st.add_vertex([a,b,c,d][v])
 	var mesh: ArrayMesh = st.commit()
 	meshes[near] = mesh

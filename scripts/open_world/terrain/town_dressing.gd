@@ -21,6 +21,7 @@ const MAX_SHRUBS: int = 18
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 static var paving_cache: Dictionary = {}
 static var gravel_material: StandardMaterial3D
+static var worn_ground_material: ShaderMaterial
 
 static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
@@ -90,6 +91,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 	StreetWear.decorate(chunk,cell,data,field,roads)
 	StreetDecay.decorate(chunk,cell,field,roads)
 	plant_trees(chunk,cell,data,field,roads)
+	worn_ground(chunk,cell,data,field,roads)
 	plant_street_props(chunk,cell,data,field,roads)
 	if ReferenceBlock.enabled(cell):
 		var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
@@ -104,6 +106,47 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		chunk.set_meta("scene15_courts",courts)
 		chunk.set_meta("scene15_walls",walls)
 	Stories.decorate(chunk,cell,data,field,roads)
+
+## Irregular exposed soil, anchored to existing tree and doorway locations.
+## One shared batch per town cell; no additional collision or gameplay state.
+static func worn_ground(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
+	var marks: Array[Dictionary] = []
+	var origin := Vector2(cell)*Grid.CHUNK_SIZE
+	for tree in chunk.get_meta("art_trees",[]):
+		marks.append({"p":tree.position,"extent":Vector2(1.75,1.40),"yaw":tree.yaw})
+	for lot in data.buildings:
+		var front: Vector2 = lot.facing
+		var half: Vector2 = lot.footprint*0.5
+		var depth: float = float(lot.get("door_depth",half.x if absf(front.x)>0.5 else half.y))
+		var p: Vector2 = lot.position+front*(depth+1.30)
+		if roads.distance_at(p.x,p.y)>7.4 and YardDressing.clear_point(p,cell,[],[],[],1.8):
+			marks.append({"p":p,"extent":Vector2(0.62,1.28),"yaw":front.angle()-PI*0.5})
+	if marks.is_empty(): return
+	if worn_ground_material==null:
+		Photo.prepare()
+		worn_ground_material = ShaderMaterial.new()
+		worn_ground_material.shader = preload("res://shaders/worn_ground.gdshader")
+		worn_ground_material.set_shader_parameter("earth",Photo.textures.get("ground_albedo"))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(worn_ground_material)
+	for mark in marks:
+		var p: Vector2 = mark.p
+		var extent: Vector2 = mark.extent
+		for i in range(16):
+			var a := Vector2.from_angle(float(i)*TAU/16.0)
+			var b := Vector2.from_angle(float(i+1)*TAU/16.0)
+			for uv in [Vector2.ZERO,a*0.5,b*0.5,a*0.5,a,b,a*0.5,b,b*0.5]:
+				var at: Vector2 = p+(uv*extent).rotated(float(mark.yaw))
+				st.set_uv(uv)
+				st.set_uv2(at/2.0)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(at.x-origin.x,YardDressing.surface_height(field,at)+0.018,at.y-origin.y))
+	var node := MeshInstance3D.new()
+	node.name = "TrampledSoil"
+	node.mesh = st.commit()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chunk.add_child(node)
 
 ## Non-harvestable town trees, with the same physical and navigation bounds.
 static func tree_layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
@@ -254,7 +297,8 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var park: Dictionary = data.plaza
 	var paved: Array[Rect2] = ResidentialYards.patios(cell,data,roads)
 	for record in ResidentialYards.layout(cell,data,roads,seed_value): paved.append(record.rect)
-	for record in street_props(cell,data,roads,seed_value): paved.append(record.rect)
+	var street_records: Array[Dictionary] = street_props(cell,data,roads,seed_value)
+	for record in street_records: paved.append(record.rect)
 	for court in ReferenceBlock.layout(cell,data,roads): paved.append(court.rect)
 	for i in range(576):
 		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(i/24)+rng.randf_range(0.15,0.85))*32.0/24.0)
@@ -279,16 +323,16 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 			shrub.scale = rng.randf_range(0.65,1.25)
 			result.shrubs.append(shrub)
 	# Fine grass is a low continuous layer, not oversized isolated shrubs.
-	# Permute a jittered 64x64 lattice so capped/medium LOD prefixes remain
-	# spatially balanced. The independent RNG preserves existing shrub positions.
+	# Scatter deterministic candidates without a recognizable lattice.
+	# The independent RNG preserves existing shrub positions.
 	var grass_blockers: Array[Rect2] = []
 	for area in paved: grass_blockers.append(area.grow(0.58))
+	var trees_for_grass: Array[Dictionary] = tree_layout(cell,data,roads,seed_value)
 	var grass_rng := RandomNumberGenerator.new()
 	grass_rng.seed = hash([seed_value,cell,0x6a25])
 	for i in range(4096):
 		if result.grass.size()>=MAX_GRASS-64: break
-		var slot: int = posmod(i*1597+posmod(hash([seed_value,cell]),4096),4096)
-		var p: Vector2 = origin+Vector2(float(slot%64)+grass_rng.randf_range(0.12,0.88),float(floori(float(slot)/64.0))+grass_rng.randf_range(0.12,0.88))*32.0/64.0
+		var p: Vector2 = origin+Vector2(grass_rng.randf(),grass_rng.randf())*32.0
 		var d: Vector2 = roads.distances_at(p.x,p.y)
 		# Sidewalks end before intersections: fill the exposed corners, not traffic lanes.
 		var corner: bool = minf(d.x,d.y)>=4.05 and maxf(d.x,d.y)<=5.25
@@ -306,9 +350,42 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 				if absf(relative.y)<2.15 or absf(relative.y)>5.35 or absf(relative.x)>9.05: continue
 				if absf(absf(relative.x)-7.5)<1.65 or relative.distance_to(Vector2(-4.8,5.5))<2.4: continue
 		var cluster: float = GrassCoverage.sample(patches,p.x,p.y)
-		if grass_rng.randf()>lerpf(0.48,0.99,cluster): continue
-		var tint: Color = Color("#71864c").lerp(Color("#b5a675"),clampf(1.0-cluster+grass_rng.randf_range(-0.18,0.18),0.0,1.0))
-		result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":grass_rng.randf_range(0.82,1.10) if not corner else 0.78,"angle":grass_rng.randf_range(0.0,TAU),"color":tint,"corner":corner})
+		var tree_clearance_squared: float = INF
+		for tree in trees_for_grass: tree_clearance_squared = minf(tree_clearance_squared,p.distance_squared_to(tree.position))
+		var tree_clearance: float = sqrt(tree_clearance_squared)
+		if tree_clearance<0.95: continue
+		var edge_squared: float = INF
+		for building in data.buildings:
+			var q: Vector2 = ((p-building.position).abs()-building.footprint*0.5).max(Vector2.ZERO)
+			edge_squared = minf(edge_squared,q.length_squared())
+		for area in paved:
+			var q: Vector2 = ((p-area.get_center()).abs()-area.size*0.5).max(Vector2.ZERO)
+			edge_squared = minf(edge_squared,q.length_squared())
+		var worn: float = smoothstep(0.95,2.2,tree_clearance)
+		if grass_rng.randf()>lerpf(0.52,0.98,cluster)*worn: continue
+		var species: int = 0 if corner or tree_clearance<2.3 else (2 if edge_squared<2.89 and grass_rng.randf()<0.72 else (1 if grass_rng.randf()<0.52 else 0))
+		var tint: Color = Color("#849064").lerp(Color("#b5a380"),clampf(1.0-cluster+grass_rng.randf_range(-0.22,0.22),0.0,1.0))
+		result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":grass_rng.randf_range(0.72,1.10) if not corner else 0.72,"angle":grass_rng.randf_range(0.0,TAU),"color":tint,"corner":corner,"species":species,"variation":grass_rng.randf(),"height_scale":grass_rng.randf_range(0.7,1.1)*[0.53,1.0,1.78][species]})
+	# A sparse belt of mature seed grass at the ends of actual fences.
+	# Use the same placement bounds, never add collision or alter the fence.
+	for prop in street_records:
+		if prop.kind!="fence": continue
+		var rect: Rect2 = prop.rect
+		for i in range(18):
+			if result.grass.size()>=MAX_GRASS-32: break
+			var side: float = -1.0 if i%2==0 else 1.0
+			var along: float = grass_rng.randf_range(-0.85,0.85)
+			var p: Vector2 = rect.get_center()+Vector2(along*(rect.size.x*0.5+0.25),side*(rect.size.y*0.5+0.62)) if rect.size.x>=rect.size.y else rect.get_center()+Vector2(side*(rect.size.x*0.5+0.62),along*(rect.size.y*0.5+0.25))
+			var d: Vector2 = roads.distances_at(p.x,p.y)
+			var corner: bool = minf(d.x,d.y)>=4.05 and maxf(d.x,d.y)<=5.25
+			if (minf(d.x,d.y)<6.5 and not corner) or not YardDressing.clear_point(p,cell,data.buildings,trees_for_grass,[],0.8): continue
+			if cell.x==1 and absf(p.x-48.0)<2.1: continue
+			var clear: bool = true
+			for area in grass_blockers:
+				if area.has_point(p): clear=false; break
+			if not clear: continue
+			if not park.is_empty() and Rect2(park.position-Vector2(11.6,8),Vector2(23.2,16)).has_point(p): continue
+			result.grass.append({"position":p,"ground":YardDressing.surface_height(field,p),"scale":0.78,"angle":grass_rng.randf_range(0,TAU),"color":Color("#a0976a"),"corner":corner,"species":2,"variation":grass_rng.randf(),"height_scale":grass_rng.randf_range(1.4,1.8)})
 	# Narrow, low regrowth at the outer gravel edge. Never in a traffic lane,
 	# on a crossing or in the wider sidewalk band.
 	for route in roads.describe(cell).routes:
