@@ -97,7 +97,7 @@ func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dic
 		scan = 0.10
 		for id in retry.keys():
 			if float(retry[id])<=clock: retry.erase(id)
-		if allow_admit: admit(world,humans,site,player,excluded_z,excluded_h)
+			if allow_admit: admit(world,humans,site,player,excluded_z,excluded_h)
 	# Pursuit beyond the lane uses a route goal, never an attack target.
 	var player_outside: bool = allow_exit and (player.y>exit.y+0.6 or player.y< -edge or absf(player.x)>room.room_width*0.5)
 	encounter.portal_exit_goal = exit if player_outside and room.entrance_state in ["open","broken"] else Vector2.INF
@@ -111,8 +111,14 @@ func step(world,humans,site: String,player: Vector2,delta: float,excluded_z: Dic
 		if room.entrance_state not in ["open","broken"]: continue
 		if not world.active.has(member.cell) or not world.active[member.cell].zombies.has(id): continue
 		var at: Vector2 = world_at(p)
-		if Grid.cell_at(at)!=member.cell: continue
+		var destination:Vector2i=Grid.cell_at(at)
+		if not world.active.has(destination):continue
 		var z: Dictionary = world.active[member.cell].zombies[id]
+		if destination!=member.cell:
+			if world.active[destination].zombies.has(id):continue
+			world.active[destination].zombies[id]=z
+			world.active[member.cell].zombies.erase(id)
+			world.dirty[destination]=true
 		z.position = at
 		z.target = world_at(player)
 		z.memory = 5.0

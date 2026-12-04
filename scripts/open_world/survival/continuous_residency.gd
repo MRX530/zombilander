@@ -13,26 +13,40 @@ const Z_FIELDS = ["facing","last_seen","memory","mode","search_cursor","search_b
 const H_FIELDS = ["facing","goal","mode","resource","slot","elapsed","looted","resident","home","visited_upper","no_supply"]
 var sleeping: Dictionary = {}
 
-static func regional_site(site:String,seed_value:int)->bool:
+static func regional_lot(site:String,seed_value:int,profile:Profile=null)->Dictionary:
 	var parts:PackedStringArray=site.split(":")
-	if parts.size()!=4 or parts[0]!="building":return false
+	if parts.size()!=4 or parts[0]!="building":return {}
 	for i in range(1,4):
-		if not parts[i].is_valid_int():return false
+		if not parts[i].is_valid_int():return {}
 	var cell:=Vector2i(int(parts[1]),int(parts[2]))
-	var profile:=Profile.new(seed_value,Profile.DEFAULT_SIZE)
-	profile.layout_id=Profile.TOWN_ID
-	if not profile.contains(cell):return false
+	if profile==null:
+		profile=Profile.new(seed_value,Profile.DEFAULT_SIZE)
+		profile.layout_id=Profile.TOWN_ID
+	if not profile.contains(cell):return {}
 	var layout:=Layout.new(seed_value,profile)
 	for lot in layout.describe(cell):
-		if lot.id==site:return lot.kind=="house" and not lot.get("scale_v3",false)
-	return false
+		if lot.id==site and lot.kind=="house" and not lot.get("scale_v3",false):return lot
+	return {}
 
-static func valid(r,seed_value: int) -> bool:
+static func regional_site(site:String,seed_value:int)->bool:
+	return not regional_lot(site,seed_value).is_empty()
+
+static func valid(r,seed_value: int,profile:Profile=null) -> bool:
 	if not r is Dictionary or seed_value!=194 or not r.get("site") is String: return false
-	if r.site not in SITES and not regional_site(r.site,seed_value):return false
+	var lot:Dictionary={}
+	if r.site not in SITES:
+		lot=regional_lot(r.site,seed_value,profile)
+		if lot.is_empty():return false
 	if not r.get("human") is bool or not r.get("cell") is Vector2i or not r.get("floor") is int or r.floor not in [0,1]: return false
 	if r.floor==1 and r.site not in VERTICAL_SITES: return false
 	if not r.get("position") is Vector2 or not r.position.is_finite() or absf(r.position.x)>5.0 or absf(r.position.y)>6.5: return false
+	if not lot.is_empty():
+		var size:Vector2=lot.footprint
+		if absf(lot.facing.x)>.5:size=Vector2(size.y,size.x)
+		if absf(r.position.x)>size.x*.5 or r.position.y< -size.y*.5 or r.position.y>size.y*.5+1.80:return false
+		# The backing actor may belong to the door-adjacent chunk.
+		var cell:Vector2i=lot.cell
+		if absi(r.cell.x-cell.x)>1 or absi(r.cell.y-cell.y)>1:return false
 	if not r.get("state") is Dictionary or not r.get("ramp") is bool: return false
 	if r.ramp and (r.site not in VERTICAL_SITES or absf(r.position.x-Stairs.X)>0.10 or r.position.y< -2.31 or r.position.y>3.36): return false
 	if not (r.get("height") is float or r.get("height") is int) or not is_finite(float(r.height)) or float(r.height)<-1.0 or float(r.height)>Stairs.RISE+0.01: return false

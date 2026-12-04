@@ -89,7 +89,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 			var actor: Dictionary = w.populations[cell][id]
 			if actor.has(Residency.KEY):
 				var record = actor[Residency.KEY]
-				if not Residency.valid(record,payload.seed) or record.human or record.cell!=cell: return {}
+				if not Residency.valid(record,payload.seed,world.profile) or record.human or record.cell!=cell: return {}
 				sleeping[id] = record.duplicate(true)
 			for key in ["facing","wander","detour"]:
 				if actor.has(key) and not vector(actor[key]): return {}
@@ -130,7 +130,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 			if h.dormant[cell][id].has("supply_mission") and not Mission.valid_record(h.dormant[cell][id].supply_mission,h.stores): return {}
 			if h.dormant[cell][id].has(Residency.KEY):
 				var record = h.dormant[cell][id][Residency.KEY]
-				if not Residency.valid(record,payload.seed) or not record.human or record.cell!=cell or sleeping.has(id): return {}
+				if not Residency.valid(record,payload.seed,world.profile) or not record.human or record.cell!=cell or sleeping.has(id): return {}
 				sleeping[id] = record.duplicate(true)
 			seen[id] = h.dormant[cell][id].faction
 		humans.dormant[cell] = h.dormant[cell].duplicate(true)
@@ -143,7 +143,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 		if actor.has("supply_mission") and not Mission.valid_record(actor.supply_mission,h.stores): return {}
 		if actor.has(Residency.KEY):
 			var record = actor[Residency.KEY]
-			if not Residency.valid(record,payload.seed) or not record.human or record.cell!=cell or sleeping.has(id): return {}
+			if not Residency.valid(record,payload.seed,world.profile) or not record.human or record.cell!=cell or sleeping.has(id): return {}
 			sleeping[id] = record.duplicate(true)
 		seen[id] = actor.faction
 		if not humans.dormant.has(cell): humans.dormant[cell] = {}
