@@ -22,6 +22,7 @@ func run():
  var zones:Dictionary={}
  var examples:Dictionary={}
  var zinc_examples:Dictionary={}
+ var urban_examples:Dictionary={}
  var sample_scores:Dictionary={}
  var ids:Dictionary={}
  var houses:int=0
@@ -52,13 +53,20 @@ func run():
     if not examples.has(name) or score>float(sample_scores.get(name,-INF)):
      examples[name]=lot
      sample_scores[name]=score
-    if design.form in [1,2,3,5]:
+    if lot.get("regional_upper",false):
+     var urban:String="urban-"+str(lot.urban_design)
+     if not urban_examples.has(urban) or score>float(sample_scores.get(urban,-INF)):
+      urban_examples[urban]=lot
+      sample_scores[urban]=score
+    if design.form in [1,2,3,5] and not lot.get("regional_upper",false):
      var subtype:String="zinc-subtype-"+str(design.design)
      if not zinc_examples.has(subtype) or score>float(sample_scores.get(subtype,-INF)):
       zinc_examples[subtype]=lot
       sample_scores[subtype]=score
  check(zinc_examples.size()==4,"four distinct zinc construction subtypes")
+ check(urban_examples.size()==3,"three urban upper-storey styles")
  examples.merge(zinc_examples)
+ examples.merge(urban_examples)
  check(counts.size()==6,"all six architectural families generated")
  check(houses>1000,"world-wide housing stock")
  check(courts>100,"regional courtyard coverage")
@@ -77,6 +85,8 @@ func run():
   if name.begins_with("zinc-subtype-"):
    check(home.has_meta("regional_zinc_subtype"),"authored subtype "+name)
    check(home.has_node("RegionalHouseShell/RegionalRoof"),"closed roof exists "+name)
+  if name.begins_with("urban-"):
+   check(home.has_node("RegionalHouseShell/RegionalUpperShell"),"real two storey shell "+name)
   check(int(home.get_meta("regional_house_batches"))<=10,"bounded facade batches "+name)
   check(home.find_children("*","CollisionShape3D",true,false).size()==1,"legacy collision retained "+name)
   check(home.get_meta("building_id")==lot.id,"site identity "+name)

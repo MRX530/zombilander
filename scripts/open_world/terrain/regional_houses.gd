@@ -102,7 +102,8 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  if absf(direction.x)>.5:size=Vector2(size.y,size.x)
  var w:float=size.x
  var d:float=size.y
- var h:float=lot.height
+ var is_upper:bool=lot.get("regional_upper",false)
+ var h:float=3.10 if is_upper else float(lot.height)
  var tint:=Color(PAINT[profile.paint])
  var wall:=material("wood_planks" if form==5 else "plaster_worn",tint)
  var trim:=material("plaster_worn",Color(["#b9ad96","#8e9286","#d0c4aa"][profile.trim]))
@@ -115,7 +116,9 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  var zinc:=material("metal",Color("#7b837e"),.75)
  var oxide:=material("metal",Color("#786052"),.65)
  var concrete:=material("plaster_worn",Color("#807b6d"),1.1)
- var is_zinc:bool=form in [1,2,3,5]
+ var is_zinc:bool=form in [1,2,3,5] and not is_upper
+ if is_upper:
+  wall=material("plaster_worn",tint)
  var front_rib:Material=null
  var side_rib:Material=null
  var side_wall:Material=wall
@@ -187,7 +190,12 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  # Door step on both sides of the live ramp, narrow enough to stay clear.
  for side in [-1.0,1.0]:
   box(groups,concrete,Vector3(side*.86,.055,d*.5+.11),Vector3(.38,.11,.26))
- if form==4:
+ if is_upper:
+  # Ground-to-upper band is above the live entry and below the upper windows.
+  box(groups,trim,Vector3(0,h-.075,0),Vector3(w+.16,.15,d+.16))
+  # Band stays on the exterior; the actual stair opening is built by the room.
+  build_urban_upper(shell,lot,yaw,w,d,wall,trim,wood,iron,dark,concrete)
+ elif form==4:
   box(groups,trim,Vector3(0,h+.10,0),Vector3(w+.16,.20,d+.16))
   for side in [-1.0,1.0]:
    box(groups,wall,Vector3(side*(w*.5-.08),h+.34,0),Vector3(.16,.36,d))
@@ -274,3 +282,77 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  parent.set_meta("regional_gallery_depth",canopy_depth)
  parent.set_meta("regional_house_profile",profile)
  parent.set_meta("regional_house_batches",groups.size())
+
+## Three urban upper-storey roof/facade schemes, all using one metric layout.
+## Geometry is in canonical entrance space before the normal lot orientation.
+static func build_urban_upper(shell:Node3D,lot:Dictionary,yaw:Basis,w:float,d:float,wall:Material,trim:Material,wood:Material,iron:Material,dark:Material,concrete:Material)->void:
+ var upper:=Node3D.new()
+ upper.name="RegionalUpperShell"
+ shell.add_child(upper)
+ var variant:int=lot.get("urban_design",0)
+ var height:float=2.82
+ var rise:float=3.10
+ var groups:Dictionary={}
+ var upper_wall:=material("plaster_worn",Color(PAINT[describe(lot).paint]).lightened(.08 if variant==0 else .02))
+ var half_span:float=w*.5
+ var width:float=minf(1.30,half_span-.45)
+ for side in [-1.0,1.0]:
+  opening(groups,Basis.IDENTITY,d*.5-.10,side*w*.25,half_span,height,Vector2(width,1.10),.92,upper_wall,trim,dark,iron,wood,0)
+  var o:=Basis(Vector3.UP,side*PI*.5)
+  for offset in [-1.0,1.0]:
+   opening(groups,o,w*.5-.10,offset*d*.25,d*.5,height,Vector2(1.13,1.02),1.00,upper_wall,trim,dark,iron,wood,1 if side==offset else 0)
+  face(groups,trim,o,w*.5+.015,0,.18,d,.16,.08)
+  face(groups,trim,o,w*.5+.025,0,height-.12,d,.18,.10)
+  for end in [-1.0,1.0]:
+   face(groups,trim,o,w*.5+.015,end*(d*.5-.15),height*.5,.22,height,.12)
+ var rear:=Basis(Vector3.UP,PI)
+ for side in [-1.0,1.0]:
+  opening(groups,rear,d*.5-.10,side*w*.25,half_span,height,Vector2(1.05,1.0),1.00,upper_wall,trim,dark,iron,wood,0)
+ # Window grilles with actual projecting masonry shades; no fake balcony door.
+ for side in [-1.0,1.0]:
+  var x:float=side*w*.25
+  box(groups,concrete,Vector3(x,2.18,d*.5+.15),Vector3(width+.46,.12,.42))
+  if variant==1:
+   box(groups,trim,Vector3(x,.75,d*.5+.11),Vector3(width+.36,.16,.30))
+   for i in range(7):
+    box(groups,iron,Vector3(x+(float(i)/6.0-.5)*(width+.16),1.07,d*.5+.24),Vector3(.026,.52,.035))
+   box(groups,iron,Vector3(x,1.34,d*.5+.24),Vector3(width+.20,.035,.055))
+  elif variant==2:
+   for n in range(5):
+    box(groups,wood,Vector3(x-.55+float(n)*.055,1.46,d*.5+.17),Vector3(.045,1.05,.10))
+ box(groups,trim,Vector3(0,.08,d*.5+.04),Vector3(w,.16,.12))
+ # roof structure
+ if variant==2:
+  var roof:=Scenery.fit("roof",Vector3(w+.46,1.25,d+.46))
+  if roof!=null:
+   var bounds:AABB=roof.mesh.get_aabb()
+   roof.position.y=rise+height-bounds.position.y*roof.scale.y
+  else:
+   roof=Roofs.roof(Vector3(w+.46,1.25,d+.46),1)
+   roof.position.y=rise+height
+  roof.rotation.y=atan2(lot.facing.x,lot.facing.y)
+  roof.name="UrbanPitchedRoof"
+  upper.add_child(roof)
+ else:
+  box(groups,concrete,Vector3(0,height+.10,0),Vector3(w+.25,.20,d+.25))
+  for side in [-1.0,1.0]:
+   box(groups,upper_wall,Vector3(side*(w*.5-.08),height+.38,0),Vector3(.16,.40,d))
+   box(groups,upper_wall,Vector3(0,height+.38,side*(d*.5-.08)),Vector3(w,.40,.16))
+   box(groups,trim,Vector3(side*(w*.5-.08),height+.60,0),Vector3(.23,.07,d+.10))
+   box(groups,trim,Vector3(0,height+.60,side*(d*.5-.08)),Vector3(w,.07,.23))
+  # Realistic rooftop utility bulkhead, not an extra habitable storey.
+  if variant==1:
+   box(groups,upper_wall,Vector3(-w*.24,height+.55,-d*.25),Vector3(1.50,.72,1.40))
+   box(groups,trim,Vector3(-w*.24,height+.95,-d*.25),Vector3(1.66,.12,1.55))
+  box(groups,concrete,Vector3(w*.24,height+.29,-d*.25),Vector3(.85,.18,.85))
+  box(groups,iron,Vector3(w*.24,height+.70,-d*.25),Vector3(.73,.64,.73))
+ # Move all boxes to their upper-storey elevation while preserving local CPU
+ # transforms used by the real interior cutaway.
+ for m in groups:
+  var transforms:Array=groups[m]
+  for i in range(transforms.size()):
+   var t:Transform3D=transforms[i]
+   t.origin.y+=rise
+   transforms[i]=t
+ flush(upper,groups,yaw)
+ shell.set_meta("regional_urban_variant",variant)

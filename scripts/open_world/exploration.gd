@@ -1229,7 +1229,7 @@ func prepare_continuous_house(pos: Vector2,requested: String = "") -> void:
 	install_continuous_approach()
 	continuous_portal = ContinuousPortal.new()
 	continuous_portal.setup(continuous_room,presenter,zombies.routes.advance)
-	if continuous_site==TwoStorey.SITE or ((continuous_vertical_enabled or residency.needs_upper(continuous_site)) and continuous_site==CONTINUOUS_SITE):
+	if house_profile.get("regional_upper",false) or continuous_site==TwoStorey.SITE or ((continuous_vertical_enabled or residency.needs_upper(continuous_site)) and continuous_site==CONTINUOUS_SITE):
 		continuous_upper = Interior.new()
 		continuous_upper.name = "ContinuousUpperFloor"
 		continuous_room.add_child(continuous_upper)
@@ -1344,7 +1344,7 @@ func set_continuous_shell(active: bool) -> void:
 		continuous_shell.clear()
 	continuous_cutaway.node.visible=active
 	continuous_room.set_continuous_cutaway(active,continuous_near)
-	if continuous_site==TwoStorey.SITE:
+	if continuous_site==TwoStorey.SITE or (is_instance_valid(continuous_home) and continuous_home.has_node("RegionalHouseShell/RegionalUpperShell")):
 		if is_instance_valid(continuous_upper):
 			continuous_upper.set_continuous_cutaway(active and interior_floor==1,continuous_near)
 			continuous_upper.door_mesh.hide()
@@ -1586,7 +1586,7 @@ func step_interior(delta: float) -> void:
 				interior = continuous_upper if next==1 else continuous_room
 				interior_encounter = continuous_upper_encounter if next==1 else continuous_portal.encounter
 				continuous_stairs.set_view(true,next)
-				if continuous_site==TwoStorey.SITE:
+				if continuous_site==TwoStorey.SITE or (is_instance_valid(continuous_home) and continuous_home.has_node("RegionalHouseShell/RegionalUpperShell")):
 					continuous_upper.set_continuous_cutaway(next==1,continuous_near)
 					continuous_upper.door_mesh.hide()
 					ContinuousCutaway.select_floor(continuous_cutaway,next)

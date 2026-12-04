@@ -437,7 +437,7 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	building.set_meta("building_id",descriptor.id)
 	var footprint: Vector2 = descriptor.footprint
 	var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
-	var top: float = float(descriptor.height)
+	var top: float = 5.92 if descriptor.get("regional_upper",false) else float(descriptor.height)
 	add_solid(building,Vector3(0,(bottom+top)*0.5,0),Vector3(footprint.x,top-bottom,footprint.y),"Building")
 	# Conservative solid occluder, opt-in only; compare CPU cost on target device.
 	if bool(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling",false)):

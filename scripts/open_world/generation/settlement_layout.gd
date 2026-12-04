@@ -175,6 +175,11 @@ func plan_residential_exteriors(lots:Array[Dictionary],origin:Vector2) -> void:
 		var side:=Vector2(-front.y,front.x)
 		var width:float=absf(side.x)*lot.footprint.x+absf(side.y)*lot.footprint.y
 		var depth:float=absf(front.x)*lot.footprint.x+absf(front.y)*lot.footprint.y
+		# Only parcels with full metric stair and landing clearance can be
+		# two-storey. This does not change the existing plot or its identity.
+		if world_seed==194 and width>=6.5 and depth>=8.0 and lot.get("zone_id","") in ["barrio","pueblo","periferia","colmados","clinica"] and posmod(hash([lot.id,0x5318]),4)==0:
+			lot["regional_upper"]=true
+			lot["urban_design"]=posmod(hash([lot.id,0x1a19]),3)
 		lot["gallery_depth"]=.36
 		for extension in [1.35,.95,.65]:
 			var size:Vector2=side.abs()*(width-.20)+front.abs()*extension

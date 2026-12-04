@@ -72,7 +72,7 @@ func run():
  for x in range(4,10):
   for y in range(-4,5):
    for b in scene.world.generate(Vector2i(x,y)).buildings:
-    if b.kind=="house" and not b.get("scale_v3",false) and b.footprint.x>=5.5 and b.footprint.y>=5.5:
+    if b.kind=="house" and not b.get("scale_v3",false) and not b.get("regional_upper",false) and b.footprint.x>=5.5 and b.footprint.y>=5.5:
      lot=b;break
    if not lot.is_empty():break
   if not lot.is_empty():break

@@ -146,7 +146,8 @@ static func build_regional(home:Node3D,room:Node3D,near:Vector3)->Dictionary:
  leaf.hide()
  var w:float=room.room_width
  var d:float=room.room_depth
- var h:float=room.architecture.height
+ var is_upper:bool=room.architecture.get("regional_upper",false)
+ var h:float=3.10 if is_upper else float(room.architecture.height)
  var body:=StaticBody3D.new()
  body.name="RegionalPhysicalEnvelope"
  room.add_child(body)
@@ -169,20 +170,32 @@ static func build_regional(home:Node3D,room:Node3D,near:Vector3)->Dictionary:
   regional_solid(body,Vector3(side*(room.entrance_width+wing)*.5,h*.5,d*.5-.10),Vector3(wing,h,.20))
  regional_solid(body,Vector3(0,h*.5,-d*.5+.10),Vector3(w,h,.20))
  regional_solid(body,Vector3(0,(h+room.entrance_height)*.5,d*.5-.10),Vector3(room.entrance_width,h-room.entrance_height,.20))
- regional_solid(body,Vector3(0,h+.07,0),Vector3(w,.14,d))
+ if is_upper:
+  var wall_top:float=5.92
+  var upper_height:float=wall_top-h
+  for side in [-1.0,1.0]:
+   regional_solid(body,Vector3(side*(w*.5-.10),h+upper_height*.5,0),Vector3(.20,upper_height,d))
+   regional_solid(body,Vector3(0,h+upper_height*.5,side*(d*.5-.10)),Vector3(w,upper_height,.20))
+  regional_solid(body,Vector3(0,wall_top+.07,0),Vector3(w,.14,d))
+ else:
+  regional_solid(body,Vector3(0,h+.07,0),Vector3(w,.14,d))
  var node:=Node3D.new()
  node.name="AuthoredFarFacades"
  room.add_child(node)
  # CPU transforms avoid synchronous GPU readback. Copy only far wall
  # geometry, never roof, near walls or the now-live door.
- for batch in shell.get_children():
+ var batches:Array[Node]=shell.get_children()
+ if is_upper:batches.append_array(shell.get_node("RegionalUpperShell").get_children())
+ for batch in batches:
   if not batch is MultiMeshInstance3D or not batch.has_meta("regional_transforms"):continue
+  var floor_id:int=1 if batch.get_parent()!=shell else 0
+  var limit:float=5.92 if floor_id==1 else h
   var kept:Array[Transform3D]=[]
   var relative:Transform3D=room.global_transform.affine_inverse()*batch.global_transform
   for t in batch.get_meta("regional_transforms"):
    var local:Transform3D=relative*t
    var p:Vector3=local.origin
-   if p.y>h-.05:continue
+   if p.y>limit-.05:continue
    var normal:=Vector3.ZERO
    if absf(absf(p.x)-w*.5)<.30:normal=Vector3(signf(p.x),0,0)
    elif absf(absf(p.z)-d*.5)<.30:normal=Vector3(0,0,signf(p.z))
@@ -197,6 +210,8 @@ static func build_regional(home:Node3D,room:Node3D,near:Vector3)->Dictionary:
   var clone:=MultiMeshInstance3D.new()
   clone.multimesh=mm
   clone.material_override=batch.material_override
+  if is_upper:clone.set_meta("c06_floor",floor_id)
+  clone.visible=floor_id==0
   node.add_child(clone)
  node.hide()
  return {"node":node,"originals":originals,"removed":1}
