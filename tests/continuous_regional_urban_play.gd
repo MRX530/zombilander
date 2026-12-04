@@ -27,20 +27,25 @@ func shot(label:String):
 func look():
  scene.camera.position=scene.player.position+Vector3(13,15.5,13)
  scene.camera.look_at(scene.player.position+Vector3.UP*.5)
+# Measure actual world travel, not the local coordinate jump during floating-origin recenter.
+func world_player_position()->Vector3:
+ var p:Vector3=scene.player.position
+ var absolute:Vector2=scene.presenter.origin.to_world(Vector2(p.x,p.z))
+ return Vector3(absolute.x,p.y,absolute.y)
 func walk(world_direction:Vector3,frames:int):
  for i in range(frames):
-  var old: Vector3=scene.player.position
+  var old: Vector3=world_player_position()
   var axis := Vector2(world_direction.dot(scene.camera.global_basis.x),-world_direction.dot(scene.camera.global_basis.y))
   scene.touch.move_axis=axis.normalized() if axis.length()>0.01 else Vector2.ZERO
   await physics_frame
-  max_step=maxf(max_step,old.distance_to(scene.player.position))
+  max_step=maxf(max_step,old.distance_to(world_player_position()))
  scene.touch.move_axis=Vector2.ZERO
 func go(home:Node3D,goal:Vector2,limit:int=240)->void:
  for i in range(limit):
   var p:Vector3=home.to_local(scene.player.position)
   var distance:Vector2=goal-Vector2(p.x,p.z)
   if distance.length()<0.12: break
-  var old:Vector3=scene.player.position
+  var old:Vector3=world_player_position()
   var world_direction:Vector3=home.global_basis*Vector3(distance.x,0,distance.y).normalized()
   var axis:=Vector2(world_direction.dot(scene.camera.global_basis.x),-world_direction.dot(scene.camera.global_basis.y))
   scene.touch.move_axis=axis.normalized()
@@ -49,7 +54,7 @@ func go(home:Node3D,goal:Vector2,limit:int=240)->void:
    for j in range(scene.player.get_slide_collision_count()):
     var c=scene.player.get_slide_collision(j)
     print("BLOCK ",c.get_collider().get_path()," normal ",c.get_normal()," point ",home.to_local(c.get_position()))
-  max_step=maxf(max_step,old.distance_to(scene.player.position))
+  max_step=maxf(max_step,old.distance_to(world_player_position()))
  scene.touch.move_axis=Vector2.ZERO
  for i in range(12):await physics_frame
  for i in range(scene.player.get_slide_collision_count()):
