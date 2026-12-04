@@ -1,0 +1,33 @@
+name: House model toolchain snapshot
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [.github/workflows/house-model-toolchain.yml]
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p snapshot
+          git archive HEAD^ -o snapshot/project.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-project-base
+          path: snapshot/project.zip
+  blender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify Blender toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender > /tmp/blender-install.log
+          blender -b -noaudio --factory-startup --python-expr "import bpy; print('BLENDER_VERSION',bpy.app.version_string); bpy.ops.mesh.primitive_cube_add(); bpy.ops.wm.save_as_mainfile(filepath='/tmp/house_probe.blend')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blender-probe
+          path: /tmp/house_probe.blend
