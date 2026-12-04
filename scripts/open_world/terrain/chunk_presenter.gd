@@ -175,6 +175,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	if previous==tier: return
 	if previous>=0: lod_transitions += 1
 	chunk.set_meta("lod",tier)
+	chunk.set_meta("camera_lod_revision",int(chunk.get_meta("camera_lod_revision",0))+1)
 	# Identical static surfaces are batched at all distances. Near-only
 	# decoration remains independent; no facade replacement at a boundary.
 	BuildingCluster.set_far(chunk,not chunk.get_meta("camera_cluster_split",false))
@@ -334,6 +335,8 @@ func tree_batch(chunk: Node3D,mesh: Mesh,material: Material,transforms: Array[Tr
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.set_meta(kind,true)
 	node.set_meta("near_mesh",mesh)
+	# Immutable CPU transforms also avoid synchronous renderer readback.
+	node.set_meta("camera_tree_transforms",transforms.duplicate())
 	node.set_meta("replaced",replaced)
 	chunk.add_child(node)
 

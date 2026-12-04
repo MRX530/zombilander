@@ -12,6 +12,8 @@ var model: WorldModel
 var terrain: TerrainPresenter
 var capacity: int = 24
 var visual_radius: float = 23.0
+var candidate_cells: int = 0
+var candidate_actors: int = 0
 const MAX_DYING: int = 4
 
 func setup(world: WorldModel,presenter: TerrainPresenter) -> void:
@@ -52,9 +54,19 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String]) -> void:
 			recycle(dying[id].node)
 			dying.erase(id)
 	var candidates: Array[Dictionary] = []
+	candidate_cells = 0
+	candidate_actors = 0
+	# A cell outside the maximum presentation radius cannot contain a candidate.
+	# Retain the existing hysteresis, sort order and logical population.
+	var radius: Vector2 = Vector2.ONE*(visual_radius+2.0)
+	var low: Vector2i = WorldModel.cell_at(focus-radius)
+	var high: Vector2i = WorldModel.cell_at(focus+radius)
 	for cell in terrain.presented:
+		if cell.x<low.x or cell.x>high.x or cell.y<low.y or cell.y>high.y: continue
 		if not model.active.has(cell): continue
+		candidate_cells += 1
 		for id in model.active[cell].zombies:
+			candidate_actors += 1
 			var z: Dictionary = model.active[cell].zombies[id]
 			var d: float = focus.distance_squared_to(z.position)
 			var reach: float = visual_radius+2.0 if actors.has(id) else visual_radius
