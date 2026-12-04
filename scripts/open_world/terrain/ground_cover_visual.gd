@@ -106,12 +106,12 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 			var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
 			var size: Vector3 = Vector3.ONE*float(record.scale)
 			if kind=="grass":
-				var spread: float = clampf(float(record.scale),0.32,1.14)
-				size = Vector3(spread,clampf(float(record.scale),0.55,1.25),spread)
+				var spread: float = clampf(float(record.scale),0.24,1.10)
+				size = Vector3(spread,clampf(float(record.scale),0.30,1.12),spread)
 			var pos := Vector3(local.x,float(record.ground)-(0.015 if kind=="grass" else 0.08),local.y)
 			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
 			mm.set_instance_transform(i,Transform3D(basis,pos))
-			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.38 if kind=="grass" else 0.16) if kind!="flowers" else record.color)
+			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.16 if kind=="grass" else 0.16) if kind!="flowers" else record.color)
 		var batch = MultiMeshInstance3D.new()
 		batch.name = kind.capitalize()
 		batch.multimesh = mm
@@ -124,9 +124,9 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	var litter = MultiMesh.new()
 	litter.transform_format = MultiMesh.TRANSFORM_3D
 	litter.mesh = shared_litter
-	litter.instance_count = ceili(float(grass.size())/16.0)
+	litter.instance_count = ceili(float(grass.size())/60.0)
 	for i in range(litter.instance_count):
-		var record: Dictionary = grass[i*16]
+		var record: Dictionary = grass[i*60]
 		var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
 		var scale_value: float = clampf(float(record.scale),0.75,1.25)
 		litter.set_instance_transform(i,Transform3D(Basis(Vector3.UP,float(record.angle)).scaled(Vector3.ONE*scale_value),Vector3(local.x,float(record.ground)+0.015,local.y)))
@@ -138,9 +138,9 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	add_child(litter_batch)
 	batches["litter"] = litter_batch
 	# Sparse authored accent plants: sample existing deterministic points.
-	add_accent("wispy", "Grass_Wispy_Short",grass,80,0.42,cell)
-	add_accent("ferns", "Fern_1",grass,62,0.66,cell)
-	add_accent("rocks", "Rock_Medium_1",grass,92,0.65,cell)
+	add_accent("wispy", "Grass_Wispy_Short",grass,240,0.42,cell)
+	add_accent("ferns", "Fern_1",grass,180,0.66,cell)
+	add_accent("rocks", "Rock_Medium_1",grass,280,0.65,cell)
 
 func add_accent(key: String,asset: String,records: Array,stride: int,scale_value: float,cell: Vector2i) -> void:
 	var mesh: ArrayMesh = Scene14.mesh_for("fern_02") if asset=="Fern_1" else null

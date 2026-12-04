@@ -1,18 +1,21 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
-// Small, coherent wind displacement: roots remain fixed.
+uniform sampler2D blades : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+varying float root_weight;
 void vertex() {
-	float weight = clamp(VERTEX.y/0.34,0.0,1.0);
+	root_weight = 1.0-UV.y;
 	vec2 at = MODEL_MATRIX[3].xz;
-	float wind = sin(TIME*1.45+dot(at,vec2(0.42,0.29)));
-	VERTEX.x += weight*weight*0.035*wind;
-	VERTEX.z += weight*weight*0.021*sin(TIME*1.15+at.y*0.38);
+	float wind = sin(TIME*1.35+dot(at,vec2(0.32,0.27)));
+	VERTEX.x += root_weight*root_weight*0.035*wind;
+	VERTEX.z += root_weight*root_weight*0.018*sin(TIME*1.07+at.y*0.28);
 }
 void fragment() {
-	// Grass blades receive top light even on their rear side. Prevent the
-	// black, knife-like silhouettes from thin double-sided geometry.
-	NORMAL = normalize(mix(NORMAL,normalize((VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz),0.94));
-	ALBEDO = COLOR.rgb * 1.12;
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.10;
+	vec4 leaf = texture(blades,UV);
+	NORMAL = normalize((VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz);
+	ALBEDO = leaf.rgb*COLOR.rgb*mix(0.94,1.18,root_weight);
+	ROUGHNESS = 0.94;
+	SPECULAR = 0.09;
+	AO = mix(0.87,1.0,smoothstep(0.0,0.55,root_weight));
+	ALPHA = leaf.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.22;
 }

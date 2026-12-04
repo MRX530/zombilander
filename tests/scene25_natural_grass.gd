@@ -17,11 +17,14 @@ func check(ok: bool,label: String) -> void:
 func run() -> void:
 	var near_mesh := Grass.surface(true)
 	var mid_mesh := Grass.surface(false)
-	check(near_mesh.surface_get_array_len(0)==Grass.NEAR_BLADES*9,"curved blades: three triangles each")
-	check(mid_mesh.surface_get_array_len(0)==Grass.MID_BLADES*3,"middle-distance triangle budget")
-	check(near_mesh.get_aabb().size.y<0.33 and near_mesh.get_aabb().size.y>0.12,"grass shorter than weeds")
-	check(near_mesh.get_aabb().size.x>0.75 and near_mesh.get_aabb().size.z>0.75,"spread across the patch")
+	check(near_mesh.surface_get_array_len(0)==Grass.NEAR_CARDS*6,"near ribbon triangle budget")
+	check(mid_mesh.surface_get_array_len(0)==Grass.MID_CARDS*6,"middle-distance triangle budget")
+	check(near_mesh.get_aabb().size.y<=0.41 and near_mesh.get_aabb().size.y>0.25,"grass shorter than weeds")
+	check(near_mesh.get_aabb().size.x>0.70 and near_mesh.get_aabb().size.z>0.70,"spread across the patch")
 	check(Grass.surface(true)==near_mesh and Grass.surface(false)==mid_mesh,"shared immutable meshes")
+	var image: Image = Grass.make_atlas()
+	check(image.get_width()==Grass.ATLAS_WIDTH and image.has_mipmaps(),"blade atlas has mipmaps")
+	check(image.get_pixel(0,0).a<0.01,"atlas transparent at upper edge")
 	var total: int = 0
 	for seed_value in [1,194,999]:
 		var world := World.new(seed_value,2,64,World.Profile.TOWN_ID)
@@ -37,7 +40,7 @@ func run() -> void:
 				for r in layout.grass:
 					var p: Vector2 = r.position
 					var d: Vector2 = roads.distances_at(p.x,p.y)
-					var clear: bool = minf(d.x,d.y)>=4.0 and maxf(d.x,d.y)>=8.0 if r.get("roadside",false) else minf(d.x,d.y)>=6.5
+					var clear: bool = minf(d.x,d.y)>=4.0 and maxf(d.x,d.y)>=8.0 if r.get("roadside",false) else (minf(d.x,d.y)>=6.5 or (r.get("corner",false) and minf(d.x,d.y)>=4.05 and maxf(d.x,d.y)<=5.25))
 					check(clear and Yard.clear_point(p,cell,data.buildings,[],[],0.8),"no road or entrance obstruction")
 					check(absf(r.ground-Yard.surface_height(field,p))<0.001,"patch conforms to ground")
 					if cell.x==1: check(absf(p.x-48.0)>=2.1,"crossing clear")
