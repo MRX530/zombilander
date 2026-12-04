@@ -233,6 +233,23 @@ func roof() -> void:
 	for x in [-0.4,0.6,1.55]:block(stone,Vector3(x,2.93,-2.9),Vector3(.16,.11,.18),Color.WHITE)
 	block(stone,Vector3(1.7,2.96,-2.9),Vector3(.34,.16,.33),Color.WHITE)
 	rod(metal,Vector3(1.7,3.39,-2.9),Vector3(1.7,3.39,-2.67),.045,Color.WHITE,10)
+	# Open scupper and bent downpipe on the visible rear wall. Physical
+	# geometry, positioned outside the wall; no new obstruction at ground level.
+	var drain:=batch("RoofDrain",plain("drain",Color("#776e59")))
+	var stain:=batch("DrainHardware",plain("drain_hardware",Color("#514e40")))
+	var outlet:=Vector3(1.92,2.91,-4.17)
+	rod(drain,outlet,Vector3(1.92,2.91,-4.35),.062,Color.WHITE,12)
+	rod(drain,Vector3(1.92,2.91,-4.35),Vector3(1.92,2.72,-4.43),.055,Color.WHITE,10)
+	rod(drain,Vector3(1.92,2.72,-4.43),Vector3(1.92,0.42,-4.43),.045,Color.WHITE,10)
+	rod(drain,Vector3(1.92,.42,-4.43),Vector3(2.07,.29,-4.57),.045,Color.WHITE,10)
+	for h in [.78,1.62,2.42]:
+		block(stain,Vector3(1.92,h,-4.26),Vector3(.19,.055,.24),Color.WHITE)
+	# Several small spalled concrete fragments collected beside the parapet.
+	for i in range(6):
+		var x:float=2.66-i*.083
+		var z:float=-3.67+sin(float(i)*2.1)*.12
+		block(stone,Vector3(x,2.91,z),Vector3(.10+i%3*.04,.055,.09),Color("#a99d87"),Basis(Vector3.UP,float(i)*.74))
+
 
 func soil_strip(a: Vector2,b: Vector2,width: float) -> void:
 	var st:=batch("SoilPath",plain("soil",Color("#9d8b70"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))

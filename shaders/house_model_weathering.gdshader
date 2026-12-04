@@ -53,17 +53,25 @@ void fragment() {
   base=mix(base,vec3(.24,.125,.066)*(0.77+granular*.47),clamp(corrosion*.94+rim*.15,0.0,.97));
   base*=mix(.83,1.10,granular);
  } else if(mode>1.5) {
-  // Aged roof, runoff and pooled water, coherent at camera scale.
-  float warp=fbm(pos.xz*1.4);
-  float pool=fbm(pos.xz*.48+vec2(warp*.61,warp*.42));
-  float damp=1.0-smoothstep(.03,.65,edge+(warp-.5)*.36);
-  float tank=(1.0-smoothstep(.52,1.56,length(pos.xz-vec2(-1.78,-2.62))));
-  float basin=smoothstep(.42,.66,pool+fine*.025);
-  float dirt=clamp(max(damp*.57,max(tank*.34,basin*.39)),0.0,.76);
-  if(pos.y<2.55) dirt=smoothstep(.4,.76,fbm(pos.xz*1.6))*.51;
-  base=mix(base,vec3(.125,.12,.087)*(1.0+micro),dirt);
-  base*=.94+.12*fbm(pos.xz*2.3);
-  normal_depth=.32;
+  // Drainage follows the actual parapet, tank and low points; open slab
+  // remains relatively quiet rather than a uniform high-contrast noise field.
+  float warp=fbm(pos.xz*1.65);
+  float edge_break=(warp-.5)*.26;
+  float damp=1.0-smoothstep(.025,.46,edge+edge_break);
+  float tank_dist=length((pos.xz-vec2(-1.78,-2.62))*vec2(.83,1.0));
+  float tank=1.0-smoothstep(.59,1.26,tank_dist+edge_break);
+  float basin_a=1.0-smoothstep(.54,1.0,length((pos.xz-vec2(1.82,-2.05))*vec2(.85,.56))+edge_break);
+  float basin_b=1.0-smoothstep(.32,.83,length((pos.xz-vec2(-1.86,2.28))*vec2(1.0,.67))+edge_break);
+  float runoff=(1.0-smoothstep(.06,.30,abs(pos.x-1.86+(warp-.5)*.31)))*(1.0-smoothstep(-1.8,1.1,pos.z));
+  float moisture=max(damp*.69,max(tank*.64,max(basin_a*.52,max(basin_b*.43,runoff*.30))));
+  float mineral=smoothstep(.56,.76,fbm(pos.xz*7.1))*(1.0-moisture);
+  float moss=smoothstep(.46,.73,fbm(pos.xz*9.0))*max(damp,tank);
+  base=paint.rgb*(.97+micro*.48);
+  base=mix(base,vec3(.11,.115,.083),moisture);
+  base=mix(base,vec3(.18,.21,.105),moss*.35);
+  base=mix(base,vec3(.48,.46,.39),mineral*.13);
+  if(pos.y<2.55) base=mix(paint.rgb,vec3(.15,.13,.095),smoothstep(.4,.76,fbm(pos.xz*1.6))*.42);
+  normal_depth=.22;
  } else {
   float ground=(1.0-smoothstep(.18,.90+(wall_noise-.5)*.44,pos.y))*.69;
   float sill=(1.0-smoothstep(.1,.66,abs(abs(along)-1.55)))*smoothstep(.38,.76,streak)*(1.0-smoothstep(.60,1.35,pos.y))*.46;
