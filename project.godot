@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Zombilander"
 run/main_scene="res://scenes/main_menu.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Forward Plus")
 config/version="1.7.0-alpha"
 
 [display]
@@ -19,7 +19,7 @@ pointing/emulate_mouse_from_touch=true
 pointing/emulate_touch_from_mouse=false
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 occlusion_culling/use_occlusion_culling=false
