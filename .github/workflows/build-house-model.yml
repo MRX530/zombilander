@@ -2,7 +2,7 @@ name: Build Dominican house geometry
 on:
   push:
     branches: [art/house-model-toolchain]
-    paths: [tools/build_house_model.py, tools/fetch_house_assets.py]
+    paths: [tools/build_house_model.py, tools/fetch_house_assets.py, .github/workflows/build-house-model.yml]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
           python-version: '3.12'
       - run: pip install pillow numpy
       - run: python tools/fetch_house_assets.py
-      - run: sudo apt-get update -qq && sudo apt-get install -y blender > /tmp/blender-install.log
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender python3-numpy python3-pil > /tmp/blender-install.log
       - run: blender -b -noaudio --factory-startup --python-exit-code 1 --python tools/build_house_model.py
       - uses: actions/upload-artifact@v4
         with:
