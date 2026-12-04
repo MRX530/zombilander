@@ -36,13 +36,14 @@ static func tick_attack(actor: Dictionary,target: Vector2,dt: float,line_clear: 
 	actor["cooldown"] = cooldown
 	return {"damage":damage,"started":started,"hold":windup>0.0 or (close and allow_start)}
 
-static func melee(state: State,origin: Vector2,direction: Vector2,line_clear: Callable,amount: float = MELEE_DAMAGE,hit_info: Dictionary = {},reach: float = MELEE_REACH) -> String:
+static func melee(state: State,origin: Vector2,direction: Vector2,line_clear: Callable,amount: float = MELEE_DAMAGE,hit_info: Dictionary = {},reach: float = MELEE_REACH,excluded: Dictionary = {}) -> String:
 	if direction.length_squared()<0.001: return ""
 	var selected: String = ""
 	var selected_cell = Vector2i.ZERO
 	var best: float = clampf(reach,0.1,3.0)+0.001
 	for cell in state.active:
 		for id in state.active[cell].zombies:
+			if excluded.has(id): continue
 			var actor: Dictionary = state.active[cell].zombies[id]
 			var offset: Vector2 = actor.position-origin
 			var distance: float = offset.length()

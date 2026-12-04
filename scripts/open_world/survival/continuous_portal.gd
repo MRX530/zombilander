@@ -1,0 +1,128 @@
+extends RefCounted
+## Single bounded doorway adapter for the R15 pilot. The local pathfinder
+## owns the actor only inside the authored doorway/ramp domain.
+const Encounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+var encounter = Encounter.new()
+var room: Node3D
+var origin
+var edge: float
+var lower: float
+var exit: Vector2
+var retry: Dictionary = {}
+var clock: float = 0.0
+var scan: float = 0.0
+var outdoor_steer: Callable
+var site_cell: Vector2i
+
+func setup(value: Node3D,presenter,steering: Callable) -> void:
+	room = value
+	outdoor_steer = steering
+	origin = presenter.origin
+	edge = room.room_depth*0.5
+	var ramp: Node3D = room.get_node("ContinuousEntryRamp")
+	var end: Vector3 = ramp.position+ramp.basis.y*0.08+ramp.basis.z*ramp.get_child(0).shape.size.z*0.5
+	lower = end.y
+	exit = Vector2(0,edge+1.42)
+	encounter.routes.portal_depth = 1.8
+	encounter.portal_height = height_at
+	encounter.survivors.portal_height = height_at
+	encounter.survivors.portal_exit = exit
+	encounter.routes.update(room)
+	site_cell = Grid.cell_at(world_at(exit))
+
+func height_at(p: Vector2) -> float:
+	return lerpf(0.018,lower,clampf((p.y-(edge-0.10))/1.90,0.0,1.0)) if p.y>edge-0.10 else 0.0
+
+func local_at(p: Vector2) -> Vector2:
+	var local: Vector2 = origin.to_local(p)
+	var q: Vector3 = room.to_local(Vector3(local.x,room.global_position.y,local.y))
+	return Vector2(q.x,q.z)
+
+func world_at(p: Vector2) -> Vector2:
+	var q: Vector3 = room.to_global(Vector3(p.x,0,p.y))
+	return origin.to_world(Vector2(q.x,q.z))
+
+# Resolve the actual doorway as an outdoor routing target, never as a fake
+# player position. Only a goal already directed to this home is redirected.
+func steer(p: Vector2,goal: Vector2,actor: Dictionary,amount: float,route_id: String = "") -> Vector2:
+	var q: Vector2 = local_at(goal)
+	if room.entrance_state in ["open","broken"] and p.distance_to(world_at(exit))<16.0 and absf(q.x)<room.room_width*0.5 and q.y>=-edge and q.y<=edge+1.8 and (not actor.has("task") or actor.task in ["scavenge","return_home","rest","flee"]):
+		goal = world_at(exit)
+	return outdoor_steer.call(p,goal,actor,amount,route_id)
+
+func clear_bindings() -> void:
+	# Break RefCounted callable cycles before scene teardown/unload.
+	encounter.portal_height = Callable()
+	encounter.survivors.portal_height = Callable()
+	outdoor_steer = Callable()
+
+func eligible(p: Vector2,player: Vector2) -> bool:
+	return p.y>=edge+0.32 and p.y<=edge+1.50 and encounter.routes.free_point(p) and not encounter.occupied(p,0.55) and not encounter.survivors.occupied(p,0.55) and p.distance_to(player)>0.60
+
+func admit(world,humans,site: String,player: Vector2) -> void:
+	if room.entrance_state not in ["open","broken"]: return
+	var cell: Vector2i = Grid.cell_at(world_at(exit))
+	if world.active.has(cell):
+		for id in world.active[cell].zombies:
+			if encounter.members.size()>=Encounter.LIMIT: break
+			if encounter.reserved.has(id) or float(retry.get(id,0.0))>clock: continue
+			var z: Dictionary = world.active[cell].zombies[id]
+			var p: Vector2 = local_at(z.position)
+			if not eligible(p,player) or (float(z.get("memory",0.0))<=0.0 and not world.noise.audible_at(z.position)): continue
+			if not encounter.attach_at(world,room,cell,id,p).is_empty():
+				var member: Dictionary = encounter.members[id]
+				member.last_seen = room.entry_point()
+				member.last_player = true
+				member.memory = 5.0
+	for id in humans.active:
+		if encounter.survivors.members.size()>=2: break
+		if encounter.survivors.reserved.has(id) or float(retry.get(id,0.0))>clock: continue
+		var h: Dictionary = humans.active[id]
+		if float(h.hp)<=0.0 or not str(h.get("sheltered_site","")).is_empty(): continue
+		var p: Vector2 = local_at(h.position)
+		if not eligible(p,player): continue
+		var plan: Dictionary = humans.scheduler.plans.get(id,{})
+		if h.task!="flee" and not (h.task=="scavenge" and (plan.get("site","")==site or h.goal.distance_to(world_at(exit))<2.0)) and not (h.task in ["return_home","rest"] and h.home.distance_to(world_at(exit))<2.0): continue
+		encounter.survivors.attach(humans,room,id,p,false)
+
+func step(world,humans,site: String,player: Vector2,delta: float) -> float:
+	clock += delta
+	scan -= delta
+	encounter.routes.update(room)
+	if scan<=0.0:
+		scan = 0.10
+		for id in retry.keys():
+			if float(retry[id])<=clock: retry.erase(id)
+		admit(world,humans,site,player)
+	# Pursuit beyond the lane uses a route goal, never an attack target.
+	encounter.portal_exit_goal = exit if player.y>exit.y+0.6 and room.entrance_state in ["open","broken"] else Vector2.INF
+	var damage: float = encounter.step(world,room,player,delta,humans)
+	encounter.survivors.step(humans,world,room,encounter,site,player,delta)
+	for id in encounter.members.keys():
+		var member: Dictionary = encounter.members[id]
+		var p: Vector2 = member.position
+		if p.y<edge+1.12 or player.y<=edge or not member.last_player: continue
+		if room.entrance_state not in ["open","broken"]: continue
+		if not world.active.has(member.cell) or not world.active[member.cell].zombies.has(id): continue
+		var at: Vector2 = world_at(p)
+		if Grid.cell_at(at)!=member.cell: continue
+		var z: Dictionary = world.active[member.cell].zombies[id]
+		z.position = at
+		z.target = world_at(player)
+		z.memory = 5.0
+		z.windup = 0.0
+		world.dirty[member.cell] = true
+		member.node.queue_free()
+		encounter.members.erase(id)
+		encounter.reserved.erase(id)
+		retry[id] = clock+3.0
+	for id in encounter.survivors.members.keys():
+		var member: Dictionary = encounter.survivors.members[id]
+		if member.mode!="retreat" or member.position.y<edge+1.12 or room.entrance_state not in ["open","broken"]: continue
+		if humans.active.has(id):
+			humans.active[id].position = world_at(member.position)
+		encounter.survivors.release_one(humans,id)
+		retry[id] = clock+18.0
+	# Damage is evaluated against the actual player point.
+	return damage

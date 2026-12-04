@@ -9,6 +9,8 @@ var members: Dictionary = {}
 var reserved: Dictionary = {}
 var retry: Dictionary = {}
 var clock: float = 0.0
+var portal_exit: Vector2 = Vector2.INF
+var portal_height: Callable = Callable()
 
 func admit(humans,room,encounter,site: String,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or room.entrance_state not in ["open","broken"]: return ""
@@ -37,7 +39,7 @@ func attach(humans,room,id: String,at: Vector2,resident: bool) -> String:
 	var best: String = id
 	var body := Node3D.new()
 	room.add_child(body)
-	body.position = Vector3(at.x,0,at.y)
+	body.position = Vector3(at.x,portal_height.call(at) if portal_height.is_valid() else 0.0,at.y)
 	var visual := Visual.new()
 	body.add_child(visual)
 	visual.configure_world_human(posmod(hash(best),4))
@@ -87,8 +89,8 @@ func blocks_close(room,id: String) -> bool:
 
 func release_one(humans,id: String) -> void:
 	if not members.has(id): return
-	var node: Node3D = members[id].node
-	node.queue_free()
+	var node = members[id].node
+	if is_instance_valid(node): node.queue_free()
 	members.erase(id)
 	reserved.erase(id)
 	retry[id] = clock+18.0
@@ -174,6 +176,8 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 				member.mode = "retreat"
 				goal = room.entry_point()
 				member.plan_clock = 0.0
+		if member.mode=="retreat" and portal_exit.is_finite():
+			goal = portal_exit if room.entrance_state in ["open","broken"] else room.entry_point()
 		var can_strike: bool = target.is_finite() and p.distance_to(target)<=HumanCombat.REACH and encounter.routes.clear(p,target)
 		var attacking: bool = false
 		if float(member.windup)>0.0:
@@ -212,11 +216,11 @@ func step(humans,world,room,encounter,site: String,player: Vector2,delta: float)
 		elif target.is_finite() and p.distance_squared_to(target)>0.001:
 			member.facing = (target-p).normalized()
 		var at: Vector2 = member.position
-		if member.mode=="retreat" and at.distance_to(room.entry_point())<0.26 and room.entrance_state in ["open","broken"] and not can_strike:
+		if not portal_exit.is_finite() and member.mode=="retreat" and at.distance_to(room.entry_point())<0.26 and room.entrance_state in ["open","broken"] and not can_strike:
 			release_one(humans,id)
 			continue
 		var body: Node3D = member.node
-		body.position = Vector3(at.x,0,at.y)
+		body.position = Vector3(at.x,portal_height.call(at) if portal_height.is_valid() else 0.0,at.y)
 		var facing: Vector2 = member.facing
 		body.rotation.y = rotate_toward(body.rotation.y,atan2(-facing.x,-facing.y),delta*6.0)
 		member.label.text = {"defend":"Defendiéndose","retreat":"Retirándose","search":"Buscando suministros","shelter":"En su refugio"}.get(member.mode,"Superviviente")

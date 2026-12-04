@@ -8,9 +8,11 @@ var room_width: float = 0.0
 var room_depth: float = 8.0
 var signature: String = ""
 var rebuilds: int = 0
+var portal_depth: float = 0.0
+var portal_half_width: float = 0.625
 
 func update(room) -> void:
-	var states: Array = [room.entrance_state,room.get_instance_id(),room.damage.revision]
+	var states: Array = [room.entrance_state,room.get_instance_id(),room.damage.revision,portal_depth]
 	for id in room.fixture_nodes: states.append([id,room.fixture_nodes[id].state])
 	var key: String = str(states)
 	if key==signature: return
@@ -27,7 +29,7 @@ func update(room) -> void:
 		obstacles.append(room.entrance_rect())
 	var half: int = floori(room_width*0.5/STEP)
 	var deep: int = floori(room_depth*0.5/STEP)
-	grid.region = Rect2i(-half,-deep,2*half+1,2*deep+1)
+	grid.region = Rect2i(-half,-deep,2*half+1,2*deep+1+ceili(portal_depth/STEP))
 	grid.cell_size = Vector2.ONE*STEP
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
@@ -38,7 +40,13 @@ func update(room) -> void:
 	rebuilds += 1
 
 func free_point(p: Vector2,radius: float = RADIUS) -> bool:
-	if absf(p.x)>room_width*0.5-radius or absf(p.y)>room_depth*0.5-radius: return false
+	if absf(p.x)>room_width*0.5-radius or p.y<-room_depth*0.5+radius: return false
+	var edge: float = room_depth*0.5
+	if p.y>edge-radius:
+		if portal_depth<=0.0 or p.y>edge+portal_depth-radius: return false
+		# The portal is a narrow lane through the actual facade, not an expanded room.
+		if absf(p.x)>portal_half_width-radius: return false
+		if p.y<edge+radius and absf(p.x)>0.45-radius: return false
 	for rect in obstacles:
 		if rect.grow(radius).has_point(p): return false
 	return true

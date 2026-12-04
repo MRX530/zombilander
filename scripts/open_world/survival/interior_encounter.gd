@@ -21,6 +21,8 @@ var reserved: Dictionary = {}
 var corpses: Array[Dictionary] = []
 var admission_clock: float = 0.0
 var path_clock: float = 0.0
+var portal_height: Callable = Callable()
+var portal_exit_goal: Vector2 = Vector2.INF
 
 func admit(world,room,entrance: Vector2,player: Vector2,line: Callable,excluded: Dictionary = {}) -> String:
 	if members.size()>=LIMIT or not room.entrance_state in ["open","broken"]: return ""
@@ -42,18 +44,21 @@ func admit(world,room,entrance: Vector2,player: Vector2,line: Callable,excluded:
 				if best.is_empty() or d<float(best.distance) or (is_equal_approx(d,float(best.distance)) and str(id)<str(best.id)):
 					best = {"id":id,"cell":cell,"distance":d}
 	if best.is_empty(): return ""
-	var id: String = best.id
+	return attach_at(world,room,best.cell,best.id,entry)
+
+func attach_at(world,room,cell: Vector2i,id: String,entry: Vector2) -> String:
+	if members.size()>=LIMIT or reserved.has(id) or not world.active.has(cell) or not world.active[cell].zombies.has(id): return ""
 	var actor = Actor.new()
 	room.add_child(actor)
 	actor.setup(posmod(hash(id),4))
 	actor.visual.set_variant(4+posmod(hash(id),4))
-	actor.position = Vector3(entry.x,0,entry.y)
-	members[id] = {"cell":best.cell,"node":actor,"position":entry,"facing":Vector2.UP,"windup":0.0,"cooldown":0.55,"path":PackedVector2Array(),"cursor":0,"last_seen":entry,"memory":2.0,"mode":"pursue","search_cursor":0,"search_bias":posmod(hash(id),7),"search_goal":entry,"wait":0.0,"attack_target":"","last_player":false}
+	actor.position = Vector3(entry.x,portal_height.call(entry) if portal_height.is_valid() else 0.0,entry.y)
+	members[id] = {"cell":cell,"node":actor,"position":entry,"facing":Vector2.UP,"windup":0.0,"cooldown":0.55,"path":PackedVector2Array(),"cursor":0,"last_seen":entry,"memory":2.0,"mode":"pursue","search_cursor":0,"search_bias":posmod(hash(id),7),"search_goal":entry,"wait":0.0,"attack_target":"","last_player":false}
 	reserved[id] = true
-	var original: Dictionary = world.active[best.cell].zombies[id]
+	var original: Dictionary = world.active[cell].zombies[id]
 	original.windup = 0.0
 	original.cooldown = 0.55
-	world.dirty[best.cell] = true
+	world.dirty[cell] = true
 	return id
 
 func transfer_pursuer(destination,room,from_landing: Vector2,at: Vector2) -> bool:
@@ -111,6 +116,26 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 			retire(id)
 			continue
 		var p: Vector2 = member.position
+		# A departing player is a route goal, not a phantom attack target.
+		if portal_exit_goal.is_finite() and member.last_player and survivors.members.is_empty():
+			if replan:
+				member.path = routes.path(p,portal_exit_goal)
+				member.cursor = 0
+			var waypoint: Vector2 = p
+			if routes.clear(p,portal_exit_goal,Routes.RADIUS): waypoint = portal_exit_goal
+			elif int(member.cursor)<member.path.size():
+				waypoint = member.path[member.cursor]
+				if p.distance_to(waypoint)<0.10:
+					member.cursor += 1
+					if int(member.cursor)<member.path.size(): waypoint = member.path[member.cursor]
+			var advance: Vector2 = p.move_toward(waypoint,1.4*delta)
+			if routes.free_point(advance) and not occupied(advance,0.55,id) and advance.distance_to(player)>0.60 and advance.distance_squared_to(p)>0.000001:
+				member.position = advance
+				member.facing = (advance-p).normalized()
+			member.windup = 0.0
+			var at: Vector2 = member.position
+			member.node.display(Vector3(at.x,portal_height.call(at),at.y),member.facing,delta,false,player.distance_squared_to(at),false,0.0,0.0)
+			continue
 		var target: Vector2 = Vector2.INF
 		var victim: String = ""
 		if Tactics.visible(routes,p,member.facing,player):
@@ -180,7 +205,7 @@ func step(world,room,player: Vector2,delta: float,humans = null) -> float:
 				member.position = next
 				member.facing = (next-p).normalized()
 		var position: Vector2 = member.position
-		member.node.display(Vector3(position.x,0,position.y),member.facing,delta,combat.started,player.distance_squared_to(position),float(member.windup)>0.0,float(member.windup),float(member.cooldown))
+		member.node.display(Vector3(position.x,portal_height.call(position) if portal_height.is_valid() else 0.0,position.y),member.facing,delta,combat.started,player.distance_squared_to(position),float(member.windup)>0.0,float(member.windup),float(member.cooldown))
 	for i in range(corpses.size()-1,-1,-1):
 		corpses[i].remaining -= delta
 		if corpses[i].remaining<=0.0:

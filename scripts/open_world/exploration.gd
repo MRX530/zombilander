@@ -56,6 +56,8 @@ var continuous_active: bool = false
 var continuous_shell: Dictionary = {}
 var continuous_cutaway: Dictionary = {}
 var continuous_near: Vector3 = Vector3.ZERO
+const ContinuousPortal = preload("res://scripts/open_world/survival/continuous_portal.gd")
+var continuous_portal: ContinuousPortal
 
 const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
 const Transport = preload("res://scripts/open_world/survival/transport.gd")
@@ -377,6 +379,9 @@ func warm_stream_assets(graphical: bool) -> void:
 		anchor.free()
 
 func _exit_tree() -> void:
+	if continuous_portal!=null:
+		continuous_portal.clear_bindings()
+		continuous_portal = null
 	# Inactive floors are detached Nodes, not RefCounted resources. The scene
 	# tree only destroys attached children; explicitly dispose of cached floors
 	# on quit/reload, without mutating the abandoned world or its saved stock.
@@ -553,6 +558,9 @@ func _physics_process(delta: float) -> void:
 	if not driving and continuous_crossed_inside():
 		activate_continuous_house()
 		return
+	if continuous_portal!=null:
+		var portal_damage: float = step_continuous_portal(delta)
+		if portal_damage>0.0: survival.needs.zombie_wound(portal_damage)
 	var travel: float = Vector2(player.position.x-before_move.x,player.position.z-before_move.z).length()
 	if capture.active: diagnostic_travel += travel
 	var actual_speed: float = travel/maxf(delta,0.0001)
@@ -705,7 +713,8 @@ func _physics_process(delta: float) -> void:
 		context["focus"] = pos
 		context["hour"] = global_sim.clock.hour()
 		zombies.routes.begin_tick()
-		context["advanced_steer"] = zombies.routes.advance
+		context["advanced_steer"] = continuous_portal.steer if continuous_portal!=null else zombies.routes.advance
+		if continuous_portal!=null: context["steer"] = continuous_portal.steer
 		context["collective_ai"] = true
 		context["functional_jobs"] = true
 		context["cooperative_ai"] = true
@@ -714,12 +723,14 @@ func _physics_process(delta: float) -> void:
 		context["human_perception"] = true
 		context["stagger_decisions"] = true
 		context["ai_capture"] = capture
+		context["interior_reserved"] = reserved_on_floors(false)
+		context["interior_humans"] = reserved_on_floors(true)
 		humans.step(world,presenter.presented,context,dt)
 		profile_mark = capture.mark("survivor_ai",profile_mark)
 		wildlife.advanced = true
 		wildlife.step(dt,world,presenter,zombies.routes,pos,ambience,humans.active,global_sim.clock.hour())
 		profile_mark = capture.mark("wildlife_ai",profile_mark)
-		var targets: Array[Dictionary] = humans.targets()
+		var targets: Array[Dictionary] = humans.targets(reserved_on_floors(true))
 		targets.append_array(wildlife.targets())
 		context["humans"] = targets
 		context["distance_lod"] = true
@@ -730,10 +741,10 @@ func _physics_process(delta: float) -> void:
 			else: humans.hurt(id,float(world.simulation.human_damage[id]))
 		profile_mark = capture.mark("zombie_ai",profile_mark)
 		global_sim.step(world,humans,dt,survival.refuge.camps)
-		survival.interiors.occupation.step(humans,survival.interiors,dt)
+		survival.interiors.occupation.step(humans,survival.interiors,dt,"",reserved_on_floors(true))
 		profile_mark = capture.mark("remote_simulation",profile_mark)
 		var presentation_mark: int = profile_mark
-		human_visuals.sync_visuals(pos,dt)
+		human_visuals.sync_visuals(pos,dt,reserved_on_floors(true))
 		presentation_mark = capture.mark("presentation.survivors",presentation_mark)
 		if world.simulation.damage_dealt>0.0:
 			# Interrupt the committed attack on injury, matching horde combat.
@@ -748,7 +759,7 @@ func _physics_process(delta: float) -> void:
 		presentation_mark = capture.mark("presentation.player_reaction",presentation_mark)
 		ambience.play_encounters(world,humans,presenter,pos)
 		presentation_mark = capture.mark("presentation.encounter_audio",presentation_mark)
-		zombies.sync_visuals(pos,dt,world.simulation.attacks)
+		zombies.sync_visuals(pos,dt,world.simulation.attacks,reserved_on_floors(false))
 		presentation_mark = capture.mark("presentation.infected",presentation_mark)
 		visual_fx.refresh_contacts(player,zombies.actors,human_visuals.actors,wildlife.visuals,presenter)
 		capture.mark("presentation.contact_shadows",presentation_mark)
@@ -921,7 +932,7 @@ func operate_door(site: String,action: String,inside: bool) -> void:
 	if site.is_empty() or not humans.supplies.active.has(site):
 		survival.announce("Acércate a la puerta")
 		return
-	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room) and action=="door_toggle" and survival.interiors.door(site)=="open" and continuous_room.blocks_close("entrance",player.position):
+	if site==CONTINUOUS_SITE and is_instance_valid(continuous_room) and action=="door_toggle" and survival.interiors.door(site)=="open" and (continuous_room.blocks_close("entrance",player.position) or (continuous_portal!=null and continuous_portal.encounter.blocks_close(continuous_room,"entrance"))):
 		survival.announce("Aparta el cuerpo del paso")
 		return
 	if not survival.interiors.operate(site,action,inside):
@@ -1013,11 +1024,27 @@ func enter_interior(pos: Vector2) -> bool:
 	return true
 
 func prepare_continuous_house(pos: Vector2) -> void:
-	if not continuous_green_enabled or world_seed!=194 or not humans.supplies.active.has(CONTINUOUS_SITE): return
+	if not continuous_green_enabled or world_seed!=194: return
+	if continuous_portal!=null and (not is_instance_valid(continuous_room) or not continuous_room.is_inside_tree()):
+		# A streamed-out chunk must not retain active route or actor bindings.
+		continuous_portal.encounter.release(world,Vector2.INF,humans)
+		continuous_portal.clear_bindings()
+		continuous_portal = null
+		if is_instance_valid(continuous_home): continuous_home.remove_meta("continuous_pilot")
+		ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
+		continuous_cutaway.clear()
+		if is_instance_valid(continuous_room): continuous_room.queue_free()
+		continuous_room = null
+		continuous_home = null
+	if not humans.supplies.active.has(CONTINUOUS_SITE): return
 	var data: Dictionary = humans.supplies.active[CONTINUOUS_SITE]
 	var distance: float = pos.distance_to(data.position)
 	if is_instance_valid(continuous_room):
-		if distance>13.0 and not continuous_active:
+		if not continuous_active and (not presenter.presented.has(data.cell) or (distance>13.0 and (continuous_portal==null or (continuous_portal.encounter.reserved.is_empty() and continuous_portal.encounter.survivors.reserved.is_empty())))):
+			if continuous_portal!=null:
+				continuous_portal.encounter.release(world,Vector2.INF,humans)
+				continuous_portal.clear_bindings()
+				continuous_portal = null
 			continuous_home.remove_meta("continuous_pilot")
 			ContinuousCutaway.restore(continuous_cutaway.get("originals",{}))
 			continuous_cutaway.clear()
@@ -1044,6 +1071,27 @@ func prepare_continuous_house(pos: Vector2) -> void:
 	continuous_cutaway=ContinuousCutaway.build(continuous_home,continuous_room,continuous_near)
 	continuous_room.set_continuous_cutaway(false,continuous_near)
 	install_continuous_approach()
+	continuous_portal = ContinuousPortal.new()
+	continuous_portal.setup(continuous_room,presenter,zombies.routes.advance)
+
+func step_continuous_portal(delta: float) -> float:
+	var q: Vector3 = continuous_room.to_local(player.position)
+	var damage: float = continuous_portal.step(world,humans,CONTINUOUS_SITE,Vector2(q.x,q.z),delta)
+	for id in continuous_portal.encounter.reserved:
+		if zombies.actors.has(id):
+			zombies.recycle(zombies.actors[id])
+			zombies.actors.erase(id)
+	for id in continuous_portal.encounter.survivors.reserved:
+		if human_visuals.actors.has(id):
+			var node: Node3D = human_visuals.actors[id]
+			node.hide()
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			node.get_child(0).cancel_strike()
+			node.get_child(0).reset_animation_lod()
+			node.get_child(0).set_frozen(true)
+			human_visuals.pool.append(node)
+			human_visuals.actors.erase(id)
+	return damage
 
 func install_continuous_approach() -> void:
 	# The approved facade is raised above the street by about half a metre.
@@ -1104,14 +1152,14 @@ func activate_continuous_house() -> void:
 	interior_site = CONTINUOUS_SITE
 	interior_floor = 0
 	building_levels.assign([0])
-	interior_encounter = InteriorEncounter.new()
+	interior_encounter = continuous_portal.encounter
 	floor_cache[0] = {"room":interior,"encounter":interior_encounter}
 	var site_data: Dictionary = humans.supplies.active[interior_site]
 	# Saved exit reference is only used by legacy persistence; no player relocation.
 	exterior_position = player.position
 	interior_encounter.routes.update(interior)
 	var local: Vector3 = interior.to_local(player.position)
-	interior_encounter.survivors.materialize_residents(humans,interior,interior_encounter,interior_site,site_data.position,Vector2(local.x,local.z),survival.interiors.occupation)
+	# Residents already outside must walk in through the portal; do not spawn them inside.
 	interior_tick = 0.0
 	indoor_step_clock = 0.0
 	interior_light_clock = 0.0
@@ -1125,15 +1173,7 @@ func activate_continuous_house() -> void:
 
 func deactivate_continuous_house() -> void:
 	if not continuous_active: return
-	# Retire only the temporary encounter visuals, retaining physical furniture.
-	var transient: Array[Node] = []
-	for member in interior_encounter.members.values(): transient.append(member.node)
-	for member in interior_encounter.survivors.members.values(): transient.append(member.node)
-	for corpse in interior_encounter.corpses: transient.append(corpse.node)
-	var exit_point: Vector2 = presenter.origin.to_world(Vector2(player.position.x,player.position.z))
-	interior_encounter.release(world,exit_point,humans)
-	for node in transient:
-		if is_instance_valid(node): node.queue_free()
+	# Keep the same encounter alive after the player crosses the threshold.
 	set_continuous_shell(false)
 	floor_cache.clear()
 	building_levels.clear()
@@ -1180,6 +1220,7 @@ func floor_fixture_id(level: int,id: String) -> String:
 
 func reserved_on_floors(human: bool) -> Dictionary:
 	var result: Dictionary = {}
+	if continuous_portal!=null: result.merge(continuous_portal.encounter.survivors.reserved if human else continuous_portal.encounter.reserved)
 	for entry in floor_cache.values():
 		var encounter: InteriorEncounter = entry.encounter
 		result.merge(encounter.survivors.reserved if human else encounter.reserved)
@@ -1366,14 +1407,18 @@ func step_interior(delta: float) -> void:
 	touch.advance(delta)
 	desktop_fire_buffer = maxf(0.0,desktop_fire_buffer-delta)
 	interior_encounter.admission_clock -= delta
-	if interior_floor==0 and interior_encounter.admission_clock<=0.0:
+	if not continuous_active and interior_floor==0 and interior_encounter.admission_clock<=0.0:
 		interior_encounter.admission_clock = 0.65
 		var reserved_zombies: Dictionary = reserved_on_floors(false)
 		var reserved_humans: Dictionary = reserved_on_floors(true)
 		if reserved_zombies.size()<InteriorEncounter.LIMIT and not interior_encounter.admit(world,interior,pos,local_point,zombies.routes.clear_line,reserved_zombies).is_empty(): survival.announce("¡Un infectado ha entrado!")
 		if reserved_humans.size()<2 and not interior_encounter.survivors.admit(humans,interior,interior_encounter,interior_site,pos,local_point,zombies.routes.clear_line,reserved_humans).is_empty(): survival.announce("Un superviviente ha entrado")
-	var damage: float = interior_encounter.step(world,interior,local_point,delta,humans)
-	interior_encounter.survivors.step(humans,world,interior,interior_encounter,interior_site,local_point,delta)
+	var damage: float = 0.0
+	if continuous_active:
+		damage = step_continuous_portal(delta)
+	else:
+		damage = interior_encounter.step(world,interior,local_point,delta,humans)
+		interior_encounter.survivors.step(humans,world,interior,interior_encounter,interior_site,local_point,delta)
 	if damage>0.0:
 		melee.cancel()
 		player_visual.cancel_strike()
@@ -1398,7 +1443,8 @@ func step_interior(delta: float) -> void:
 		context["hour"] = global_sim.clock.hour()
 		context["distance_lod"] = true
 		zombies.routes.begin_tick()
-		context["advanced_steer"] = zombies.routes.advance
+		context["advanced_steer"] = continuous_portal.steer if continuous_portal!=null else zombies.routes.advance
+		if continuous_portal!=null: context["steer"] = continuous_portal.steer
 		humans.step(world,presenter.presented,context,step)
 		context["humans"] = humans.targets(context["interior_humans"])
 		world.step(step,context)
@@ -1579,8 +1625,18 @@ func strike_interior_prop(origin: Vector2,direction: Vector2,reach: float,pos: V
 	interior_encounter.hear_at(origin,8.0)
 
 func resolve_melee(pos: Vector2) -> void:
+	if continuous_portal!=null:
+		var q: Vector3 = continuous_room.to_local(player.position)
+		var dir: Vector3 = continuous_room.global_basis.inverse()*Vector3(melee.direction.x,0,melee.direction.y)
+		var hit: Dictionary = continuous_portal.encounter.strike(world,continuous_room,Vector2(q.x,q.z),Vector2(dir.x,dir.z),melee.damage,melee.reach)
+		if not hit.is_empty():
+			survival.wear_weapon()
+			var at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+continuous_portal.height_at(hit.position),hit.position.y))
+			ambience.combat_impact(at,melee.style,bool(hit.killed))
+			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
+			return
 	var hit_info: Dictionary = {}
-	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info,melee.reach)
+	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info,melee.reach,reserved_on_floors(false))
 	if struck.is_empty():
 		var hunted: Dictionary = wildlife.hunt(pos,melee.direction,melee.reach,melee.damage,zombies.routes.clear_line)
 		if hunted.is_empty(): return
