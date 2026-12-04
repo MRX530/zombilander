@@ -157,46 +157,46 @@ func upgrade_envelopes(lots: Array[Dictionary],origin: Vector2) -> void:
 ## Allocate exterior extensions after the original parcel layout. Never enlarge
 ## the navigable house envelope or change the original building identity.
 func exterior_safe(rect:Rect2,lots:Array[Dictionary],site:String,origin:Vector2,claimed:Array[Rect2]) -> bool:
- if not Rect2(origin+Vector2.ONE*.20,Vector2.ONE*31.60).encloses(rect):return false
- for p in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y),rect.get_center()]:
-  if roads.reserved(p.x,p.y,.30):return false
- for other in lots:
-  if other.id==site:continue
-  if rect.grow(.35).intersects(Rect2(other.position-other.footprint*.5,other.footprint)):return false
- for prior in claimed:
-  if rect.grow(.20).intersects(prior):return false
- return true
+	if not Rect2(origin+Vector2.ONE*.20,Vector2.ONE*31.60).encloses(rect):return false
+	for p in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y),rect.get_center()]:
+		if roads.reserved(p.x,p.y,.30):return false
+	for other in lots:
+		if other.id==site:continue
+		if rect.grow(.35).intersects(Rect2(other.position-other.footprint*.5,other.footprint)):return false
+	for prior in claimed:
+		if rect.grow(.20).intersects(prior):return false
+	return true
 
 func plan_residential_exteriors(lots:Array[Dictionary],origin:Vector2) -> void:
- var claimed:Array[Rect2]=[]
- for lot in lots:
-  if lot.kind!="house":continue
-  var front:Vector2=lot.facing
-  var side:=Vector2(-front.y,front.x)
-  var width:float=absf(side.x)*lot.footprint.x+absf(side.y)*lot.footprint.y
-  var depth:float=absf(front.x)*lot.footprint.x+absf(front.y)*lot.footprint.y
-  lot["gallery_depth"]=.36
-  for extension in [1.35,.95,.65]:
-   var size:Vector2=side.abs()*(width-.20)+front.abs()*extension
-   var p:Vector2=lot.position+front*(depth*.5+extension*.5)
-   var rect:=Rect2(p-size*.5,size)
-   if not exterior_safe(rect,lots,lot.id,origin,claimed):continue
-   lot.gallery_depth=extension
-   claimed.append(rect)
-   break
-  # Side forecourt, not a new building or an obstacle to NPC navigation.
-  # Respect roads, chunk edges and all adjacent parcels.
-  var preferred:float=1.0 if posmod(hash(lot.id),2)==0 else -1.0
-  var found:bool=false
-  for direction in [preferred,-preferred]:
-   if found:break
-   for court_width in [2.8,2.0,1.35]:
-    var court_depth:float=minf(depth-.75,4.8)
-    var size:Vector2=side.abs()*court_width+front.abs()*court_depth
-    var p:Vector2=lot.position+side*direction*(width*.5+court_width*.5+.08)+front*(depth-court_depth)*.15
-    var rect:=Rect2(p-size*.5,size)
-    if not exterior_safe(rect,lots,lot.id,origin,claimed):continue
-    lot["court_rect"]=rect
-    claimed.append(rect)
-    found=true
-    break
+	var claimed:Array[Rect2]=[]
+	for lot in lots:
+		if lot.kind!="house":continue
+		var front:Vector2=lot.facing
+		var side:=Vector2(-front.y,front.x)
+		var width:float=absf(side.x)*lot.footprint.x+absf(side.y)*lot.footprint.y
+		var depth:float=absf(front.x)*lot.footprint.x+absf(front.y)*lot.footprint.y
+		lot["gallery_depth"]=.36
+		for extension in [1.35,.95,.65]:
+			var size:Vector2=side.abs()*(width-.20)+front.abs()*extension
+			var p:Vector2=lot.position+front*(depth*.5+extension*.5)
+			var rect:=Rect2(p-size*.5,size)
+			if not exterior_safe(rect,lots,lot.id,origin,claimed):continue
+			lot.gallery_depth=extension
+			claimed.append(rect)
+			break
+		# Side forecourt, not a new building or an obstacle to NPC navigation.
+		# Respect roads, chunk edges and all adjacent parcels.
+		var preferred:float=1.0 if posmod(hash(lot.id),2)==0 else -1.0
+		var found:bool=false
+		for direction in [preferred,-preferred]:
+			if found:break
+			for court_width in [2.8,2.0,1.35]:
+				var court_depth:float=minf(depth-.75,4.8)
+				var size:Vector2=side.abs()*court_width+front.abs()*court_depth
+				var p:Vector2=lot.position+side*direction*(width*.5+court_width*.5+.08)+front*(depth-court_depth)*.15
+				var rect:=Rect2(p-size*.5,size)
+				if not exterior_safe(rect,lots,lot.id,origin,claimed):continue
+				lot["court_rect"]=rect
+				claimed.append(rect)
+				found=true
+				break

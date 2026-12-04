@@ -22,6 +22,7 @@ func run():
  var zones:Dictionary={}
  var examples:Dictionary={}
  var zinc_examples:Dictionary={}
+ var sample_scores:Dictionary={}
  var ids:Dictionary={}
  var houses:int=0
  var pilot:int=0
@@ -45,10 +46,17 @@ func run():
     counts[name]=int(counts.get(name,0))+1
     var zone:String=lot.get("zone_id","pueblo")
     zones[zone]=int(zones.get(zone,0))+1
-    if not examples.has(name):examples[name]=lot
+    # Prefer lived-in, interior-map lots facing the canonical game camera.
+    var score:float=-float(maxi(absi(x),absi(y)))+float(lot.has("court_rect"))*4.0+float(lot.facing.x+lot.facing.y)*3.0
+    if lot.get("zone_id","") in ["barrio","pueblo","periferia","colmados"]:score+=7.0
+    if not examples.has(name) or score>float(sample_scores.get(name,-INF)):
+     examples[name]=lot
+     sample_scores[name]=score
     if design.form in [1,2,3,5]:
      var subtype:String="zinc-subtype-"+str(design.design)
-     if not zinc_examples.has(subtype):zinc_examples[subtype]=lot
+     if not zinc_examples.has(subtype) or score>float(sample_scores.get(subtype,-INF)):
+      zinc_examples[subtype]=lot
+      sample_scores[subtype]=score
  check(zinc_examples.size()==4,"four distinct zinc construction subtypes")
  examples.merge(zinc_examples)
  check(counts.size()==6,"all six architectural families generated")

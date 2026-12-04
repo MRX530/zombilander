@@ -169,7 +169,7 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  var canopy_depth:float=float(lot.get("gallery_depth",.36)) if design in [0,3] else .36
  var canopy_material:Material=zinc if form in [1,2,3,5] else trim
  var tilt:float=.11 if is_zinc else .0
- var outer_y:float=canopy_y-sinf(tilt)*canopy_depth*.5
+ var outer_y:float=canopy_y-sin(tilt)*canopy_depth*.5
  box(groups,canopy_material,Vector3(0,canopy_y,d*.5+canopy_depth*.5-.04),Vector3(canopy_width,.10,canopy_depth),Basis(Vector3.RIGHT,tilt))
  box(groups,trim,Vector3(0,outer_y-.08,d*.5+canopy_depth-.06),Vector3(canopy_width,.14,.07))
  for side in [-1.0,1.0]:
