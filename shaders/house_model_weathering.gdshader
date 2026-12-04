@@ -12,53 +12,73 @@ float noise2(vec2 p) {
  return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);
 }
 void vertex() { pos=VERTEX; normal_local=NORMAL; }
+float fbm(vec2 p) { return noise2(p)*0.58+noise2(p*2.13+7.2)*0.27+noise2(p*4.61+19.8)*0.15; }
 void fragment() {
- vec3 photo=texture(photograph,UV*1.7).rgb;
+ vec3 photo=texture(photograph,UV*1.12).rgb;
  float lum=dot(photo,vec3(0.299,0.587,0.114));
- float micro=clamp((lum-0.32)*0.62,-0.15,0.18);
+ float micro=clamp((lum-0.32)*0.46,-0.10,0.14);
  vec3 base=paint.rgb*(1.0+micro);
  float edge=min(3.0-abs(pos.x),4.0-abs(pos.z));
- float broad=noise2(pos.xz*0.58+vec2(2.2,4.1));
  float fine=noise2(pos.xz*5.3);
- if (mode>3.5) {
+ float along=abs(normal_local.x)>0.5?pos.z:pos.x;
+ float wall_noise=fbm(vec2(along*2.6,pos.y*2.9));
+ float streak=fbm(vec2(along*4.2,pos.y*0.72));
+ float normal_depth=0.32;
+ if(mode>6.5) {
+  // Weathered garden boundary, localized damp and patchy moss.
+  float patina=fbm(pos.xz*3.0+vec2(pos.y*1.1,pos.y*3.1));
+  float damp=1.0-smoothstep(-0.8,-0.06,pos.y+(patina-.5)*.22);
+  base=mix(base,vec3(.105,.125,.075),damp*.53+smoothstep(.57,.82,patina)*.22);
+  base*=.89+patina*.25;
+ } else if(mode>5.5) {
+  float algae=fbm(vec2(pos.x*5.3+pos.z*4.1,pos.y*0.8));
+  float ring=fbm(pos.xz*3.1+pos.y*1.1);
+  base=mix(base,vec3(.11,.13,.075),smoothstep(.45,.84,algae)*.26+ring*.06);
+   normal_depth=.045;
+ } else if(mode>4.5) {
+  // Oxide on thin iron grilles and clamps, not bright galvanized sheet.
+  float oxide=fbm(vec2(along*19.0,pos.y*10.0));
+  base=mix(base,vec3(.24,.115,.054),smoothstep(.32,.68,oxide)*.84);
+  normal_depth=.13;
+ } else if(mode>3.5) {
   float vertical=clamp(pos.y+0.5,0.0,1.0);
-  float splatter=noise2(UV*vec2(17.0,11.0));
-  base=mix(base,vec3(0.105,0.085,0.058),0.24+(1.0-vertical)*0.29+splatter*0.17);
-  base*=mix(0.83,1.13,noise2(UV*28.0));
- } else if (mode>2.5) {
-  float streak_rust=noise2(vec2(pos.z*13.0+0.4*fine,pos.x*2.0));
-  float speckle=noise2(UV*24.0);
-  float corrosion=smoothstep(0.35,0.82,streak_rust*0.45+fine*0.22+speckle*0.33);
-  base=mix(base,vec3(0.245,0.135,0.085)*(0.75+speckle*0.5),corrosion*0.78);
-  base*=mix(0.88,1.1,fine);
- } else if (mode>1.5) {
-  // Roof ages from the perimeter and tank, not a repeated high-contrast tile.
-  float wet=(1.0-smoothstep(0.01,0.48,edge+(fine-0.5)*0.19))*0.55;
-  float tank=(1.0-smoothstep(0.65,1.6,length(pos.xz-vec2(-1.78,-2.62))))*0.34;
-  float basin=noise2(pos.xz*1.18+vec2(8.2,7.1));
-  float pooling=smoothstep(0.40,0.79,broad*0.43+basin*0.37+fine*0.20)*0.28;
-  float dirt=clamp(max(wet,max(tank,pooling)),0.0,0.62);
-  base=mix(base,vec3(0.15,0.15,0.12)*(1.0+micro),dirt);
-  base*=mix(0.85,1.11,fine);
+  float splatter=fbm(UV*vec2(17.0,11.0));
+  base=mix(base,vec3(0.095,0.083,0.052),0.33+(1.0-vertical)*0.29+splatter*0.17);
+  base*=mix(0.81,1.09,noise2(UV*28.0));
+ } else if(mode>2.5) {
+  float band=fbm(vec2(pos.z*3.1,pos.x*1.1));
+  float granular=fbm(pos.xz*22.0);
+  float corrosion=smoothstep(0.31,0.66,band*.66+granular*.34);
+  float rim=1.0-smoothstep(.02,.30,abs(abs(pos.x)-4.35));
+  base=mix(base,vec3(.24,.125,.066)*(0.77+granular*.47),clamp(corrosion*.94+rim*.15,0.0,.97));
+  base*=mix(.83,1.10,granular);
+ } else if(mode>1.5) {
+  // Aged roof, runoff and pooled water, coherent at camera scale.
+  float warp=fbm(pos.xz*1.4);
+  float pool=fbm(pos.xz*.48+vec2(warp*.61,warp*.42));
+  float damp=1.0-smoothstep(.03,.65,edge+(warp-.5)*.36);
+  float tank=(1.0-smoothstep(.52,1.56,length(pos.xz-vec2(-1.78,-2.62))));
+  float basin=smoothstep(.42,.66,pool+fine*.025);
+  float dirt=clamp(max(damp*.57,max(tank*.34,basin*.39)),0.0,.76);
+  if(pos.y<2.55) dirt=smoothstep(.4,.76,fbm(pos.xz*1.6))*.51;
+  base=mix(base,vec3(.125,.12,.087)*(1.0+micro),dirt);
+  base*=.94+.12*fbm(pos.xz*2.3);
+  normal_depth=.32;
  } else {
-  // Capillary moisture at the foot, streaks from sills and roof edge.
-  float along=abs(normal_local.x)>0.5?pos.z:pos.x;
-  float streak=noise2(vec2(along*7.5,pos.y*0.7));
-  float rough_edge=noise2(vec2(along*2.5, pos.y*2.9));
-  float ground=(1.0-smoothstep(0.20,0.72+rough_edge*0.22,pos.y))*0.48;
-  float under_sill=(1.0-smoothstep(0.0,0.70,abs(abs(along)-1.65)))*smoothstep(0.53,0.85,streak)*(1.0-smoothstep(0.65,1.2,pos.y))*0.44;
-  float drip=noise2(vec2(along*6.1+rough_edge*0.38,pos.y*0.72));
-  float streak_tail=noise2(vec2(along*2.3,pos.y*2.2));
-  float rain=smoothstep(0.38,0.90,drip*0.65+streak_tail*0.35)*smoothstep(1.55,2.75,pos.y)*0.42*(1.0-abs(normal_local.y));
-  float peeled=noise2(vec2(along*9.0,pos.y*7.4))*0.30+rough_edge*0.70;
-  float flake=smoothstep(0.52,0.82,peeled+ground*0.12)*(1.0-abs(normal_local.y));
-  base=mix(base,vec3(0.29,0.27,0.21)*(1.0+micro),flake*0.55);
-  base=mix(base,vec3(0.105,0.117,0.083)*(1.0+micro),max(ground,max(under_sill,rain)));
-  if(mode>0.5) base=mix(base,vec3(0.13,0.115,0.083),0.25+ground*0.42);
+  float ground=(1.0-smoothstep(.18,.90+(wall_noise-.5)*.44,pos.y))*.69;
+  float sill=(1.0-smoothstep(.1,.66,abs(abs(along)-1.55)))*smoothstep(.38,.76,streak)*(1.0-smoothstep(.60,1.35,pos.y))*.46;
+  float rain=smoothstep(.37,.70,streak)*smoothstep(1.50,2.65,pos.y)*.50*(1.0-abs(normal_local.y));
+  float flake=fbm(vec2(along*7.5,pos.y*8.8));
+  float broken=smoothstep(.59,.67,flake+ground*.14+rain*.08)*(1.0-abs(normal_local.y));
+  float rim=smoothstep(.55,.60,flake+ground*.14+rain*.08)-smoothstep(.61,.67,flake+ground*.14+rain*.08);
+  base=mix(base,vec3(.29,.25,.19)*(1.0+micro),broken*.57);
+  base=mix(base,vec3(.40,.37,.28),rim*.21*(1.0-abs(normal_local.y)));
+  base=mix(base,vec3(.094,.112,.068)*(1.0+micro),max(ground,max(sill,rain)));
+  if(mode>.5) base=mix(base,vec3(.13,.115,.083),.19+ground*.49);
  }
  ALBEDO=base;
  NORMAL_MAP=texture(detail_normal,UV*1.4).rgb;
- NORMAL_MAP_DEPTH=0.22;
+ NORMAL_MAP_DEPTH=normal_depth;
  ROUGHNESS=0.93;
  SPECULAR=0.16;
 }

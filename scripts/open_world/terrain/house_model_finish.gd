@@ -27,17 +27,19 @@ static func architecture(model: Node3D) -> void:
 			var key: String = source.resource_name
 			var replacement: Material
 			if key.begins_with("01_"):
-				replacement = material(key,"wall","wall_normal",Color("#788e80"),0.0)
+				replacement = material(key,"wall","wall_normal",Color("#6c8273"),0.0)
 			elif key.begins_with("02_"):
-				replacement = material(key,"wall_warm","wall_normal",Color("#929685"),0.0)
+				replacement = material(key,"wall_warm","wall_normal",Color("#828475"),0.0)
 			elif key.begins_with("03_"):
-				replacement = material(key,"cream","wall_normal",Color("#999c8e"),0.0)
+				replacement = material(key,"cream","wall_normal",Color("#8b8d7e"),0.0)
 			elif key.begins_with("04_"):
 				replacement = material(key,"plinth","wall_normal",Color("#747c68"),1.0)
 			elif key.begins_with("05_"):
-				replacement = material(key,"concrete","concrete_normal",Color("#6d7369"),2.0)
+				replacement = material(key,"concrete","concrete_normal",Color("#706d60"),2.0)
 			elif key.begins_with("09_"):
-				replacement = material(key,"zinc","zinc_normal",Color("#626258"),3.0)
+				replacement = material(key,"zinc","zinc_normal",Color("#57594f"),5.0)
+			elif key.begins_with("13_"):
+				replacement = material(key,"cream","wall_normal",Color("#858879"),6.0)
 			if replacement!=null: item.set_surface_override_material(i,replacement)
 
 static func crown() -> ArrayMesh:
@@ -127,7 +129,7 @@ static func yard(model: Node3D) -> void:
 	# No new physical volumes or interaction targets.
 	for name in ["WallGrowthA","WallGrowthB","TreeUnderstory","TreeSapling","CornerGrowth"]:
 		var node := model.get_node(name) as Node3D
-		var spec: Array = {"WallGrowthA":["shrub1",0.65,0.5],"WallGrowthB":["shrub2",0.81,1.9],"TreeUnderstory":["shrub0",1.1,2.5],"TreeSapling":["banana",1.20,0.7],"CornerGrowth":["shrub2",0.75,3.8]}[name]
+		var spec: Array = {"WallGrowthA":["shrub1",1.35,0.5],"WallGrowthB":["shrub2",1.30,1.9],"TreeUnderstory":["shrub0",1.1,2.5],"TreeSapling":["banana",1.20,0.7],"CornerGrowth":["shrub2",1.28,3.8]}[name]
 		plant(node,spec[0],spec[1],spec[2])
 	# Used domestic bin, deliberately kept within the existing chair's blocked footprint.
 	var bin := model.get_node("ServiceBin") as Node3D

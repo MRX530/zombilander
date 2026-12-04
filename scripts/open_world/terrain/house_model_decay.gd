@@ -170,9 +170,9 @@ func zinc_finish(architecture: Node3D) -> void:
 	opaque_zinc=ShaderMaterial.new();opaque_zinc.shader=Weather
 	opaque_zinc.set_shader_parameter("photograph",load("res://assets/models/house_model/zinc.jpg"))
 	opaque_zinc.set_shader_parameter("detail_normal",load("res://assets/models/house_model/zinc_normal.jpg"))
-	opaque_zinc.set_shader_parameter("paint",Color("#99978b"));opaque_zinc.set_shader_parameter("mode",3.0)
+	opaque_zinc.set_shader_parameter("paint",Color("#78786b"));opaque_zinc.set_shader_parameter("mode",3.0)
 	var transparent_shader := Shader.new()
-	transparent_shader.code=Weather.code.replace("SPECULAR=0.16;","SPECULAR=0.16; ALPHA=0.36;")
+	transparent_shader.code=Weather.code.replace("SPECULAR=0.16;","SPECULAR=0.16; ALPHA=0.47;")
 	faded_zinc=ShaderMaterial.new();faded_zinc.shader=transparent_shader
 	for key in ["photograph","detail_normal","paint","mode"]: faded_zinc.set_shader_parameter(key,opaque_zinc.get_shader_parameter(key))
 	panels=MeshInstance3D.new();panels.name="DamagedGallery";panels.mesh=st.commit();panels.material_override=opaque_zinc
@@ -200,24 +200,29 @@ func roof() -> void:
 	var leaves:=batch("RoofLitter",plain("leaves",Color.WHITE))
 	var stone:=batch("RoofDebris",plain("concrete",Color("#b0a28a"),"res://assets/models/house_model/concrete.jpg"))
 	var metal:=batch("RoofPipes",plain("pipe",Color("#8a7962")))
-	var cracks:=batch("RoofCracks",plain("cracks",Color("#55554c")))
-	for cluster in [Vector2(2.45,-3.48),Vector2(2.7,-0.8),Vector2(-2.51,3.10),Vector2(-0.2,-3.60)]:
-		for i in range(65):
+	var cracks:=batch("RoofCracks",plain("cracks",Color("#3a3c33")))
+	for cluster in [Vector2(2.45,-3.48),Vector2(2.7,-0.8),Vector2(-2.51,3.10),Vector2(-0.2,-3.60),Vector2(-2.46,-1.45),Vector2(-1.34,3.64)]:
+		for i in range(110):
 			var p:=Vector3(clampf(cluster.x+rng.randfn(0.0,0.25),-2.78,2.78),2.886+rng.randf_range(0.0,0.017),clampf(cluster.y+rng.randfn(0.0,0.43),-3.78,3.78))
-			var dir:=Vector3.FORWARD.rotated(Vector3.UP,rng.randf_range(0,TAU))*rng.randf_range(0.045,0.14)
-			var side:=dir.cross(Vector3.UP)*0.30
-			var tint:=Color("#9d8152").lerp(Color("#554c33"),rng.randf())
-			tri(leaves,p-dir,p+side,p+dir+Vector3.UP*0.018,Vector3.UP,tint)
-			tri(leaves,p-dir,p+dir+Vector3.UP*0.018,p-side,Vector3.UP,tint.darkened(0.12))
-	for i in range(7):
+			var dir:=Vector3.FORWARD.rotated(Vector3.UP,rng.randf_range(0,TAU))*rng.randf_range(0.045,0.13)
+			var side:=dir.cross(Vector3.UP)*rng.randf_range(.30,.52)
+			var tint:=Color("#8e7549").lerp(Color("#56452c"),rng.randf())
+			# Oval tapered leaf with curled edges and raised midrib, not a long triangle.
+			var tip:=p+dir+Vector3.UP*rng.randf_range(.006,.019)
+			var root:=p-dir
+			var mid:=p+Vector3.UP*.009
+			var outline: Array[Vector3]=[root,p-dir*.42-side*.81,p+dir*.35-side,tip,p+dir*.35+side,p-dir*.42+side*.81]
+			for k in range(6):
+				tri(leaves,mid,outline[k],outline[(k+1)%6],Vector3.UP,tint*lerpf(.82,1.06,float(k)/5.0))
+	for i in range(12):
 		var p:=Vector3(2.3+rng.randf_range(-0.30,0.3),2.92,-2.6+rng.randf_range(-0.55,0.55))
 		block(stone,p,Vector3(rng.randf_range(0.08,0.22),0.09,rng.randf_range(0.09,0.19)),Color.WHITE*rng.randf_range(.68,1.0),Basis(Vector3.UP,rng.randf()*TAU))
 	for start in [Vector2(-0.42,2.9),Vector2(2.58,0.82),Vector2(-2.75,-1.28)]:
 		var p:Vector2=start
 		for i in range(12):
-			var q:Vector2=p+Vector2(rng.randf_range(-.18,.18),-0.23)
+			var q:Vector2=p+Vector2(rng.randf_range(-.18,.18),rng.randf_range(-.32,-.12))
 			if absf(q.x)>2.86 or absf(q.y)>3.8:break
-			var a:=Vector3(p.x,2.876,p.y);var b:=Vector3(q.x,2.876,q.y);var s:Vector3=(b-a).cross(Vector3.UP).normalized()*rng.randf_range(.012,.022)
+			var a:=Vector3(p.x,2.876,p.y);var b:=Vector3(q.x,2.876,q.y);var s:Vector3=(b-a).cross(Vector3.UP).normalized()*rng.randf_range(.009,.017)
 			quad(cracks,a-s,b-s,b+s,a+s,Vector3.UP,Color.WHITE)
 			if i%4==2:
 				var e:=b+Vector3(rng.randf_range(.16,.38),0,-.18)
@@ -230,7 +235,7 @@ func roof() -> void:
 	rod(metal,Vector3(1.7,3.39,-2.9),Vector3(1.7,3.39,-2.67),.045,Color.WHITE,10)
 
 func soil_strip(a: Vector2,b: Vector2,width: float) -> void:
-	var st:=batch("SoilPath",plain("soil",Color("#a29679"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+	var st:=batch("SoilPath",plain("soil",Color("#9d8b70"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
 	var d:=a.direction_to(b);var side:=Vector2(-d.y,d.x)
 	var count:=maxi(2,ceili(a.distance_to(b)/0.26))
 	for i in range(count):
@@ -242,11 +247,57 @@ func soil_strip(a: Vector2,b: Vector2,width: float) -> void:
 func grass_edge(points: Array[Vector2]) -> void:
 	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_colors=true;mm.use_custom_data=true;mm.mesh=Grass.surface(true);mm.instance_count=points.size()
 	for i in range(points.size()):
-		var p:=points[i];var scale_value:=Vector3(rng.randf_range(.55,.94),rng.randf_range(1.5,2.65),rng.randf_range(.55,.94))
+		var p:=points[i];var scale_value:=Vector3(rng.randf_range(.76,1.24),rng.randf_range(1.7,3.05),rng.randf_range(.76,1.24))
 		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(scale_value),Vector3(p.x,level(p.x,p.y)+.012,p.y)))
-		mm.set_instance_color(i,Color("#c3bda1").lerp(Color.WHITE,rng.randf()))
-		mm.set_instance_custom_data(i,Color(.82,rng.randf(),0,1))
+		mm.set_instance_color(i,Color("#89935e").lerp(Color("#b9b18a"),rng.randf()))
+		mm.set_instance_custom_data(i,Color(rng.randf_range(.36,.96),rng.randf(),0,1))
 	var node:=MultiMeshInstance3D.new();node.name="WallWeeds";node.multimesh=mm;node.material_override=Grass.grass_material();node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(node)
+
+func border_growth(points: Array[Vector2]) -> void:
+	var st:=batch("DenseBorderGrowth",plain("border_leaves",Color.WHITE))
+	var stems:=batch("DrySeedHeads",plain("seedheads",Color.WHITE))
+	for i in range(points.size()):
+		var p:Vector2=points[i]
+		if i%5==0: continue
+		var center:=Vector3(p.x,level(p.x,p.y)+.009,p.y)
+		var hscale:float=rng.randf_range(.75,1.35)
+		for j in range(16):
+			var az:float=rng.randf()*TAU
+			var dir:=Vector3(cos(az),0,sin(az))
+			var side:=Vector3(-dir.z,0,dir.x)
+			var start:=center+dir*rng.randf_range(.01,.13)
+			var h:float=rng.randf_range(.27,.92)*hscale
+			var width:float=rng.randf_range(.016,.037)
+			var lean:float=rng.randf_range(.08,.27)
+			var mid:=start+Vector3.UP*h*.56+dir*lean*.32
+			var tip:=start+Vector3.UP*h+dir*lean
+			var tone:=Color("#3a4d2a").lerp(Color("#707845"),rng.randf())
+			quad(st,start-side*width,start+side*width,mid+side*width*.66,mid-side*width*.66,Vector3.UP,tone)
+			tri(st,mid-side*width*.66,mid+side*width*.66,tip,Vector3.UP,tone.lightened(.10))
+			if j==0 and i%3==0:
+				var head:=center+Vector3.UP*(h+.20)+dir*.13
+				rod(stems,center,head,.008,Color("#91845b"),5)
+				rod(stems,head,head+Vector3.UP*.095,.019,Color("#b29b70"),5)
+	# Add broadleaf undergrowth in a few natural clusters using the existing photographed atlas.
+	var broad:=batch("BorderBroadleaves",Art.mesh_for("tree").surface_get_material(0))
+	for i in range(0,points.size(),5):
+		var p:Vector2=points[i]
+		var center:=Vector3(p.x,level(p.x,p.y)+.14,p.y)
+		for j in range(6):
+			var angle:=rng.randf()*TAU
+			var dir:=Vector3(cos(angle),rng.randf_range(.25,.85),sin(angle)).normalized()
+			Art.spray(broad,center+dir*.12,dir,rng.randf_range(.28,.50),.20,Color("#54633a").lerp(Color("#788455"),rng.randf()),rng,Vector3.UP)
+
+func boundary_material() -> Material:
+	if materials.has("boundary_weathered"): return materials["boundary_weathered"]
+	var mat := ShaderMaterial.new()
+	mat.shader=Weather
+	mat.set_shader_parameter("photograph",load("res://assets/models/house_model/cream.jpg"))
+	mat.set_shader_parameter("detail_normal",load("res://assets/models/house_model/wall_normal.jpg"))
+	mat.set_shader_parameter("paint",Color("#716e5d"))
+	mat.set_shader_parameter("mode",7.0)
+	materials["boundary_weathered"]=mat
+	return mat
 
 func boundary_segment(a: Vector2,b: Vector2) -> void:
 	# Avoid pre-existing obstacles, doors and roads. Real collision follows
@@ -262,8 +313,8 @@ func boundary_segment(a: Vector2,b: Vector2) -> void:
 	var rect:=Rect2(at-expanded*.5,expanded)
 	for existing in house.get_parent().get_meta("town_solids",[]):
 		if rect.grow(.05).intersects(existing):return
-	var st:=batch("BoundaryMasonry",plain("boundary",Color("#c4bbaa"),"res://assets/models/house_model/cream.jpg"))
-	var cap:=batch("BoundaryCaps",plain("cap",Color("#d4c9b0"),"res://assets/models/house_model/cream.jpg"))
+	var st:=batch("BoundaryMasonry",boundary_material())
+	var cap:=batch("BoundaryCaps",boundary_material())
 	var h:float=0.66
 	var bottom:float=minf(level(a.x,a.y),level(b.x,b.y))-.04
 	var top:float=maxf(level(a.x,a.y),level(b.x,b.y))+h
@@ -296,18 +347,38 @@ func yard_details(model:Node3D) -> void:
 	soil_strip(Vector2(-2.75,-4.20),Vector2(2.75,-4.20),.29)
 	soil_strip(Vector2(3.13,-3.78),Vector2(3.13,3.80),.25)
 	soil_strip(Vector2(0,4.12),Vector2(0,5.08),.64)
-	soil_strip(Vector2(-4.0,-5.6),Vector2(-4.0,-2.22),.65)
+	soil_strip(Vector2(-4.0,-5.6),Vector2(-4.0,-2.22),.69)
+	soil_strip(Vector2(-2.8,-4.56),Vector2(3.8,-4.56),.36)
+	soil_strip(Vector2(4.45,-4.8),Vector2(4.45,4.1),.25)
 	# Weathered stepping slabs rise only a few centimetres above the terrain.
-	var paving:=batch("PathPavers",plain("pavers",Color("#bcb39f"),"res://assets/models/house_model/cream.jpg"))
+	var paving:=batch("PathPavers",plain("pavers",Color("#9b9380"),"res://assets/models/house_model/cream.jpg"))
 	for i in range(7):
 		var z:float=-5.40+i*.45
 		for side in [-1.0,1.0]:
 			var x:float=-4.0+side*.24+rng.randf_range(-.045,.045)
-			block(paving,Vector3(x,level(x,z)+.032,z),Vector3(.43,.06,.40),Color.WHITE*rng.randf_range(.78,1.0),Basis(Vector3.UP,rng.randf_range(-.06,.06)))
+			block(paving,Vector3(x,level(x,z)+.032,z),Vector3(.43,.06,.40),Color.WHITE*rng.randf_range(.68,1.0),Basis(Vector3.UP,rng.randf_range(-.09,.09)))
 	for i in range(26):
 		var x:float=-2.86+float(i)*.218
 		weeds.append(Vector2(x,-4.52+rng.randf_range(-.08,.12)))
 	grass_edge(weeds)
+	border_growth(weeds)
+	var visible:Array[Vector2]=[]
+	for center in [Vector2(2.6,-4.78),Vector2(1.65,-4.87),Vector2(-1.38,-4.84),Vector2(-2.12,-4.83),Vector2(-5.08,-4.62),Vector2(-5.12,-3.55),Vector2(3.92,-4.68)]:
+		for j in range(7):
+			visible.append(center+Vector2(rng.randf_range(-.19,.19),rng.randf_range(-.16,.16)))
+	border_growth(visible)
+	# Three irregular, individually arranged broadleaf clusters rising over the wall.
+	# Their roots stay on the garden side, away from the broken gate and entrance.
+	var shrub_mesh:=batch("TallUnderstory",Art.mesh_for("tree").surface_get_material(0))
+	for spec in [[Vector2(1.08,-4.81),.98],[Vector2(3.32,-4.66),1.12],[Vector2(-1.83,-4.93),.81]]:
+		var p:Vector2=spec[0];var height:float=spec[1]
+		var center:=Vector3(p.x,level(p.x,p.y)+.015,p.y)
+		for j in range(8):
+			var angle:float=j*2.39996+rng.randf_range(-.22,.22)
+			var dir:=Vector3(cos(angle),rng.randf_range(.45,1.1),sin(angle)).normalized()
+			var tip:=center+dir*height*rng.randf_range(.64,.99)
+			Art.branch(shrub_mesh,center,tip,.012,.004,Color("#60583d"))
+			Art.foliage_lobe(shrub_mesh,rng,tip,Vector3(.18,.15,.18),16,[Color("#415631"),Color("#647142"),Color("#58663a")],.23)
 	# Rooted vine climbs the camera-facing corner, with branches and leaves.
 	var vine:=batch("ClimbingVine",Art.mesh_for("tree").surface_get_material(0))
 	var stems:=batch("VineStems",plain("stem",Color("#635d40")))
@@ -316,16 +387,27 @@ func yard_details(model:Node3D) -> void:
 	for i in range(25):
 		var p:=Vector3(-3.08+0.06*sin(float(i)*.9),lerpf(base.y,3.40,float(i+1)/25.0),-4.09+0.06*cos(float(i)*.71))
 		rod(stems,previous,p,0.011,Color.WHITE,5);previous=p
-		for j in range(5):
-			var dir:=Vector3(rng.randf_range(-.36,.15),rng.randf_range(-.18,.22),rng.randf_range(-.31,-.02))
-			Art.spray(vine,p+dir*.3,dir, rng.randf_range(.22,.36),.10,Color("#647148").lerp(Color("#84935b"),rng.randf()),rng,Vector3(-0.5,.4,-.7).normalized())
+		for j in range(7):
+			var dir:=Vector3(rng.randf_range(-.36,.29),rng.randf_range(-.18,.22),rng.randf_range(-.31,-.02))
+			Art.spray(vine,p+dir*.3,dir, rng.randf_range(.22,.42),.12,Color("#55643b").lerp(Color("#84935b"),rng.randf()),rng,Vector3(-0.5,.4,-.7).normalized())
+	var branch_start:=Vector3(-3.08,3.33,-4.09)
+	for j in range(12):
+		var at:=Vector3(-3.07+float(j+1)*.105,3.30-.13*sin(float(j)*.48),-4.10)
+		rod(stems,branch_start,at,.009,Color.WHITE,5);branch_start=at
+		for k in range(3):
+			var direction:=Vector3(rng.randf_range(-.1,.24),rng.randf_range(-.4,.1),-.16)
+			Art.spray(vine,at,direction,.24,.09,Color("#5a6940"),rng,Vector3(-.2,.5,-.8).normalized())
 	# Baggage abandoned against the side wall, clear of the original door and
 	# the central gallery circulation lane. Distinct cases, handles, trim, latches.
 	var luggage:=batch("Suitcases",plain("leather",Color.WHITE))
 	var fittings:=batch("CaseFittings",plain("fittings",Color("#a18e6b")))
-	for spec in [[Vector2(-3.54,-2.86),Vector3(.50,.73,.65),Color("#635445"),-.16],[Vector2(-4.07,-2.91),Vector3(.43,.55,.55),Color("#676957"),.24]]:
+	for spec in [[Vector2(-3.30,-3.02),Vector3(.52,.81,.64),Color("#957353"),-.16],[Vector2(-3.90,-2.95),Vector3(.46,.61,.56),Color("#747951"),.24]]:
 		var p:Vector2=spec[0];var size:Vector3=spec[1];var at:=Vector3(p.x,level(p.x,p.y)+size.y*.5,p.y);var rot:=Basis(Vector3.UP,spec[3]);var tint:Color=spec[2]
-		block(luggage,at,size,tint,rot)
+		block(luggage,at,Vector3(size.x*.92,size.y,size.z*.92),tint,rot)
+		block(luggage,at,Vector3(size.x,size.y*.91,size.z*.91),tint*.91,rot)
+		block(luggage,at,Vector3(size.x*.91,size.y*.91,size.z),tint,rot)
+		for sign in [-1.0,1.0]:
+			block(fittings,at+rot*Vector3(0,sign*size.y*.43,-size.z*.505),Vector3(size.x*.91,.022,.018),Color("#64523d"),rot)
 		for s in [-1.0,1.0]:
 			block(fittings,at+rot*Vector3(s*size.x*.32,0,-size.z*.505),Vector3(.032,size.y,.013),Color("#6b604b"),rot)
 			block(fittings,at+rot*Vector3(s*size.x*.25,size.y*.10,-size.z*.515),Vector3(.08,.065,.028),Color.WHITE,rot)
@@ -343,10 +425,49 @@ func yard_details(model:Node3D) -> void:
 	for i in range(6):
 		var p:=anchor.lerp(gate_end,float(i)/5.0)
 		rod(steel,p+Vector3.UP*.13,p+Vector3(rng.randf_range(-.035,.06),.83-float(i)*.021,.045),.016,Color.WHITE,6)
+	# Loose boards leaning together, with two braces, not a uniform row of stakes.
 	for i in range(4):
 		var z:float=-2.78+i*.15
 		var p:=Vector3(-3.38,level(-3.38,z)+.44,z)
 		block(boards,p,Vector3(.062,.84,.13),Color.WHITE*rng.randf_range(.75,1.0),Basis(Vector3.BACK,.22+i*.025))
+	for h in [.25,.57]:
+		var at:=Vector3(-3.48,level(-3.48,-2.55)+h,-2.55)
+		block(boards,at,Vector3(.055,.12,.75),Color("#c7b695"),Basis(Vector3.RIGHT,.05))
+	# Broken masonry and leaf clusters at the boundary, away from the entrance.
+	var rubble:=batch("YardRubble",plain("rubble",Color("#b6aa91"),"res://assets/models/house_model/concrete.jpg"))
+	# Fallen timber and a small open crate beside the packed luggage. The entrance remains clear.
+	var crate_at:=Vector3(-3.73,level(-3.73,-3.49)+.16,-3.49)
+	block(boards,crate_at+Vector3(0,-.13,0),Vector3(.47,.06,.43),Color("#ab9674"))
+	for k in [-1.0,1.0]:
+		for j in range(3):
+			var h:float=-.08+j*.09
+			block(boards,crate_at+Vector3(k*.23,h,0),Vector3(.045,.072,.43),Color("#9c8768"))
+			block(boards,crate_at+Vector3(0,h,k*.205),Vector3(.45,.072,.045),Color("#b4a184"))
+		for q in [-1.0,1.0]:block(boards,crate_at+Vector3(k*.21,0,q*.19),Vector3(.045,.30,.045),Color("#77674e"))
+	for i in range(3):
+		var x:float=-4.45+i*.11;var z:float=-3.24+i*.05
+		block(boards,Vector3(x,level(x,z)+.037,z),Vector3(.08,.05,.72-i*.12),Color("#a29070"),Basis(Vector3.UP,.15+i*.13))
+	var litter:=batch("YardLitter",plain("litter",Color.WHITE))
+	var patio_dirt:=batch("PatioEdgeDirt",plain("patio_dirt",Color("#8b806a"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+	for center in [Vector2(-3.52,-2.2),Vector2(-4.86,-1.46),Vector2(-3.38,1.95)]:
+		var c:Vector2=center
+		for j in range(5):
+			var a:float=j*TAU/5.0;var b:float=(j+1)*TAU/5.0
+			var p:Vector2=c+Vector2.from_angle(a)*rng.randf_range(.17,.29)
+			var q:Vector2=c+Vector2.from_angle(b)*rng.randf_range(.17,.29)
+			tri(patio_dirt,Vector3(c.x,level(c.x,c.y)+.125,c.y),Vector3(p.x,level(p.x,p.y)+.125,p.y),Vector3(q.x,level(q.x,q.y)+.125,q.y),Vector3.UP,Color.WHITE.darkened(rng.randf_range(.04,.14)))
+	for cluster in [Vector2(-2.70,-4.85),Vector2(3.68,-4.8),Vector2(-3.63,-3.27),Vector2(4.35,2.7)]:
+		for i in range(9):
+			var p:Vector2=cluster+Vector2(rng.randf_range(-.24,.24),rng.randf_range(-.22,.22))
+			var size:=Vector3(rng.randf_range(.08,.19),rng.randf_range(.045,.11),rng.randf_range(.08,.18))
+			block(rubble,Vector3(p.x,level(p.x,p.y)+size.y*.5,p.y),size,Color.WHITE*rng.randf_range(.65,1.0),Basis(Vector3.UP,rng.randf()*TAU))
+		for i in range(24):
+			var p:Vector2=cluster+Vector2(rng.randf_range(-.44,.44),rng.randf_range(-.36,.36))
+			var at:=Vector3(p.x,level(p.x,p.y)+.035,p.y)
+			var d:=Vector3.FORWARD.rotated(Vector3.UP,rng.randf()*TAU)*rng.randf_range(.035,.10)
+			var side:=d.cross(Vector3.UP)*.36
+			tri(litter,at-d,at+side,at+d+Vector3.UP*.012,Vector3.UP,Color("#97845c"))
+			tri(litter,at-d,at+d+Vector3.UP*.012,at-side,Vector3.UP,Color("#756346"))
 
 func build(parent_house:Node3D,record:Dictionary,height_field,ground_fn:Callable,solid_fn:Callable) -> void:
 	house=parent_house;lot=record;field=height_field;ground_at=ground_fn;register_solid=solid_fn
