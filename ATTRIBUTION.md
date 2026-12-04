@@ -1,0 +1,35 @@
+# Third-party assets
+The source code is MIT. The bundled characters retain their respective CC0 licenses.
+
+- Survivor: Quaternius Toon Shooter Game Kit, Worker Male. CC0: https://quaternius.com/packs/toonshootergamekit.html
+- Zombie: Kenney Graveyard Kit, Zombie. CC0: https://kenney.nl/assets/graveyard-kit
+- Source mirror: https://github.com/Touhid-HZ/shooter-asset-library pinned at 1009454e3be1490de7e25a14191a3f3248b06a6d. Git blob hashes verified by tools/fetch_assets.py.
+- Characters are stylized, not semi-realistic. Jake was not included because original-file redistribution permission was not verified.
+
+- Kenney texture atlas: https://github.com/shorepine/kenney pinned at 3694c6879e487c108f55677be7dd2ca75b07cc3b; the zombie GLB is byte-identical to the first mirror.
+
+- Apocalypse models and animations: Quaternius Zombie Apocalypse Kit, CC0 1.0, https://quaternius.com/packs/zombieapocalypsekit.html. Mirror https://github.com/agentkaerf/FreeModels pinned at db3df04d1e4714298a09510b26fb6de6645138a2. Exact Git blob hashes and embedded dependencies verified by tools/fetch_apocalypse.py.
+
+- Vehicles: Quaternius Zombie Apocalypse Kit pickup, sports car and truck, CC0, same pinned mirror and verified hashes. Original geometry and materials retained; world scale and color adjusted.
+
+- Wildlife: Quaternius CC0 models, dog (Zombie Apocalypse Kit), chicken and pig (Cube World). Self-contained glTF with embedded textures and animation clips. Source mirror https://github.com/agentkaerf/FreeModels; source blob IDs: dog 9d4d99c85af7de68465733d93554f90040ec6420, chicken bd923d570d4b6f974365754c3b85b8a17772154b, pig cfdb503b64f65674bee970ec94c7207e395e58e4.
+
+- GFX04/GFX05: Quaternius Zombie Apocalypse Kit (CC0), German shepherd, barrel, streetlight and traffic barrier. Embedded glTF data from pinned mirror https://github.com/agentkaerf/FreeModels/tree/db3df04d1e4714298a09510b26fb6de6645138a2 . Source files: Zombie Apocalypse Kit - March 2024/Characters/glTF/Characters_GermanShepherd.gltf; Zombie Apocalypse Kit - March 2024/Environment/glTF/Barrel.gltf; Zombie Apocalypse Kit - March 2024/Environment/glTF/StreetLights.gltf; Zombie Apocalypse Kit - March 2024/Environment/glTF/TrafficBarrier_1.gltf.
+
+### Quaternius — Stylized Nature MegaKit (Standard FREE)
+CC0 1.0. Original: https://quaternius.com/packs/stylizednaturemegakit.html ; free catalog: https://poly.pizza/bundle/Stylized-Nature-MegaKit-T34GZFA0fm . Pinned mirror: https://github.com/agentkaerf/FreeModels/tree/db3df04d1e4714298a09510b26fb6de6645138a2 . Five models (Grass_Common_Short, Grass_Wispy_Short, Fern_1, Bush_Common, Rock_Medium_1), textures and original license verified by tools/fetch_nature.py. No paid pack content. Runtime normalization only.
+
+### GFX05 environment expansion — Quaternius CC0 standard packs
+Stylized Nature MegaKit (CommonTree_5, Pine_5); Medieval Village MegaKit Standard (Roof_RoundTiles_6x6, Prop_Vine1, Prop_Crate, Prop_WoodenFence_Single); Zombie Apocalypse Kit March 2024 (TrashBag_1, Pallet_Broken, CinderBlock, Wheels_Stack). Original licenses and dependencies pinned to agentkaerf/FreeModels db3df04d1e4714298a09510b26fb6de6645138a2 in tools/fetch_nature.py. Original creator: https://quaternius.com/. No premium content. Runtime mesh normalization and palette adaptation only.
+
+### GFX06 — realistic infected (CC BY 4.0)
+"Animated Zombie Characters Walking Dead loop" by LasquetiSpice: https://sketchfab.com/3d-models/animated-zombie-characters-walking-dead-loop-8088449c35634de18cbf531c58544f26 ; https://creativecommons.org/licenses/by/4.0/ . Four modified variants (gent, cop, punk, convict) from zees-games/game-zombie-zone pinned at a9246bac91750db30351ee6093df7805bf96e0d6; optimized mesh, rebaked textures and rig by their project, CC0 Quaternius animation base. Zombilander adjusts scale and playback only. Full credit in assets/models/infected_ccby/CREDITS.md.
+
+### GFX07 — photographic terrain surfaces (CC0)
+ambientCG (Lennart Demes and contributors): Grass004, Ground037, Asphalt012, https://ambientcg.com/ ; CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/ . Original 1K JPG copies re-encoded by Zombie Zone, pinned at a9246bac91750db30351ee6093df7805bf96e0d6; nine color, OpenGL normal and roughness maps verified in tools/fetch_surface_materials.py. Runtime blending and grading by Zombilander. See assets/textures/terrain_cc0/CREDITS.md.
+
+### GFX08 — vehicles and architecture (CC0)
+Kenney Car Kit 3.1 (truck, sedan, delivery, detached door, bumper and tire), https://kenney.nl/assets/car-kit ; CC0 https://creativecommons.org/publicdomain/zero/1.0/ . Original license and models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6; checksum verification in tools/fetch_vehicles.py. Additional ambientCG CC0 architectural materials (Planks039, Plaster003, Bricks097, Metal063) sourced as 1K JPG copies from the same pinned repository; hashes in tools/fetch_surface_materials.py. All free; runtime grading and normalization only.
+
+### INT01 — Kenney Furniture Kit 2.1 (CC0)
+https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomain/zero/1.0/ . 20 models from pinned zees-games/game-zombie-zone a9246bac91750db30351ee6093df7805bf96e0d6, original license retained in assets/models/furniture_cc0. Runtime fit and color grading only.

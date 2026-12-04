@@ -1,0 +1,54 @@
+name: iOS Xcode project
+on:
+  workflow_dispatch:
+    inputs:
+      team_id:
+        description: "Apple Team ID (10 characters; no signing credentials)"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: "4.7.2"
+      APPLE_TEAM_ID: ${{ inputs.team_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare assets and team identifier
+        run: |
+          python3 tools/fetch_assets.py
+          python3 - <<'PY'
+          import os, re, pathlib
+          team = os.environ['APPLE_TEAM_ID']
+          assert re.fullmatch('[A-Z0-9]{10}', team), 'Invalid team ID'
+          path = pathlib.Path('export_presets.cfg')
+          path.write_text(path.read_text().replace('application/app_store_team_id=""', f'application/app_store_team_id="{team}"'))
+          PY
+      - name: Install Godot
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_macos.universal.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/templates
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/$GODOT_VERSION.stable"
+          cp -R /tmp/templates/templates/. "$HOME/Library/Application Support/Godot/export_templates/$GODOT_VERSION.stable/"
+      - name: Export Xcode source project only
+        run: |
+          set -euo pipefail
+          godot=/tmp/godot/Godot.app/Contents/MacOS/Godot
+          "$godot" --headless --path . --editor --import
+          mkdir -p build/ios
+          "$godot" --headless --path . --export-debug "iOS Xcode" build/ios/Zombilander.ipa
+          test -d build/ios/Zombilander.xcodeproj
+      - name: Measure exported Xcode project size
+        run: python3 tools/report_build_size.py --platform ios-xcode-unsigned --build build/ios --output build/ios/size-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombilander-iOS-Xcode-unsigned
+          path: build/ios/
+          if-no-files-found: error

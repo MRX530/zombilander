@@ -1,0 +1,592 @@
+name: Godot alpha
+on:
+  push:
+    branches: [main, feat/godot-alpha]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  alpha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned CC0 nature models
+        run: python3 tools/fetch_nature.py && python3 tools/fetch_nature.py --verify-only
+      - name: Fetch and verify realistic infected assets
+        run: python3 tools/fetch_infected.py && python3 tools/fetch_infected.py --verify-only
+      - name: Fetch and verify photographic terrain textures
+        run: python3 tools/fetch_surface_materials.py && python3 tools/fetch_surface_materials.py --verify-only
+      - name: Fetch verified CC0 vehicle kit
+        run: python3 tools/fetch_vehicles.py && python3 tools/fetch_vehicles.py --verify-only
+      - name: Fetch verified CC0 furniture
+        run: python3 tools/fetch_furniture.py && python3 tools/fetch_furniture.py --verify-only
+      - name: Fetch verified realistic CC0 models
+        run: python3 tools/fetch_realistic.py && python3 tools/fetch_realistic.py --verify-only
+      - name: Verify apocalypse models offline
+        run: python3 tools/fetch_apocalypse.py --verify-only
+      - name: Require bundled CC0 characters
+        run: git ls-files --error-unmatch assets/models/survivor.glb assets/models/zombie.glb assets/models/Textures/colormap.png
+      - name: Verify complete local assets
+        run: python3 tools/fetch_assets.py --verify-only
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x "/tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          echo "/tmp/godot-bin" >> "$GITHUB_PATH"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable/"
+      - name: Import project
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee /tmp/import.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" /tmp/import.log; then exit 1; fi
+      - name: Test gameplay
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/smoke.log; then exit 1; fi
+      - name: Test real player physics and stability
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/playability.gd 2>&1 | tee /tmp/playability.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/playability.log; then exit 1; fi
+      - name: Test autonomous AI and navigation
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/ai_integration.gd 2>&1 | tee /tmp/ai.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ai.log; then exit 1; fi
+      - name: Test touch control integration
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/touch_integration.gd 2>&1 | tee /tmp/touch.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/touch.log; then exit 1; fi
+      - name: Test survival and construction
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/survival_integration.gd 2>&1 | tee /tmp/survival.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survival.log; then exit 1; fi
+      - name: Test district, missions and world events
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/world_integration.gd 2>&1 | tee /tmp/world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/world.log; then exit 1; fi
+      - name: Test audiovisual systems
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/audiovisual_integration.gd 2>&1 | tee /tmp/av.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/av.log; then exit 1; fi
+      - name: Test beta persistence, options and balance
+        run: |
+          set -o pipefail
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/beta_integration.gd 2>&1 | tee /tmp/beta.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/beta.log; then exit 1; fi
+      - name: Test complete MVP campaign lifecycle
+        run: |
+          set -o pipefail
+          timeout 180s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/mvp_campaign.gd 2>&1 | tee /tmp/mvp.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/mvp.log; then exit 1; fi
+      - name: Test wave level progression and group persistence
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/wave_levels.gd 2>&1 | tee /tmp/waves.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/waves.log; then exit 1; fi
+      - name: Test combat timing and boss patterns
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/combat_integration.gd 2>&1 | tee /tmp/combat.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/combat.log; then exit 1; fi
+      - name: Test tactical horde AI
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/tactical_ai.gd 2>&1 | tee /tmp/tactical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/tactical.log; then exit 1; fi
+      - name: Test horde isolation and animation timing
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/horde_animation.gd 2>&1 | tee /tmp/animation.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/animation.log; then exit 1; fi
+      - name: Test imported rigged characters and weapons
+        env:
+          REQUIRE_INFECTED_ASSETS: "1"
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/apocalypse_assets.gd 2>&1 | tee /tmp/apocalypse.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/apocalypse.log; then exit 1; fi
+      - name: Test solid scenery, vehicles and obstacle navigation
+        run: |
+          set -o pipefail
+          timeout 180s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/solid_environment.gd 2>&1 | tee /tmp/solids.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/solids.log; then exit 1; fi
+      - name: Test animated environment and ambient activity
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/living_environment.gd 2>&1 | tee /tmp/living.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/living.log; then exit 1; fi
+      - name: Test independent open-world modules
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_modules.gd 2>&1 | tee /tmp/world-modules.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/world-modules.log; then exit 1; fi
+      - name: Test independent open-world chunk simulation
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_chunks.gd 2>&1 | tee /tmp/chunks.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/chunks.log; then exit 1; fi
+      - name: Test procedural terrain geometry and collisions
+        env:
+          REQUIRE_PHOTO_SURFACES: "1"
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_terrain.gd 2>&1 | tee /tmp/terrain.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/terrain.log; then exit 1; fi
+      - name: Test world scale contract
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_scale.gd 2>&1 | tee /tmp/scale.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/scale.log; then exit 1; fi
+      - name: Test the Las Palmas pilot town
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_town.gd 2>&1 | tee /tmp/town.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/town.log; then exit 1; fi
+      - name: Test continuous regional biome generation
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_biomes.gd 2>&1 | tee /tmp/biomes.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/biomes.log; then exit 1; fi
+      - name: Test continuous procedural road network
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_roads.gd 2>&1 | tee /tmp/roads.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/roads.log; then exit 1; fi
+      - name: Test procedural settlements and building descriptors
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_settlements.gd 2>&1 | tee /tmp/settlements.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/settlements.log; then exit 1; fi
+      - name: Test SET01 deterministic settlement catalog
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_settlement_catalog.gd 2>&1 | tee /tmp/set01.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/set01.log; then exit 1; fi
+      - name: Test SET02 settlement residents and routines
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_settlement_residents.gd 2>&1 | tee /tmp/set02.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/set02.log; then exit 1; fi
+      - name: Test streamed exploration scene and physics
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_exploration.gd 2>&1 | tee /tmp/exploration.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/exploration.log; then exit 1; fi
+      - name: Test streaming budgets, cache, LOD and floating origin
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_optimization.gd 2>&1 | tee /tmp/optimization.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/optimization.log; then exit 1; fi
+      - name: Test open-world zombie senses, navigation, combat and persistence
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_zombies.gd 2>&1 | tee /tmp/zombies.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/zombies.log; then exit 1; fi
+      - name: Test autonomous open-world survivors and shared threats
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_survivors.gd 2>&1 | tee /tmp/survivors.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survivors.log; then exit 1; fi
+      - name: Test open-world factions, barter, claims and conflict
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_factions.gd 2>&1 | tee /tmp/factions-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/factions-world.log; then exit 1; fi
+      - name: Test INT19.04 blocked destinations, tactical escape and natural NPC play
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1904
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_npc_navigation.gd 2>&1 | tee build/evidence/int1904/navigation.log
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_npc_play.gd -- --steps=660 --output="$PWD/build/evidence/int1904" 2>&1 | tee build/evidence/int1904/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/{navigation,play}.log; then exit 1; fi
+      - name: Test INT19.03 repeated scene lifecycle and detached floor cleanup
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1903
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_lifecycle.gd 2>&1 | tee build/evidence/int1903/lifecycle.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:|ObjectDB instances were leaked|RID allocations.*leaked" build/evidence/int1903/lifecycle.log; then exit 1; fi
+      - name: Test INT19.02 physical sector crossings with staged streaming
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1902
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tools/int1902_walk.gd -- --staged --output="$PWD/build/evidence/int1902" 2>&1 | tee build/evidence/int1902/headless.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1902/headless.log; then exit 1; fi
+      - name: Test INT19.01 full map scheduler and save roundtrip
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_remote_scheduler.gd 2>&1 | tee /tmp/remote-scheduler.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/remote-scheduler.log; then exit 1; fi
+      - name: Test global clock and bounded remote region simulation
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_global.gd 2>&1 | tee /tmp/global-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/global-world.log; then exit 1; fi
+      - name: Test open-world survival inventory crafting and needs
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_survival.gd 2>&1 | tee /tmp/survival-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survival-world.log; then exit 1; fi
+      - name: Test survival resource conservation and long simulation
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_survival_stress.gd 2>&1 | tee /tmp/survival-stress.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/survival-stress.log; then exit 1; fi
+      - name: Test open-world save roundtrip and corruption recovery
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_persistence.gd 2>&1 | tee /tmp/persistence-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/persistence-world.log; then exit 1; fi
+      - name: Test alpha launcher and independent mobile input
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_alpha.gd 2>&1 | tee /tmp/alpha-world.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/alpha-world.log; then exit 1; fi
+      - name: Test open-world committed melee timing
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_melee.gd 2>&1 | tee /tmp/ow-melee.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ow-melee.log; then exit 1; fi
+      - name: Test open-world graphics assets and effects
+        env:
+          REQUIRE_NATURE_ASSETS: "1"
+          REQUIRE_ARCHITECTURE_ASSETS: "1"
+          REQUIRE_REALISTIC_ASSETS: "1"
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_graphics.gd 2>&1 | tee /tmp/ow-graphics.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/ow-graphics.log; then exit 1; fi
+      - name: Test authored interiors and persistent container slots
+        env:
+          REQUIRE_FURNITURE_ASSETS: "1"
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_interiors_visual.gd 2>&1 | tee /tmp/interior-visual.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/interior-visual.log; then exit 1; fi
+      - name: Test interior combat and path obstruction
+        run: |
+          set -o pipefail
+          timeout 120s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_interior_combat.gd 2>&1 | tee /tmp/interior-combat.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" /tmp/interior-combat.log; then exit 1; fi
+      - name: Capture graphical evidence
+        continue-on-error: true
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/visual_capture.gd
+      - name: Capture open-world graphical evidence
+        continue-on-error: true
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          REQUIRE_REALISTIC_ASSETS: "1"
+        run: |
+          timeout 120s xvfb-run -a Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/open_world_visual_capture.gd
+      - name: Test INT19.04 natural graphical NPC gameplay
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1904/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_npc_play.gd -- --output="$PWD/build/evidence/int1904/graphical" 2>&1 | tee build/evidence/int1904/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1904/graphical.log; then exit 1; fi
+      - name: Test INT19.10 integrated walk, house entry and disk save reload
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1910/graphical
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_release_play.gd 2>&1 | tee build/evidence/int1910/headless.log
+          timeout 180s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_release_play.gd -- --output="$PWD/build/evidence/int1910/graphical" 2>&1 | tee build/evidence/int1910/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:|ObjectDB instances were leaked|RID allocations.*leaked" build/evidence/int1910/{headless,graphical}.log; then exit 1; fi
+      - name: Test INT19.09 seven-day finite survival economy
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1909
+          timeout 240s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_balance.gd 2>&1 | tee build/evidence/int1909/balance.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1909/balance.log; then exit 1; fi
+      - name: Test INT19.09 survival gameplay and resource consumption
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1909/graphical
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_balance_play.gd 2>&1 | tee build/evidence/int1909/play-headless.log
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_balance_play.gd -- --output="$PWD/build/evidence/int1909/graphical" 2>&1 | tee build/evidence/int1909/play-graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1909/play-{headless,graphical}.log; then exit 1; fi
+      - name: Test INT19.08 HUD layout and modal keyboard controls
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1908
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_hud_play.gd 2>&1 | tee build/evidence/int1908/headless.log
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_hud_play.gd -- --output="$PWD/build/evidence/int1908" 2>&1 | tee build/evidence/int1908/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1908/{headless,graphical}.log; then exit 1; fi
+      - name: Test INT19.07 real combat input and animation synchronization
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1907
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --fixed-fps 60 --path . --script res://tests/open_world_combat_play.gd 2>&1 | tee build/evidence/int1907/headless.log
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_combat_play.gd -- --output="$PWD/build/evidence/int1907" 2>&1 | tee build/evidence/int1907/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/int1907/{headless,graphical}.log; then exit 1; fi
+      - name: Test INT19.06 interior gameplay and day/night materials
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1906
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_interior_play.gd -- --output="$PWD/build/evidence/int1906" 2>&1 | tee build/evidence/int1906/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1906/play.log; then exit 1; fi
+      - name: Test ART05 botanical geometry and complete street composition
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art05
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_vegetation_art.gd 2>&1 | tee build/evidence/art05/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art05/geometry.log; then exit 1; fi
+      - name: Test ART04 deterministic street debris and clearance
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art04
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_street_art.gd 2>&1 | tee build/evidence/art04/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art04/geometry.log; then exit 1; fi
+      - name: Test ART04 graphical street wear and crossings
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art04/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_street_play.gd -- --output="$PWD/build/evidence/art04/graphical" 2>&1 | tee build/evidence/art04/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/art04/play.log; then exit 1; fi
+          test -s build/evidence/art04/graphical/road.png
+          test -s build/evidence/art04/graphical/crossing.png
+      - name: Test ART03 public architecture geometry and entrance clearance
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art03
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_public_art.gd 2>&1 | tee build/evidence/art03/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art03/geometry.log; then exit 1; fi
+      - name: Test ART03 graphical public buildings
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art03/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_public_play.gd -- --output="$PWD/build/evidence/art03/graphical" 2>&1 | tee build/evidence/art03/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/art03/play.log; then exit 1; fi
+          test -s build/evidence/art03/graphical/shop.png
+          test -s build/evidence/art03/graphical/church.png
+      - name: Test ART02 domestic yard placement and navigation
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art02
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_residential_yards.gd 2>&1 | tee build/evidence/art02/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art02/geometry.log; then exit 1; fi
+      - name: Test ART02 graphical domestic yards
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art02/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_yard_play.gd -- --output="$PWD/build/evidence/art02/graphical" 2>&1 | tee build/evidence/art02/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/art02/play.log; then exit 1; fi
+          test -s build/evidence/art02/graphical/yard.png
+      - name: Test ART01 residential roof geometry and collision invariants
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/art01
+          timeout 90s Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --script res://tests/open_world_residential_art.gd 2>&1 | tee build/evidence/art01/geometry.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" build/evidence/art01/geometry.log; then exit 1; fi
+      - name: Test INT19.05 exterior gameplay and deterministic viewpoints
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1905
+          timeout 150s xvfb-run -a -s "-screen 0 960x540x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --script res://tests/open_world_exterior_play.gd -- --output="$PWD/build/evidence/int1905" 2>&1 | tee build/evidence/int1905/play.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|SHADER ERROR:|FAIL:" build/evidence/int1905/play.log; then exit 1; fi
+      - name: Test INT19.03 graphical interior and audio teardown
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p build/evidence/int1903/graphical
+          timeout 150s xvfb-run -a -s "-screen 0 640x360x24" Godot_v$GODOT_VERSION-stable_linux.x86_64 --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/open_world_lifecycle.gd -- --cycles=1 --output="$PWD/build/evidence/int1903/graphical" 2>&1 | tee build/evidence/int1903/graphical.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:|ObjectDB instances were leaked|RID allocations.*leaked" build/evidence/int1903/graphical.log; then exit 1; fi
+      - name: Compare actual INT19 gameplay against pinned INT18 baseline
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          baseline=26f9ce37b8d243e1edb4dae5c3bb458a46c41953
+          git fetch --depth=1 origin "$baseline"
+          git worktree add --detach /tmp/int19-baseline "$baseline"
+          cp tools/int19_compare.gd /tmp/int19-baseline/tools/
+          mkdir -p build/evidence/int19/{before,after}
+          engine="Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          timeout 180s "$engine" --headless --path /tmp/int19-baseline --editor --import > build/evidence/int19/before/import.log 2>&1
+          for stage in before after; do
+            path="$PWD"
+            if [ "$stage" = before ]; then path=/tmp/int19-baseline; fi
+            timeout 180s xvfb-run -a -s "-screen 0 1280x720x24" "$engine" --path "$path" --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/int19_compare.gd -- --output="$PWD/build/evidence/int19/$stage" 2>&1 | tee "build/evidence/int19/$stage/run.log"
+            if grep -E "SCRIPT ERROR:|Parse Error:|FAIL:" "build/evidence/int19/$stage/run.log"; then exit 1; fi
+          done
+          python3 - <<'PY'
+          import json, pathlib
+          for stage in ("before","after"):
+              d=json.loads(pathlib.Path(f"build/evidence/int19/{stage}/performance.json").read_text())
+              print(stage, d["device"], d["frame_time"], "warmup_ms",d["warmup_ms"],"dead",d["dead"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Zombilander-visual-evidence
+          path: build/evidence/
+          if-no-files-found: warn
+      - name: Export Windows alpha
+        run: |
+          mkdir -p build/windows
+          Godot_v$GODOT_VERSION-stable_linux.x86_64 --headless --path . --export-debug "Windows Desktop" build/windows/Zombilander.exe
+          test -s build/windows/Zombilander.exe
+      - name: Measure actual Windows build size
+        run: python3 tools/report_build_size.py --platform windows --build build/windows --output build/windows/size-report.json
+      - name: Write portable build metadata
+        run: |
+          printf "Zombilander Alpha 1.7.0\nGodot %s\nCommit %s\nRun Zombilander.exe; keep its companion PCK if present.\n" "$GODOT_VERSION" "$GITHUB_SHA" > build/windows/README.txt
+          (cd build/windows && find . -maxdepth 1 -type f \( -name '*.exe' -o -name '*.pck' \) -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombilander-Windows-MVP
+          path: build/windows/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zombilander-Godot-project
+          path: |
+            project.godot
+            export_presets.cfg
+            scenes/
+            scripts/
+            shaders/
+            resources/
+            assets/
+            tools/
+            tests/
+            README.md
+            LICENSE
+            ATTRIBUTION.md
+          if-no-files-found: error
+
+  windows-smoke:
+    needs: alpha
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+      REQUIRE_NATURE_ASSETS: "1"
+      REQUIRE_ARCHITECTURE_ASSETS: "1"
+      REQUIRE_PHOTO_SURFACES: "1"
+      REQUIRE_INFECTED_ASSETS: "1"
+      REQUIRE_FURNITURE_ASSETS: "1"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zombilander-Godot-project
+          path: project
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zombilander-Windows-MVP
+          path: portable
+      - name: Install native Windows Godot
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:GODOT_VERSION
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$version-stable"
+          Invoke-WebRequest -Uri "$base/Godot_v$version-stable_win64.exe.zip" -OutFile godot.zip
+          Expand-Archive godot.zip -DestinationPath godot
+          $console = Get-ChildItem godot -Recurse -Filter '*_console.exe' | Select-Object -First 1
+          if (!$console) { throw 'Godot console executable missing' }
+          "GODOT_BIN=$($console.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Import and execute native Windows regression suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Run-Godot([string]$name, [string[]]$arguments) {
+            & $env:GODOT_BIN @arguments 2>&1 | Tee-Object -FilePath "$name.log"
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0 -or (Select-String -Path "$name.log" -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:|Failed to load script' -Quiet)) { throw "Windows Godot test failed: $name ($exitCode)" }
+          }
+          Run-Godot 'import' @('--headless','--path','project','--editor','--import')
+          foreach ($test in @('open_world_remote_scheduler','open_world_optimization','open_world_survivors','open_world_settlement_residents','open_world_persistence','open_world_graphics','open_world_alpha','open_world_melee','apocalypse_assets','open_world_terrain','open_world_scale','open_world_town','open_world_interiors_visual','open_world_interior_combat')) {
+            Run-Godot $test @('--headless','--path','project','--script',"res://tests/$test.gd")
+          }
+          Run-Godot 'open_world_release_play' @('--headless','--fixed-fps','60','--path','project','--script','res://tests/open_world_release_play.gd')
+      - name: Native exported Windows launch smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Join-Path (Resolve-Path portable) 'Zombilander.exe'
+          if (!(Test-Path $exe)) { throw 'Portable executable missing' }
+          $process = Start-Process -FilePath $exe -ArgumentList '--headless','--quit-after','120','--log-file','windows-export.log' -WorkingDirectory (Resolve-Path portable) -PassThru
+          if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Exported game failed to exit' }
+          if ($process.ExitCode -ne 0) { throw "Exported game exit code $($process.ExitCode)" }
+          if (Test-Path portable/windows-export.log) {
+            if (Select-String -Path portable/windows-export.log -Pattern 'SCRIPT ERROR:|Parse Error:|FAIL:' -Quiet) { throw 'Runtime script error in exported game' }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Zombilander-Windows-test-logs
+          path: |
+            *.log
+            portable/windows-export.log
+          if-no-files-found: warn
+
+  vendor-nature:
+    needs: alpha
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/godot-alpha'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize verified free assets in development branch
+        run: |
+          set -euo pipefail
+          python3 tools/fetch_nature.py
+          python3 tools/fetch_nature.py --verify-only
+          python3 tools/fetch_infected.py
+          python3 tools/fetch_infected.py --verify-only
+          python3 tools/fetch_surface_materials.py
+          python3 tools/fetch_surface_materials.py --verify-only
+          python3 tools/fetch_vehicles.py
+          python3 tools/fetch_vehicles.py --verify-only
+          python3 tools/fetch_furniture.py
+          python3 tools/fetch_furniture.py --verify-only
+          python3 tools/fetch_realistic.py
+          python3 tools/fetch_realistic.py --verify-only
+          git add -f assets/models/realistic_cc0/ assets/models/furniture_cc0/ assets/models/nature_cc0/ assets/models/scenery_cc0/ assets/models/infected_ccby/ assets/textures/terrain_cc0/ assets/models/vehicles_cc0/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Vendor verified CC0 Quaternius nature assets'
+          # No force push: concurrent changes must never be overwritten.
+          git push origin HEAD:refs/heads/feat/godot-alpha

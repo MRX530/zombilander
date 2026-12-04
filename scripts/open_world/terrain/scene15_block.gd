@@ -1,0 +1,223 @@
+extends RefCounted
+## A deliberately composed reference block: western residential frontage and
+## its corner store. Only these three sectors use the new architectural kit.
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const Assembly = preload("res://scripts/open_world/scale/scale_assembly.gd")
+const Spec = preload("res://resources/open_world/scale_v3.tres")
+const CELLS = [Vector2i(-2,0),Vector2i(-1,0),Vector2i(0,0)]
+static var box_mesh: BoxMesh
+static var drum_mesh: CylinderMesh
+
+static func enabled(cell: Vector2i) -> bool:
+	return cell in CELLS
+
+## Rectangular concrete courtyards extend beside the frontage. Every tile
+## stays outside the road, the building and the adjacent parcel.
+static func layout(cell: Vector2i,data: Dictionary,roads) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not enabled(cell): return result
+	var tile := Rect2(Vector2(cell)*Grid.CHUNK_SIZE,Vector2.ONE*Grid.CHUNK_SIZE).grow(-0.25)
+	for lot in data.buildings:
+		if not lot.get("scale_v3",false) or not lot.kind in ["house","shop"]: continue
+		var size: Vector3 = Spec.dimensions(lot.kind,lot.variant)
+		var half: Vector2 = lot.footprint*0.5
+		var front: Vector2 = lot.facing
+		# The narrow front setback is only enough for the existing sidewalk.
+		# Put the main forecourt beside the house, parallel to its depth.
+		var choices: Array = [1.0,-1.0] if posmod(hash(lot.id),2)==0 else [-1.0,1.0]
+		for side in choices:
+			var width: float = 3.20
+			var depth: float = minf(5.6,size.z-0.8)
+			var center: Vector2 = lot.position+Vector2(side*(half.x+width*0.5+0.20),front.y*(half.y-depth*0.5))
+			var rect := Rect2(center-Vector2(width,depth)*0.5,Vector2(width,depth))
+			var safe: bool = tile.encloses(rect)
+			for p in corners(rect):
+				if roads.distance_at(p.x,p.y)<5.94: safe = false
+			for other in data.buildings:
+				if rect.grow(0.10).intersects(Rect2(other.position-other.footprint*0.5,other.footprint)): safe = false
+			for prior in result:
+				if rect.grow(0.30).intersects(prior.rect): safe = false
+			if safe:
+				result.append({"site":lot.id,"rect":rect,"kind":lot.kind,"side":side})
+				break
+	return result
+
+static func corners(rect: Rect2) -> Array[Vector2]:
+	return [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y),rect.get_center()]
+
+## Low perimeter segments flank the entry instead of closing it. Axis-aligned
+## collider, terrain-conforming position and navigation footprint agree.
+static func wall_layout(cell: Vector2i,data: Dictionary,roads,trees: Array,props: Array,domestic: Array) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for court in layout(cell,data,roads):
+		var lot: Dictionary = {}
+		for candidate in data.buildings:
+			if candidate.id==court.site: lot=candidate; break
+		if lot.is_empty() or lot.kind!="house": continue
+		var rect: Rect2 = court.rect
+		var side: float = court.side
+		# Side boundary encloses one edge but leaves both ends open for circulation.
+		for offset in [-1.15,1.15]:
+			var center := Vector2(rect.get_center().x+side*(rect.size.x*0.5-0.16),rect.get_center().y+offset)
+			var bounds := Rect2(center-Vector2(0.32,2.10)*0.5,Vector2(0.32,2.10))
+			var safe: bool = true
+			for p in corners(bounds):
+				if roads.distance_at(p.x,p.y)<6.05 or not Yard.clear_point(p,cell,data.buildings,trees,props,0.25): safe=false
+			for record in domestic:
+				if bounds.grow(0.30).intersects(record.rect): safe=false
+			if safe: result.append({"site":lot.id,"rect":bounds,"height":0.76})
+	return result
+
+static func material(key: String,tint: Color,scale: float = 1.0) -> Material:
+	return Photo.architecture(key,tint,scale)
+
+static func box(parent: Node3D,at: Vector3,size: Vector3,mat: Material) -> MeshInstance3D:
+	if box_mesh==null: box_mesh=BoxMesh.new()
+	var node := MeshInstance3D.new()
+	node.mesh=box_mesh
+	node.position=at
+	node.scale=size
+	node.material_override=mat
+	parent.add_child(node)
+	return node
+
+static func drum(parent: Node3D,at: Vector3,size: Vector3,mat: Material) -> void:
+	if drum_mesh==null:
+		drum_mesh=CylinderMesh.new()
+		drum_mesh.height=1.0
+		drum_mesh.top_radius=0.5
+		drum_mesh.bottom_radius=0.5
+		drum_mesh.radial_segments=20
+	var node := MeshInstance3D.new()
+	node.mesh=drum_mesh
+	node.position=at
+	node.scale=size
+	node.material_override=mat
+	parent.add_child(node)
+
+static func architecture(house: Node3D,lot: Dictionary) -> void:
+	if not enabled(lot.cell) or not lot.kind in ["house","shop"]: return
+	var size: Vector3 = house.dimensions
+	var style: int = posmod(int(lot.slot)+lot.cell.x+4,3)
+	var palette: Array[Color] = [Color("#9b9f80"),Color("#9faea7"),Color("#bca68a")]
+	var concrete: Material = material("plaster_worn",Color("#a9a18a"),1.4)
+	var trim: Material = material("plaster_worn",Color("#b6b5a2"),1.4)
+	var iron: Material = material("metal",Color("#666c67"),0.75)
+	var wood: Material = material("wood_planks",Color("#786c52"),0.9)
+	var dark: Material = Assembly.painted_wall(Color("#384540"))
+	var detail := Node3D.new()
+	detail.name="ReferenceArchitecture"
+	house.add_child(detail)
+	if lot.kind=="house":
+		var h: float = size.y*0.73
+		# Replace the timber-dominated exterior with weathered stucco masonry.
+		for child in house.get_children():
+			if child is MeshInstance3D and child.material_override is ShaderMaterial and (child.has_meta("scene09_wall_panel") or (child.scale.y>1.6 and minf(child.scale.x,child.scale.z)<0.30)):
+				child.material_override=Assembly.painted_wall(palette[style])
+		# Two houses use a different architectural typology: a flat concrete
+		# roof with a parapet, not a painted version of the old metal gable.
+		if style==0:
+			for child in house.get_children():
+				if child.has_meta("roof_style"):
+					house.remove_child(child)
+					child.free()
+					break
+			var slab := box(detail,Vector3(0,h+0.12,0),Vector3(size.x+0.40,0.24,size.z+0.40),concrete)
+			slab.set_meta("flat_slab",true)
+			for side in [-1.0,1.0]:
+				box(detail,Vector3(side*(size.x*0.5+0.06),h+0.46,0),Vector3(0.22,0.44,size.z+0.36),trim)
+				box(detail,Vector3(0,h+0.46,side*(size.z*0.5+0.06)),Vector3(size.x+0.36,0.44,0.22),trim)
+			box(detail,Vector3(size.x*0.28,h+0.43,-size.z*0.24),Vector3(0.80,0.38,0.70),iron)
+			house.set_meta("scene15_flat_roof",true)
+			house.set_meta("residential_roof_style","concrete_flat")
+		# Side and rear openings have substantial surrounds and shutters; the
+		# existing wall collider is untouched, so these are not new entrances.
+		for side in [-1.0,1.0]:
+			var x: float=side*(size.x*0.5+0.09)
+			for along in [-0.26,0.25]:
+				var z: float=size.z*along
+				box(detail,Vector3(x,1.51,z),Vector3(0.13,1.18,1.62),trim)
+				box(detail,Vector3(x+side*0.075,1.51,z),Vector3(0.04,0.91,1.33),dark)
+				box(detail,Vector3(x+side*0.08,0.98,z),Vector3(0.30,0.13,1.78),concrete)
+				for offset in [-0.49,-0.24,0.0,0.24,0.49]:
+					box(detail,Vector3(x+side*0.12,1.51,z+offset),Vector3(0.045,0.91,0.036),iron)
+				if style==1:
+					box(detail,Vector3(x+side*0.12,1.51,z-0.48),Vector3(0.05,0.93,0.44),wood)
+			box(detail,Vector3(x,0.39,0),Vector3(0.12,0.68,size.z-0.1),concrete)
+			box(detail,Vector3(x,h-0.14,0),Vector3(0.20,0.14,size.z+0.26),trim)
+		# Wrap the front porch with a deep fascia and soffit (no posts in the path).
+		var z: float=size.z*0.5
+		box(detail,Vector3(0,h-0.08,z+0.48),Vector3(size.x+0.08,0.15,1.10),iron)
+		box(detail,Vector3(0,h-0.19,z+1.03),Vector3(size.x+0.12,0.20,0.12),trim)
+		for side in [-1.0,1.0]:
+			box(detail,Vector3(side*(size.x*0.5-0.20),h*0.50,z+0.10),Vector3(0.26,h-0.10,0.18),concrete)
+		# Rear utility window and service conduit read from the oblique camera.
+		box(detail,Vector3(0,1.65,-size.z*0.5-0.06),Vector3(1.56,0.75,0.12),trim)
+		box(detail,Vector3(0,1.65,-size.z*0.5-0.14),Vector3(1.28,0.53,0.04),dark)
+	else:
+		# Flat roof of the corner store becomes a parapet and utility roof.
+		var y: float=size.y+0.17
+		for side in [-1.0,1.0]:
+			box(detail,Vector3(side*(size.x*0.5-0.12),y,0),Vector3(0.24,0.34,size.z),concrete)
+			box(detail,Vector3(0,y,side*(size.z*0.5-0.12)),Vector3(size.x,0.34,0.24),concrete)
+		box(detail,Vector3(size.x*0.26,size.y+0.09,-size.z*0.27),Vector3(1.24,0.18,1.24),concrete)
+		drum(detail,Vector3(size.x*0.26,size.y+0.61,-size.z*0.27),Vector3(1.04,0.86,1.04),iron)
+		drum(detail,Vector3(size.x*0.26,size.y+1.06,-size.z*0.27),Vector3(1.08,0.07,1.08),iron)
+	batch(detail)
+	house.set_meta("scene15_reference_architecture",true)
+
+## Group all shared meshes by material; preserve transforms and shadows.
+static func batch(parent: Node3D) -> void:
+	var groups: Dictionary = {}
+	var count: int = 0
+	for node in parent.get_children():
+		if not node is MeshInstance3D: continue
+		var key: Array = [node.mesh,node.material_override]
+		if not groups.has(key): groups[key]=[]
+		groups[key].append(node.transform)
+		count+=1
+		parent.remove_child(node)
+		node.free()
+	for key in groups:
+		var mm := MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=key[0]
+		mm.instance_count=groups[key].size()
+		for i in range(mm.instance_count): mm.set_instance_transform(i,groups[key][i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh=mm
+		node.material_override=key[1]
+		node.set_meta("scene15_transforms",groups[key])
+		parent.add_child(node)
+	parent.set_meta("scene15_pieces",count)
+
+static func wall(chunk: Node3D,field,origin: Vector2,record: Dictionary) -> void:
+	var rect: Rect2=record.rect
+	var p: Vector2=rect.get_center()
+	var ground: float=Yard.surface_height(field,p)
+	var height: float=record.height
+	var c:=Vector3(p.x-origin.x,ground,p.y-origin.y)
+	var wall_node:=Node3D.new()
+	wall_node.name="ReferenceBoundary"
+	chunk.add_child(wall_node)
+	var masonry: Material=material("brick",Color("#8d7967"),1.2)
+	var cap: Material=material("plaster_worn",Color("#b2a58d"),1.4)
+	box(wall_node,c+Vector3.UP*0.25,Vector3(rect.size.x,0.50,rect.size.y),masonry)
+	box(wall_node,c+Vector3.UP*0.63,Vector3(rect.size.x,0.26,rect.size.y),cap)
+	for side in [-1.0,1.0]:
+		box(wall_node,c+Vector3(0,0.38,side*(rect.size.y*0.5-0.13)),Vector3(rect.size.x,height,0.26),cap)
+	batch(wall_node)
+	var body:=StaticBody3D.new()
+	body.name="ReferenceBoundarySolid"
+	body.position=c+Vector3.UP*height*0.5
+	var collision:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(rect.size.x,height,rect.size.y)
+	collision.shape=shape
+	body.add_child(collision)
+	chunk.add_child(body,true)
+	var solids: Array=chunk.get_meta("town_solids",[])
+	solids.append(rect)
+	chunk.set_meta("town_solids",solids)

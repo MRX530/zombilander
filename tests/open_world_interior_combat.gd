@@ -1,0 +1,80 @@
+extends SceneTree
+const Room = preload("res://scripts/open_world/survival/interior_room.gd")
+const Encounter = preload("res://scripts/open_world/survival/interior_encounter.gd")
+const Routes = preload("res://scripts/open_world/survival/interior_routes.gd")
+const World = preload("res://scripts/open_world/chunk_world.gd")
+const Tactics = preload("res://scripts/open_world/survival/interior_tactics.gd")
+const Humans = preload("res://scripts/open_world/survivors/survivor_population.gd")
+const Traits = preload("res://scripts/open_world/survivors/survivor_traits.gd")
+var failures: int = 0
+func check(ok: bool,label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error("FAIL: "+label)
+func _initialize() -> void:
+	call_deferred("run")
+func run() -> void:
+	var room = Room.new()
+	root.add_child(room)
+	room.setup(Vector3(0,60,0),"house")
+	room.set_door("open")
+	var routes = Routes.new()
+	routes.update(room)
+	check(not routes.clear(Vector2(-1,0.0),Vector2(-1,-2.0)),"partition blocks line")
+	var path: PackedVector2Array = routes.path(Vector2(0,1.5),Vector2(-1.75,-1.5))
+	check(not path.is_empty(),"navigate kitchen opening")
+	room.set_fixture("kitchen","closed")
+	routes.update(room)
+	check(not routes.clear(Vector2(-1.75,-0.35),Vector2(-1.75,-1.35)),"closed door blocks strike")
+	check(not Tactics.visible(routes,Vector2(-1.75,-0.35),Vector2.UP,Vector2(-1.75,-1.35)),"closed door blocks sensing")
+	check(Tactics.hear(routes,Vector2(-1.75,-0.35),Vector2(-1.75,-1.35),5.0),"loud noise crosses closed door")
+	check(not Tactics.hear(routes,Vector2(-1.75,-0.35),Vector2(-1.75,-1.35),1.0),"quiet noise attenuated")
+	check(routes.path(Vector2(0,1.5),Vector2(-1.75,-1.5)).is_empty(),"closed door blocks route")
+	room.set_fixture("kitchen","broken")
+	routes.update(room)
+	check(not routes.path(Vector2(0,1.5),Vector2(-1.75,-1.5)).is_empty(),"broken door reopens route")
+	var world = World.new(194,1)
+	world.load_cell(Vector2i.ZERO)
+	world.active[Vector2i.ZERO].zombies.clear()
+	world.active[Vector2i.ZERO].zombies["test_z"] = {"position":Vector2(16,16),"target":Vector2(16,16),"memory":4.0,"hp":60.0,"windup":0.0,"cooldown":0.0}
+	var encounter = Encounter.new()
+	room.set_door("closed")
+	check(encounter.admit(world,room,Vector2(16,16),Vector2.ZERO,Callable())=="","closed entrance prevents admission")
+	room.set_door("open")
+	check(encounter.admit(world,room,Vector2(16,16),Vector2.ZERO,Callable())=="test_z","admit existing identity")
+	check(encounter.reserved.has("test_z") and world.active[Vector2i.ZERO].zombies.size()==1,"no duplicate logical zombie")
+	var member: Dictionary = encounter.members.test_z
+	member.position = Vector2(-1.75,-0.35)
+	member.facing = Vector2.UP
+	room.set_fixture("kitchen","closed")
+	member.last_seen = member.position
+	member.memory = 0.0
+	member.mode = "pursue"
+	encounter.step(world,room,Vector2(-1.75,-1.35),0.10)
+	check(member.mode=="wait" and member.last_seen==Vector2(-1.75,-0.35),"hidden player not tracked")
+	encounter.hear_at(Vector2(-1.75,-1.35),5.0)
+	encounter.step(world,room,Vector2(-1.75,-1.35),0.10)
+	check(member.last_seen==Vector2(-1.75,-1.35) and member.memory>0.0,"investigate actual noise behind door")
+	room.set_fixture("kitchen","broken")
+	member.position = Encounter.ENTRY
+	world.step(0.10,{"interior_reserved":encounter.reserved})
+	check(world.active[Vector2i.ZERO].zombies.test_z.position==Vector2(16,16),"reserved identity does not roam outside")
+	var hit: Dictionary = encounter.strike(world,room,Vector2(0,2.0),Vector2.DOWN,30.0,2.0)
+	check(hit.get("id","")=="test_z" and world.active[Vector2i.ZERO].zombies.test_z.hp==30.0,"real HP reduced")
+	hit = encounter.strike(world,room,Vector2(0,2.0),Vector2.DOWN,30.0,2.0)
+	check(hit.get("killed",false) and not world.active[Vector2i.ZERO].zombies.has("test_z") and encounter.members.is_empty(),"death removes authoritative identity")
+	encounter.release(world)
+	check(encounter.reserved.is_empty(),"release clears reservation")
+	var humans = Humans.new(194)
+	humans.active["test_h"] = Traits.create(194,"test_h",Vector2(16,16),Vector2(16,16),"g")
+	humans.active.test_h.task = "scavenge"
+	humans.active.test_h.goal = Vector2(16,16)
+	check(encounter.survivors.admit(humans,room,encounter,"site",Vector2(16,16),Vector2.ZERO,Callable())=="test_h","admit real survivor")
+	check(encounter.survivors.reserved.has("test_h") and humans.targets(encounter.survivors.reserved).is_empty(),"reserved human excluded outside")
+	check(encounter.survivors.admit(humans,room,encounter,"site",Vector2(16,16),Vector2.ZERO,Callable())=="","no duplicated survivor")
+	humans.hurt("test_h",19.0)
+	encounter.release(world,Vector2.INF,humans)
+	check(humans.active.test_h.hp==81.0 and encounter.survivors.reserved.is_empty() and humans.targets().size()==1,"release preserves real human HP and identity")
+	room.free()
+	print("Interior combat: %d failures"%failures)
+	quit(0 if failures==0 else 1)

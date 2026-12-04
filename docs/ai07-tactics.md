@@ -1,0 +1,3 @@
+# AI07 — Local tactical combat
+
+Open-world opt-in evaluates visible local enemy counts, allied strength, skill, health, fatigue and courage. Retreat selects from five directions using obstacle and loaded-cell checks; the fallback is delegated to existing navigation. No new attacks, damage, weapons or collision rules. Memory targets never become live attacks. Ally support is an estimate, not coordinated orders. This adds visible-enemy scans only when a live threat is present; performance and integration tests remain unverified. Tests cover numerical disadvantage, supported fighting and severe injury.

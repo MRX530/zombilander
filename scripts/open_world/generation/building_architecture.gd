@@ -1,0 +1,66 @@
+extends RefCounted
+## Shared measurement contract derived from the actual exterior descriptor.
+## Local +Z always denotes the facade; the cutaway camera stays canonical.
+const SPEC = preload("res://resources/open_world/scale_v3.tres")
+
+static func describe(data: Dictionary) -> Dictionary:
+	var front: Vector2 = data.facing
+	var size: Vector2 = data.footprint
+	var kind: String = data.kind
+	var pilot: bool = data.get("scale_v3",false)
+	var width: float = size.y if absf(front.x)>0.5 else size.x
+	var depth: float = size.x if absf(front.x)>0.5 else size.y
+	var height: float = data.height
+	var wall_height: float = height
+	var flat: bool = kind!="house" or posmod(hash(data.id),6)%3==0
+	var door := Vector2(2.15,2.35) if kind=="warehouse" else Vector2(1.05,2.0)
+	var window_width: float = 0.86
+	var window_offset: float = width*0.29
+	var window_height: float = 0.90
+	var window_y: float = 1.52
+	var paired: bool = kind!="warehouse"
+	if kind=="shop":
+		window_width = width*0.25
+		window_offset = width*0.27
+		window_height = 1.36
+		window_y = 1.42
+	if pilot:
+		var physical: Vector3 = SPEC.dimensions(kind,int(data.variant))
+		width = physical.x
+		depth = physical.z
+		flat = kind not in ["house","warehouse"]
+		if kind=="house":
+			wall_height = height*0.73
+			door = Vector2(0.9,2.1)
+			window_width = width*0.23
+			window_offset = width*0.27
+			window_height = 0.86
+			window_y = 1.55
+		elif kind=="warehouse":
+			wall_height = height*0.82
+			door = Vector2(3.45,3.40)
+		else:
+			wall_height = height-0.24
+			door = Vector2(1.8,2.2)
+			paired = kind=="shop"
+			window_offset = width*0.29
+			window_width = width*0.24
+			window_height = 1.28
+			window_y = 1.46
+	# Industrial halls are tall single spaces; do not invent a second storey.
+	var upper: bool = wall_height>=5.0 and kind in ["house","shop","clinic","school"]
+	var rise: float = wall_height*0.5 if upper else wall_height
+	return {"width":width,"depth":depth,"height":height,"wall_height":wall_height,"front":front,"yaw":atan2(front.x,front.y),"flat":flat,"upper":upper,"rise":rise,"door":door,"window_width":window_width,"window_offset":window_offset,"window_height":window_height,"window_y":window_y,"paired":paired,"upper_windows":upper and kind=="house"}
+
+static func levels(profile: Dictionary,basement: bool) -> Array[int]:
+	var result: Array[int] = [0]
+	if basement: result.push_front(-1)
+	if profile.upper: result.append(1)
+	if profile.flat: result.append(2)
+	return result
+
+static func elevation(profile: Dictionary,level: int) -> float:
+	if level==-1: return -2.8
+	if level==1: return profile.rise
+	if level==2: return profile.height+0.20
+	return 0.0

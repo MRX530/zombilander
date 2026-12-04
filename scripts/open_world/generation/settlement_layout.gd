@@ -1,0 +1,154 @@
+extends RefCounted
+## Stable building descriptors. No nodes, physics or population mutation.
+const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
+const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
+var profile: Profile
+var pilot: Pilot
+const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
+const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
+const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
+const MAX_BUILDINGS: int = 8
+const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
+const TYPES: Array[String] = ["house","shop","warehouse"]
+const FOOTPRINTS: Array[Vector2] = [Vector2(5,6),Vector2(6,5),Vector2(7,7)]
+const HEIGHTS: Array[float] = [3.0,3.2,4.2]
+var world_seed: int
+var regions: BiomeField
+var roads: RoadNetwork
+var heights: HeightField
+var district_noise: FastNoiseLite
+
+func _init(seed_value: int = 1,world_profile: Profile = null) -> void:
+	world_seed = seed_value
+	profile = world_profile
+	regions = BiomeField.new(seed_value)
+	roads = RoadNetwork.new(seed_value)
+	heights = HeightField.new(seed_value)
+	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+		pilot = Pilot.new(world_seed,roads,heights)
+	district_noise = BiomeField.make_field(seed_value ^ 0x689ab,0.008,2)
+
+# Road junctions act as settlement nuclei. Continuous falloff avoids uniform
+# sprawl; original four lots remain exactly as in previous versions.
+func neighborhood_at(p: Vector2) -> float:
+	var distances: Vector2 = roads.distances_at(p.x,p.y)
+	var proximity: float = 1.0-smoothstep(14.0,52.0,distances.length())
+	var regional: float = smoothstep(-0.25,0.35,district_noise.get_noise_2d(p.x,p.y))
+	return proximity*(0.50+0.50*regional)
+
+func describe(cell: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if profile!=null and not profile.contains(cell): return result
+	if pilot!=null and Pilot.AREA.has_point(cell): return pilot.describe(cell)
+	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
+	for i in range(LOTS.size()):
+		# Independent plot stream: changes to a neighboring plot cannot shift IDs.
+		var rng = RandomNumberGenerator.new()
+		rng.seed = hash([world_seed,cell.x,cell.y,i,0x6ab13])
+		var p: Vector2 = origin+LOTS[i]+Vector2(rng.randf_range(-0.6,0.6),rng.randf_range(-0.6,0.6))
+		var region: Dictionary = regions.describe(p.x,p.y)
+		var distance: float = roads.distance_at(p.x,p.y)
+		if distance>32.0: continue
+		var probability: float = 0.07+float(region.structure_suitability)*0.86
+		var neighborhood: float = neighborhood_at(p)
+		if i>=4:
+			if distance>23.0: continue
+			probability = clampf(neighborhood*0.91+float(region.structure_suitability)*0.25,0.0,0.93)
+		var zone = profile.zone_at(p) if profile!=null else null
+		if zone!=null: probability = clampf(probability*zone.buildings,0.0,0.98)
+		if rng.randf()>probability: continue
+		var kind: int = 0
+		if float(region.structure_suitability)>0.35 or (i>=4 and neighborhood>0.40):
+			var choice: float = rng.randf()
+			if choice>0.86: kind = 2
+			elif choice>0.53: kind = 1
+		if zone!=null and TYPES[kind] not in zone.allowed:
+			kind = TYPES.find(zone.allowed[0])
+		var footprint: Vector2 = FOOTPRINTS[kind]
+		var overlap: bool = false
+		for earlier in result:
+			var delta: Vector2 = (p-earlier.position).abs()
+			var separation: Vector2 = (footprint+earlier.footprint)*0.5+Vector2.ONE*0.8
+			if delta.x<separation.x and delta.y<separation.y:
+				overlap = true
+				break
+		if overlap: continue
+		var distances: Vector2 = roads.distances_at(p.x,p.y)
+		# Centerline meander derivative <= 0.058, so include cross-axis
+		# displacement over the full rectangular footprint plus a 1 m gap.
+		var clearance_x: float = footprint.x*0.5+footprint.y*0.5*0.058+1.0
+		var clearance_z: float = footprint.y*0.5+footprint.x*0.5*0.058+1.0
+		if distances.x<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+clearance_x: continue
+		if distances.y<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+clearance_z: continue
+		var low: float = INF
+		var high: float = -INF
+		for dx in [-0.5,0.0,0.5]:
+			for dz in [-0.5,0.0,0.5]:
+				var h: float = heights.height_at(p.x+float(dx)*footprint.x,p.y+float(dz)*footprint.y)
+				low = minf(low,h)
+				high = maxf(high,h)
+		if high-low>1.25: continue
+		var facing: Vector2 = Vector2.ZERO
+		if distances.x<distances.y:
+			var corridor: int = roundi((p.x-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			facing.x = signf(roads.centerline(0,corridor,p.y)-p.x)
+		else:
+			var corridor: int = roundi((p.y-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			facing.y = signf(roads.centerline(1,corridor,p.x)-p.y)
+		result.append({
+			"id":"building:%d:%d:%d" % [cell.x,cell.y,i],
+			"cell":cell,"kind":TYPES[kind],"position":p,"footprint":footprint,
+			"floor_y":high+0.20,"foundation_y":low-0.45,"height":HEIGHTS[kind],
+			"facing":facing,"variant":rng.randi_range(0,2)
+		})
+		if zone!=null:
+			result[-1]["loot_level"] = zone.loot
+			result[-1]["zone_id"] = zone.id
+			result[-1]["settlement_priority"] = zone.settlement_priority
+			result[-1]["faction_presence"] = zone.factions
+	upgrade_envelopes(result,origin)
+	return result
+
+## Upgrade existing parcels after original deterministic generation. Never
+## remove or renumber an old site, alter its facing, or consume its RNG stream.
+func upgrade_envelopes(lots: Array[Dictionary],origin: Vector2) -> void:
+	for lot in lots:
+		var original: Vector2 = lot.footprint
+		var kind: String = lot.kind
+		var local_target: Vector2 = {"house":Vector2(6.5,8),"shop":Vector2(7,8),"warehouse":Vector2(10,10)}[kind]
+		var target: Vector2 = Vector2(local_target.y,local_target.x) if absf(lot.facing.x)>0.5 else local_target
+		target = target.max(original)
+		var p: Vector2 = lot.position
+		for blend in [1.0,0.65,0.35]:
+			var size: Vector2 = original.lerp(target,blend).snapped(Vector2(0.25,0.25))
+			if size==original: continue
+			var half: Vector2 = size*0.5
+			var local: Vector2 = p-origin
+			if local.x-half.x<0.5 or local.y-half.y<0.5 or local.x+half.x>31.5 or local.y+half.y>31.5: continue
+			var distances: Vector2 = roads.distances_at(p.x,p.y)
+			if distances.x<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.x+half.y*0.058+1.0 or distances.y<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.y+half.x*0.058+1.0: continue
+			var clear: bool = true
+			for other in lots:
+				if other.id==lot.id: continue
+				var separation: Vector2 = (size+other.footprint)*0.5+Vector2.ONE*0.8
+				var delta: Vector2 = (p-other.position).abs()
+				if delta.x<separation.x and delta.y<separation.y:
+					clear = false
+					break
+			if not clear: continue
+			var low: float = INF
+			var high: float = -INF
+			for x in [-0.5,0.0,0.5]:
+				for z in [-0.5,0.0,0.5]:
+					var y: float = heights.height_at(p.x+float(x)*size.x,p.y+float(z)*size.y)
+					low = minf(low,y)
+					high = maxf(high,y)
+			if high-low>1.25: continue
+			lot.footprint = size
+			lot.floor_y = high+0.20
+			lot.foundation_y = low-0.45
+			break
+		lot["legacy_footprint"] = original
+		lot["architecture_revision"] = 12
+		lot.height = maxf(float(lot.height),float({"house":3.25,"shop":3.45,"warehouse":4.8}[kind]))
