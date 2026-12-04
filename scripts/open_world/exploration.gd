@@ -121,6 +121,9 @@ var aim: Vector2 = Vector2(0,1)
 var world: WorldModel
 var presenter: Presenter
 var player: Explorer
+const CameraVisibility = preload("res://scripts/open_world/environment/camera_visibility.gd")
+var camera_visibility := CameraVisibility.new()
+var exterior_zoom: float = 18.5
 var camera: Camera3D
 const EXTERIOR_CAMERA_SIZE: float = 18.5
 var status: Label
@@ -543,8 +546,9 @@ func _physics_process(delta: float) -> void:
 		survival.transport.yaw = player.rotation.y
 	sync_transport()
 	update_zone(pos)
-	camera.position = player.position+Vector3(13,15.5,13)
-	camera.look_at(player.position+Vector3(0,0.5,0))
+	CameraVisibility.follow(camera,player.position,Vector3(13,15.5,13),delta)
+	camera.size = lerpf(camera.size,exterior_zoom,1.0-exp(-delta*9.0))
+	camera_visibility.step(camera,player.position,presenter.presented,delta)
 	var context: Dictionary = zombies.simulation_context(pos if health>0.0 else Vector2.INF)
 	horn_cooldown = maxf(0.0,horn_cooldown-delta)
 	update_movement_noise(pos,delta,actual_speed,sprinting)
@@ -738,7 +742,7 @@ func _physics_process(delta: float) -> void:
 		player.face_motion(displacement/maxf(delta,0.0001),aim,melee.active() or contact,delta)
 		player_visual.animate_explorer(actual_speed if health>0.0 else 0.0,sprinting,delta,melee.elapsed if melee.active() else -1.0)
 	hud_clock += delta
-	update_view()
+	update_view(false)
 	capture.mark("player_animation_hud",profile_mark)
 	capture.mark("total_script_physics",profile_total)
 
@@ -960,6 +964,7 @@ func enter_interior(pos: Vector2) -> bool:
 	interior_light_clock = 0.0
 	refresh_interior_light()
 	ambience.enter_interior()
+	camera_visibility.clear()
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,transport_visual,expeditions]: adapter.hide()
 	var first_visit: bool = survival.interiors.discover(site,global_sim.clock.day())
 	var clue: String = ExplorationSites.hint(site_data.get("landmark",""))
@@ -1079,7 +1084,7 @@ func leave_interior() -> void:
 	player.velocity = Vector3.ZERO
 	player.motion.reset()
 	_clear_attack_input()
-	camera.size = EXTERIOR_CAMERA_SIZE
+	camera.size = exterior_zoom
 	for adapter in [presenter,zombies,human_visuals,wildlife,camp_visuals,expeditions]: adapter.show()
 	sync_transport()
 	visual_fx.contacts.show()
@@ -1269,8 +1274,7 @@ func step_interior(delta: float) -> void:
 		leave_interior()
 		enter_death()
 		return
-	camera.position = player.position+Vector3(6,9,6)
-	camera.look_at(player.position+Vector3(0,0.5,0))
+	CameraVisibility.follow(camera,player.position,Vector3(6,9,6),delta)
 	hud_clock += delta
 	if hud_clock>=0.12:
 		hud_clock = 0.0
@@ -1380,9 +1384,10 @@ func resolve_melee(pos: Vector2) -> void:
 	visual_fx.burst(hit_at,true,hit_at-player.position)
 	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed))
 
-func update_view() -> void:
-	camera.position = player.position+Vector3(13,15.5,13)
-	camera.look_at(player.position+Vector3(0,0.5,0))
+func update_view(snap: bool = true) -> void:
+	if snap:
+		camera.position = player.position+Vector3(13,15.5,13)
+		camera.look_at(player.position+Vector3(0,0.5,0))
 	if hud_clock<0.12 and not status.text.is_empty(): return
 	var hour: float = global_sim.clock.hour()
 	var weather: int = Conditions.weather_at(world_seed,global_sim.clock.seconds)
@@ -1555,6 +1560,10 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if mobile_controls or dead or preparing or loading or focus_lost or application_paused or driving or changing_interior or not is_instance_valid(survival_hud): return
 	if survival_hud.bag.visible or (world_map!=null and world_map.visible): return
+	if event is InputEventMouseButton and event.pressed and not is_instance_valid(interior) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		exterior_zoom = clampf(exterior_zoom+(-1.5 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.5),12.0,EXTERIOR_CAMERA_SIZE)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 		desktop_fire_held = true
 		desktop_fire_buffer = FIRE_BUFFER_SECONDS

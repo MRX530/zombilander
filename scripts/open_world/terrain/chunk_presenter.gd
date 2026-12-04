@@ -177,7 +177,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	chunk.set_meta("lod",tier)
 	# Identical static surfaces are batched at all distances. Near-only
 	# decoration remains independent; no facade replacement at a boundary.
-	BuildingCluster.set_far(chunk,true)
+	BuildingCluster.set_far(chunk,not chunk.get_meta("camera_cluster_split",false))
 	for child in chunk.get_children():
 		if child.has_meta("building_id") and child is BuildingVisual:
 			child.set_detail(tier==DetailPolicy.NEAR and geometry_quality>0)
