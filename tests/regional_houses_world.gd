@@ -1,0 +1,92 @@
+extends SceneTree
+const Profile=preload("res://scripts/open_world/generation/finite_world.gd")
+const Layout=preload("res://scripts/open_world/generation/settlement_layout.gd")
+const Kit=preload("res://scripts/open_world/terrain/regional_houses.gd")
+const World=preload("res://scripts/open_world/chunk_world.gd")
+const Presenter=preload("res://scripts/open_world/terrain/chunk_presenter.gd")
+var failures:int=0
+var checks:int=0
+var output:String=""
+func _initialize():
+ for arg in OS.get_cmdline_user_args():
+  if arg.begins_with("--output="):output=arg.trim_prefix("--output=")
+ call_deferred("run")
+func check(ok:bool,label:String):
+ checks+=1
+ if not ok:failures+=1;push_error("FAIL: "+label)
+func run():
+ var profile=Profile.new(194,64)
+ profile.layout_id=Profile.TOWN_ID
+ var layout=Layout.new(194,profile)
+ var counts:Dictionary={}
+ var zones:Dictionary={}
+ var examples:Dictionary={}
+ var ids:Dictionary={}
+ var houses:int=0
+ var pilot:int=0
+ for y in range(profile.bounds.position.y,profile.bounds.end.y):
+  for x in range(profile.bounds.position.x,profile.bounds.end.x):
+   for lot in layout.describe(Vector2i(x,y)):
+    if lot.kind!="house":continue
+    houses+=1
+    check(not ids.has(lot.id),"unique lot")
+    ids[lot.id]=true
+    if lot.get("scale_v3",false):pilot+=1;continue
+    var design:Dictionary=Kit.describe(lot)
+    check(design==Kit.describe(lot),"stable site design")
+    var name:String=Kit.FORMS[design.form]
+    counts[name]=int(counts.get(name,0))+1
+    var zone:String=lot.get("zone_id","pueblo")
+    zones[zone]=int(zones.get(zone,0))+1
+    if not examples.has(name):examples[name]=lot
+ check(counts.size()==6,"all six architectural families generated")
+ check(houses>1000,"world-wide housing stock")
+ var world=World.new(194,2,64,Profile.TOWN_ID)
+ var presenter=Presenter.new()
+ root.add_child(presenter)
+ presenter.setup(world)
+ var chunk:=Node3D.new()
+ root.add_child(chunk)
+ for name in examples:
+  var lot:Dictionary=examples[name]
+  presenter.add_building(chunk,lot)
+  var home:Node3D=chunk.get_child(chunk.get_child_count()-1)
+  check(home.get_meta("regional_house_profile")==Kit.describe(lot),"actual runtime family "+name)
+  check(int(home.get_meta("regional_house_batches"))<=10,"bounded facade batches "+name)
+  check(home.find_children("*","CollisionShape3D",true,false).size()==1,"legacy collision retained "+name)
+  check(home.get_meta("building_id")==lot.id,"site identity "+name)
+ chunk.queue_free()
+ presenter.queue_free()
+ for i in range(5):await process_frame
+ if not output.is_empty() and DisplayServer.get_name()!="headless":
+  DirAccess.make_dir_recursive_absolute(output)
+  root.size=Vector2i(960,540)
+  var scene=load("res://scenes/open_world_exploration.tscn").instantiate()
+  root.add_child(scene)
+  var start:int=Time.get_ticks_msec()
+  while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
+  if scene.preparing:quit(1);return
+  scene.set_process(false);scene.set_physics_process(false)
+  scene.select_quality(2)
+  for name in examples:
+   var lot:Dictionary=examples[name]
+   var p:Vector2=lot.position+lot.facing*(maxf(lot.footprint.x,lot.footprint.y)*.5+2.0)
+   for i in range(12):
+    scene.presenter.sync_at(p,25)
+    await process_frame
+   var local:Vector2=scene.presenter.origin.to_local(p)
+   scene.player.position=Vector3(local.x,scene.presenter.field.height_at(p.x,p.y)+.15,local.y)
+   scene.camera_visibility.clear()
+   scene.global_sim.clock.seconds=200
+   scene.hud_clock=1.0
+   scene.update_view(false)
+   scene.camera.position=scene.player.position+Vector3(13,15.5,13)
+   scene.camera.look_at(scene.player.position+Vector3.UP*.5)
+   scene.camera.size=18.5
+   for i in range(3):await process_frame
+   await RenderingServer.frame_post_draw
+   check(root.get_texture().get_image().save_png(output.path_join(name+".png"))==OK,"real viewport "+name)
+  scene.queue_free()
+  for i in range(5):await process_frame
+ print("REGIONAL_HOUSES ",JSON.stringify({"checks":checks,"failures":failures,"houses":houses,"pilot":pilot,"families":counts,"zones":zones}))
+ quit(0 if failures==0 else 1)

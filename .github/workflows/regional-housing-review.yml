@@ -1,0 +1,53 @@
+name: Regional housing world review
+on:
+  push:
+    branches: [feat/int-c06-two-storey-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  housing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and resources
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64
+          ln -s /tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64 /tmp/godot-bin/godot
+          echo /tmp/godot-bin >> "$GITHUB_PATH"
+          for kind in nature infected surface_materials vehicles furniture realistic; do
+            python3 "tools/fetch_$kind.py"
+            python3 "tools/fetch_$kind.py" --verify-only
+          done
+      - name: Audit full map and regressions
+        run: |
+          set -euo pipefail
+          mkdir -p build/regional/captures
+          godot --headless --path . --editor --import 2>&1 | tee build/regional/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/regional/import.log
+          for suite in regional_houses_world open_world_settlements open_world_chunks open_world_optimization open_world_persistence; do
+            timeout 300s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/regional/$suite.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/regional/$suite.log"
+          done
+      - name: Regional gameplay camera
+        run: |
+          set -euo pipefail
+          timeout 900s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/regional_houses_world.gd -- --output="$PWD/build/regional/captures" 2>&1 | tee build/regional/render.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/regional/render.log
+          test "$(find build/regional/captures -name '*.png' | wc -l)" -eq 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regional-housing-evidence
+          path: build/regional
+          if-no-files-found: error

@@ -5,6 +5,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
+const RegionalHouses = preload("res://scripts/open_world/terrain/regional_houses.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
@@ -116,6 +117,11 @@ func setup(data: Dictionary) -> void:
 	var base_wall = block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
 	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
 	if brick!=null: base_wall.material_override = brick
+	if data.kind=="house":
+		RegionalHouses.build(self,data)
+		add_yard_story(size,front,style)
+		batch_facade()
+		return
 	var shell = block(Vector3(0,h*0.5,0),Vector3(size.x,h,size.y),tint)
 	shell.material_override = wood_material(tint.darkened(0.06)) if data.kind=="house" and style%2==1 else wall_material(tint)
 	# Gables and flat concrete roofs remain within the original solid footprint.
