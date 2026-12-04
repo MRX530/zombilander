@@ -166,12 +166,19 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  # Bound projections to the old parcel clearance and do not block the door.
  var canopy_width:float=w-.32 if design in [0,3] else minf(2.7,w*.60)
  var canopy_y:float=2.48 if design!=2 else 2.27
- var canopy_depth:float=.36
+ var canopy_depth:float=float(lot.get("gallery_depth",.36)) if design in [0,3] else .36
  var canopy_material:Material=zinc if form in [1,2,3,5] else trim
- box(groups,canopy_material,Vector3(0,canopy_y,d*.5+.14),Vector3(canopy_width,.10,canopy_depth),Basis(Vector3.RIGHT,.18))
- box(groups,trim,Vector3(0,canopy_y-.08,d*.5+.30),Vector3(canopy_width,.14,.07))
+ var tilt:float=.11 if is_zinc else .0
+ var outer_y:float=canopy_y-sinf(tilt)*canopy_depth*.5
+ box(groups,canopy_material,Vector3(0,canopy_y,d*.5+canopy_depth*.5-.04),Vector3(canopy_width,.10,canopy_depth),Basis(Vector3.RIGHT,tilt))
+ box(groups,trim,Vector3(0,outer_y-.08,d*.5+canopy_depth-.06),Vector3(canopy_width,.14,.07))
  for side in [-1.0,1.0]:
-  box(groups,iron,Vector3(side*(canopy_width*.5-.14),canopy_y-.17,d*.5+.14),Vector3(.065,.42,.34),Basis(Vector3.RIGHT,-.5))
+  box(groups,iron,Vector3(side*(canopy_width*.5-.14),canopy_y-.21,d*.5+canopy_depth*.27),Vector3(.075,.42,canopy_depth*.68),Basis(Vector3.RIGHT,-.5))
+  if canopy_depth>.8:
+   # Triangulated cantilever braces, anchored to the wall; no posts in paths.
+   var brace_run:float=canopy_depth*.82
+   var brace_rise:float=.48
+   box(groups,iron,Vector3(side*(canopy_width*.5-.20),canopy_y-.32,d*.5+brace_run*.5),Vector3(.085,.085,Vector2(brace_run,brace_rise).length()),Basis(Vector3.RIGHT,-atan2(brace_rise,brace_run)))
   box(groups,trim,Vector3(side*(w*.5-.14),h*.5,d*.5+.025),Vector3(.28,h,.15))
  if form==5 or design==3:
   for row in range(3):
@@ -233,7 +240,7 @@ static func build(parent:Node3D,lot:Dictionary)->void:
    if is_zinc:
     for i in range(maxi(2,ceili(canopy_width/.28))):
      var x:float=-canopy_width*.5+(float(i)+.5)*canopy_width/float(maxi(2,ceili(canopy_width/.28)))
-     box(groups,zinc,Vector3(x,canopy_y+.06,d*.5+.14),Vector3(.035,.035,.36),Basis(Vector3.RIGHT,.18))
+     box(groups,zinc,Vector3(x,canopy_y+.06,d*.5+canopy_depth*.5-.04),Vector3(.035,.035,canopy_depth),Basis(Vector3.RIGHT,tilt))
    for index in range(6):
     var x:float=lerpf(-w*.42,w*.42,float(index)/5.0)
     box(groups,wood,Vector3(x,h-.16,d*.5+.12),Vector3(.075,.16,.26))
@@ -264,5 +271,6 @@ static func build(parent:Node3D,lot:Dictionary)->void:
  leaf.material_override=wood
  leaf.transform=Transform3D(yaw,yaw*Vector3(0,1.0,d*.5-.12))
  shell.add_child(leaf)
+ parent.set_meta("regional_gallery_depth",canopy_depth)
  parent.set_meta("regional_house_profile",profile)
  parent.set_meta("regional_house_batches",groups.size())

@@ -5,6 +5,7 @@ const History = preload("res://scripts/open_world/generation/site_history.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const MeshBuilder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const MAX_ACCENTS: int = 18
 const MAX_MARKS: int = 24
 const MAX_CONTACT_MARKS: int = 18
@@ -136,6 +137,7 @@ func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Ar
 		var axis = Vector2(sin(float(prop.yaw)),cos(float(prop.yaw)))
 		contact_marks.append({"position":prop.position,"axis":axis,"size":Vector2(float(prop.size.x)*0.64,float(prop.size.z)*0.56),"tone":Color(0.035,0.045,0.035,0.54)})
 	if not marks.is_empty() or not contact_marks.is_empty(): build_marks(origin,field,contact_marks)
+	build_residential_courts(cell,origin,field,roads,buildings,trees,props)
 
 func mark_vertex(st: SurfaceTool,origin: Vector2,field,p: Vector2,tone: Color) -> void:
 	st.set_color(tone)
@@ -187,3 +189,86 @@ func build_marks(origin: Vector2,field,contacts: Array[Dictionary] = []) -> void
 
 func set_detail(tier: int,quality: int) -> void:
 	visible = tier==0 and quality>0
+
+## Terrain-conforming, nonblocking courtyard and walkways. Each surface is
+## tessellated at half-metre intervals and uses a shared worn concrete material.
+static var court_material:Material
+static var court_edge_material:Material
+
+func court_vertex(st:SurfaceTool,p:Vector2,origin:Vector2,field,tint:Color,offset:float)->void:
+ st.set_normal(Vector3.UP)
+ st.set_uv(p*.75)
+ st.set_color(tint)
+ st.add_vertex(Vector3(p.x-origin.x,surface_height(field,p)+offset,p.y-origin.y))
+
+func court_surface(st:SurfaceTool,rect:Rect2,origin:Vector2,field,tint:Color,offset:float=.035)->void:
+ var nx:int=maxi(1,ceili(rect.size.x/.48))
+ var nz:int=maxi(1,ceili(rect.size.y/.48))
+ for x in range(nx):
+  for z in range(nz):
+   var a:Vector2=rect.position+rect.size*Vector2(float(x)/nx,float(z)/nz)
+   var b:Vector2=rect.position+rect.size*Vector2(float(x+1)/nx,float(z)/nz)
+   var c:Vector2=rect.position+rect.size*Vector2(float(x+1)/nx,float(z+1)/nz)
+   var d:Vector2=rect.position+rect.size*Vector2(float(x)/nx,float(z+1)/nz)
+   for p in [a,b,c,a,c,d]:court_vertex(st,p,origin,field,tint,offset)
+
+func court_clear(rect:Rect2,roads,trees:Array,props:Array)->bool:
+ for p in [rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)]:
+  if roads.reserved(p.x,p.y,.12):return false
+ for tree in trees:
+  if rect.grow(.40).has_point(tree.position):return false
+ for prop in props:
+  if rect.intersects(prop.rect.grow(.15)):return false
+ return true
+
+func build_residential_courts(cell:Vector2i,origin:Vector2,field,roads,buildings:Array,trees:Array,props:Array)->void:
+ var st:=SurfaceTool.new()
+ st.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var edges:=SurfaceTool.new()
+ edges.begin(Mesh.PRIMITIVE_TRIANGLES)
+ var count:int=0
+ for lot in buildings:
+  if lot.kind!="house" or lot.get("scale_v3",false) or not lot.has("court_rect"):continue
+  var rect:Rect2=lot.court_rect
+  if not court_clear(rect,roads,trees,props):continue
+  var seed:int=posmod(hash(lot.id),4)
+  var tint:Color=[Color("#a69c85"),Color("#96978d"),Color("#a49a84"),Color("#8c8b7d")][seed]
+  court_surface(st,rect,origin,field,tint)
+  # Expansion joints and chipped borders are physically layered but only a
+  # few centimetres high, so the courtyard does not alter navigation.
+  var horizontal:bool=rect.size.x>rect.size.y
+  var span:float=rect.size.x if horizontal else rect.size.y
+  for i in range(1,ceili(span/1.25)):
+   var at:float=float(i)*1.25
+   var seam:=Rect2(rect.position+Vector2(at,0),Vector2(.025,rect.size.y)) if horizontal else Rect2(rect.position+Vector2(0,at),Vector2(rect.size.x,.025))
+   if rect.encloses(seam):court_surface(edges,seam,origin,field,Color("#615b4f"),.042)
+  for border in [Rect2(rect.position,Vector2(rect.size.x,.075)),Rect2(Vector2(rect.position.x,rect.end.y-.075),Vector2(rect.size.x,.075)),Rect2(rect.position,Vector2(.075,rect.size.y)),Rect2(Vector2(rect.end.x-.075,rect.position.y),Vector2(.075,rect.size.y))]:
+   court_surface(edges,border,origin,field,Color("#706b59"),.045)
+  count+=1
+ if count==0:return
+ if court_material==null:
+  var mat:StandardMaterial3D=Photo.architecture("plaster_worn",Color.WHITE,1.4)
+  if mat==null:mat=StandardMaterial3D.new()
+  mat=mat.duplicate() as StandardMaterial3D
+  mat.vertex_color_use_as_albedo=true
+  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+  court_material=mat
+ if court_edge_material==null:
+  var mat:=StandardMaterial3D.new()
+  mat.vertex_color_use_as_albedo=true
+  mat.roughness=.98
+  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+  court_edge_material=mat
+ var surface:=MeshInstance3D.new()
+ surface.name="RegionalCourtyardSurface"
+ surface.mesh=st.commit()
+ surface.material_override=court_material
+ surface.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(surface)
+ var border:=MeshInstance3D.new()
+ border.name="RegionalCourtyardJoints"
+ border.mesh=edges.commit()
+ border.material_override=court_edge_material
+ border.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(border)
+ set_meta("regional_courts",count)

@@ -25,6 +25,8 @@ func run():
  var ids:Dictionary={}
  var houses:int=0
  var pilot:int=0
+ var courts:int=0
+ var galleries:int=0
  for y in range(profile.bounds.position.y,profile.bounds.end.y):
   for x in range(profile.bounds.position.x,profile.bounds.end.x):
    for lot in layout.describe(Vector2i(x,y)):
@@ -33,6 +35,10 @@ func run():
     check(not ids.has(lot.id),"unique lot")
     ids[lot.id]=true
     if lot.get("scale_v3",false):pilot+=1;continue
+    if lot.has("court_rect"):
+     courts+=1
+     check(layout.exterior_safe(lot.court_rect,layout.describe(lot.cell),lot.id,Vector2(lot.cell)*32.0,[]),"safe side court")
+    if float(lot.get("gallery_depth",.36))>.8:galleries+=1
     var design:Dictionary=Kit.describe(lot)
     check(design==Kit.describe(lot),"stable site design")
     var name:String=Kit.FORMS[design.form]
@@ -47,6 +53,8 @@ func run():
  examples.merge(zinc_examples)
  check(counts.size()==6,"all six architectural families generated")
  check(houses>1000,"world-wide housing stock")
+ check(courts>100,"regional courtyard coverage")
+ check(galleries>100,"regional gallery clearance")
  var world=World.new(194,2,64,Profile.TOWN_ID)
  var presenter=Presenter.new()
  root.add_child(presenter)
@@ -100,5 +108,5 @@ func run():
    check(root.get_texture().get_image().save_png(output.path_join(name+".png"))==OK,"real viewport "+name)
   scene.queue_free()
   for i in range(5):await process_frame
- print("REGIONAL_HOUSES ",JSON.stringify({"checks":checks,"failures":failures,"houses":houses,"pilot":pilot,"families":counts,"zones":zones}))
+ print("REGIONAL_HOUSES ",JSON.stringify({"checks":checks,"failures":failures,"houses":houses,"pilot":pilot,"courts":courts,"galleries":galleries,"families":counts,"zones":zones}))
  quit(0 if failures==0 else 1)
