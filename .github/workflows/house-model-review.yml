@@ -1,0 +1,68 @@
+name: House model graphical review
+on:
+  push:
+    branches: [art/casa-modelo]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and graphical dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          engine="/tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          chmod +x "$engine"
+          ln -s "$engine" /tmp/godot-bin/godot
+          echo "/tmp/godot-bin" >> "$GITHUB_PATH"
+          "$engine" --version
+      - name: Restore verified project assets
+        run: |
+          set -euxo pipefail
+          for kind in nature infected surface_materials vehicles furniture realistic; do
+            python3 "tools/fetch_$kind.py"
+            python3 "tools/fetch_$kind.py" --verify-only
+          done
+          python3 tools/fetch_apocalypse.py --verify-only
+          python3 tools/fetch_assets.py --verify-only
+      - name: Import and validate
+        run: |
+          set -euo pipefail
+          mkdir -p build/house-review
+          git rev-parse HEAD > build/house-review/commit.txt
+          godot --version > build/house-review/engine.txt
+          godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Capture actual gameplay camera
+        run: |
+          set -euo pipefail
+          timeout 240s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/house_model_review.gd -- --output="$PWD/build/house-review/captures" 2>&1 | tee build/house-review/render.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/render.log
+          for name in 01-day 02-night 03-detail-support 04-property 05-under-gallery; do
+            test -s "build/house-review/captures/$name.png"
+          done
+      - name: House contract and interaction tests
+        run: |
+          set -euo pipefail
+          for suite in house_model_contract house_model_play; do
+            timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: casa-modelo-godot-evidence
+          path: build/house-review
+          if-no-files-found: error
+          retention-days: 7
