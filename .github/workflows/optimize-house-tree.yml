@@ -1,0 +1,26 @@
+name: Optimize CC0 scanned coastal tree
+on:
+  push:
+    branches: [art/house-model-toolchain]
+    paths: [tools/optimize_house_tree.py]
+permissions:
+  contents: read
+jobs:
+  tree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_house_tree.py
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender > /tmp/blender-install.log
+      - run: blender -b -noaudio --factory-startup --python-exit-code 1 --python tools/optimize_house_tree.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scanned-tree-game-mesh
+          path: |
+            assets/models/house_model/tree_hero.glb
+            assets/models/house_model/tree-stats.json
+            assets/models/house_model/tree-source-lock.json
+            tools/fetch_house_tree.py
+            tools/optimize_house_tree.py
+          retention-days: 7
