@@ -20,6 +20,9 @@ func update(room) -> void:
 	room_width = room.room_width
 	room_depth = room.room_depth
 	obstacles.assign(room.solid_footprints)
+	# Upper-floor pathfinding may never cut across an open stairwell.
+	var opening: Rect2 = room.architecture.get("stair_opening",Rect2())
+	if room.floor_id==1 and opening.has_area(): obstacles.append(opening)
 	for id in room.fixture_nodes:
 		var fixture: Dictionary = room.fixture_nodes[id]
 		if id.begins_with("window_") or fixture.state in ["open","broken"]: continue

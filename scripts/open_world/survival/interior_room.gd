@@ -219,9 +219,16 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 	var w: float = room_width*0.5
 	var d: float = room_depth*0.5
 	var tint: Color = Variation.tint(Color("#a89c83") if level>=0 else Color("#6e6a60"),variation.palette)
-	var slab = box(Vector3(0,-0.15,0),Vector3(room_width,0.30,room_depth),tint,true)
 	var material = Photo.architecture("wood_planks" if kind=="house" and level in [0,1] else "plaster_worn",tint.lightened(0.15),2.5)
-	if material!=null: slab.material_override = material
+	var opening: Rect2 = profile.get("stair_opening",Rect2()) if level==1 else Rect2()
+	var sections: Array[Rect2] = [Rect2(-w,-d,room_width,room_depth)]
+	if opening.has_area():
+		sections.assign([Rect2(-w,-d,opening.position.x+w,room_depth),Rect2(opening.end.x,-d,w-opening.end.x,room_depth),Rect2(opening.position.x,-d,opening.size.x,opening.position.y+d),Rect2(opening.position.x,opening.end.y,opening.size.x,d-opening.end.y)])
+	for section in sections:
+		if not section.has_area(): continue
+		var center: Vector2 = section.get_center()
+		var slab = box(Vector3(center.x,-0.15,center.y),Vector3(section.size.x,0.30,section.size.y),tint,true)
+		if material!=null: slab.material_override = material
 	# Wall volumes are inside the same exterior footprint; low front/side
 	# sections are deliberate camera cutaways, not scaled-down actor geometry.
 	var wall_tint: Color = Variation.tint(Color("#d0c9b6") if kind=="house" else Color("#c3c9bd"),variation.palette)
@@ -330,14 +337,16 @@ func setup_architecture(at: Vector3,kind: String,site: String,seed_value: int,le
 		furniture("cardboardBoxClosed",Vector3(left+0.72,0.28,0),Vector3(0.62,0.56,0.62),Color("#88724e"),true,0.0,"basement_box")
 		furniture("bookcaseOpen",Vector3(left+0.58,0.75,rear+1.0),Vector3(0.72,1.50,1.45),Color("#676258"),true)
 	elif level==1:
-		zone("Habitación superior",Rect2(left,rear,span,d-0.24),tint)
-		zone("Distribuidor",Rect2(left,0,span,d-0.24),tint.darkened(0.08))
-		partition_x(0,left,-0.80,wall_tint)
-		partition_x(0,0.80,w-0.24,wall_tint)
-		doorway(Vector3(0,0,0),1.60,"upper_door")
+		if not opening.has_area():
+			zone("Habitación superior",Rect2(left,rear,span,d-0.24),tint)
+			zone("Distribuidor",Rect2(left,0,span,d-0.24),tint.darkened(0.08))
+		if not opening.has_area():
+			partition_x(0,left,-0.80,wall_tint)
+			partition_x(0,0.80,w-0.24,wall_tint)
+			doorway(Vector3(0,0,0),1.60,"upper_door")
 		container("upper_locker","Armario superior",Vector3(w-0.75,0,rear+0.75),Vector3(0.92,1.45,1.0),Color("#746a58"),["cloth","food","water","antiseptic"])
 		furniture("bedSingle",Vector3(left+0.65,0.38,rear+1.05),Vector3(1.0,0.76,1.90),Color("#756c58"),true)
-		furniture("chair",Vector3(w-0.85,0.44,1.0),Vector3(0.44,0.88,0.44),Color("#73634f"),true,0.0,"upper_chair")
+		if not opening.has_area(): furniture("chair",Vector3(w-0.85,0.44,1.0),Vector3(0.44,0.88,0.44),Color("#73634f"),true,0.0,"upper_chair")
 	else:
 		zone("Azotea",Rect2(left,rear,span,length),tint)
 		box(Vector3(left+1.0,0.62,rear+1.0),Vector3(1.45,1.24,1.25),Color("#5f6966"),true)

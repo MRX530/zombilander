@@ -58,6 +58,12 @@ var continuous_cutaway: Dictionary = {}
 var continuous_near: Vector3 = Vector3.ZERO
 const ContinuousPortal = preload("res://scripts/open_world/survival/continuous_portal.gd")
 var continuous_portal: ContinuousPortal
+const ContinuousStairs = preload("res://scripts/open_world/survival/continuous_stairs.gd")
+# Opt-in engineering prototype; the approved single-storey exterior remains unchanged.
+@export var continuous_vertical_enabled: bool = false
+var continuous_stairs: ContinuousStairs
+var continuous_upper: Node3D
+var continuous_upper_encounter: InteriorEncounter
 
 const TransportVisual = preload("res://scripts/open_world/survival/transport_visual.gd")
 const Transport = preload("res://scripts/open_world/survival/transport.gd")
@@ -1073,10 +1079,27 @@ func prepare_continuous_house(pos: Vector2) -> void:
 	install_continuous_approach()
 	continuous_portal = ContinuousPortal.new()
 	continuous_portal.setup(continuous_room,presenter,zombies.routes.advance)
+	if continuous_vertical_enabled:
+		continuous_upper = Interior.new()
+		continuous_upper.name = "ContinuousUpperFloor"
+		continuous_room.add_child(continuous_upper)
+		var profile: Dictionary = data.architecture.duplicate()
+		profile["stair_opening"] = ContinuousStairs.HOLE
+		continuous_upper.setup_architecture(Vector3(0,ContinuousStairs.RISE,0),data.interior_kind,CONTINUOUS_SITE,world_seed,1,profile,false)
+		continuous_upper_encounter = restore_interior_room(continuous_upper,1,data,CONTINUOUS_SITE).encounter
+		continuous_stairs = ContinuousStairs.new()
+		continuous_stairs.name = "ContinuousStairs"
+		continuous_room.add_child(continuous_stairs)
+		continuous_stairs.build(continuous_upper)
+		continuous_upper_encounter.routes.update(continuous_upper)
+
 
 func step_continuous_portal(delta: float) -> float:
 	var q: Vector3 = continuous_room.to_local(player.position)
-	var damage: float = continuous_portal.step(world,humans,CONTINUOUS_SITE,Vector2(q.x,q.z),delta)
+	var isolated: bool = continuous_active and is_instance_valid(continuous_stairs) and (interior_floor==1 or continuous_stairs.on_stair(q))
+	var target: Vector2 = Vector2(q.x,q.z) if not isolated else Vector2(0,-continuous_room.room_depth-8.0)
+	var damage: float = continuous_portal.step(world,humans,CONTINUOUS_SITE,target,delta)
+	if isolated: damage = 0.0
 	for id in continuous_portal.encounter.reserved:
 		if zombies.actors.has(id):
 			zombies.recycle(zombies.actors[id])
@@ -1151,9 +1174,13 @@ func activate_continuous_house() -> void:
 	interior = continuous_room
 	interior_site = CONTINUOUS_SITE
 	interior_floor = 0
-	building_levels.assign([0])
+	building_levels.assign([0,1] if is_instance_valid(continuous_stairs) else [0])
 	interior_encounter = continuous_portal.encounter
 	floor_cache[0] = {"room":interior,"encounter":interior_encounter}
+	if is_instance_valid(continuous_stairs):
+		floor_cache[1] = {"room":continuous_upper,"encounter":continuous_upper_encounter}
+		continuous_stairs.level = 0
+		continuous_stairs.set_view(true,0)
 	var site_data: Dictionary = humans.supplies.active[interior_site]
 	# Saved exit reference is only used by legacy persistence; no player relocation.
 	exterior_position = player.position
@@ -1175,6 +1202,7 @@ func deactivate_continuous_house() -> void:
 	if not continuous_active: return
 	# Keep the same encounter alive after the player crosses the threshold.
 	set_continuous_shell(false)
+	if is_instance_valid(continuous_stairs): continuous_stairs.set_view(false,0)
 	floor_cache.clear()
 	building_levels.clear()
 	continuous_active = false
@@ -1355,7 +1383,15 @@ func step_interior(delta: float) -> void:
 		player.motion.reset()
 	player.move_input(direction,false,delta)
 	if continuous_active:
-		if interior.to_local(player.position).z>interior.room_depth*0.5+0.40:
+		if is_instance_valid(continuous_stairs):
+			var next: int = continuous_stairs.floor_for(continuous_room.to_local(player.position))
+			if next!=interior_floor:
+				interior_floor = next
+				interior = continuous_upper if next==1 else continuous_room
+				interior_encounter = continuous_upper_encounter if next==1 else continuous_portal.encounter
+				continuous_stairs.set_view(true,next)
+				refresh_interior_light()
+		if interior_floor==0 and continuous_room.to_local(player.position).z>continuous_room.room_depth*0.5+0.40:
 			deactivate_continuous_house()
 			return
 	elif interior_floor==0 and interior.to_local(player.position).z>=interior.room_depth*0.5-0.07:
@@ -1377,13 +1413,17 @@ func step_interior(delta: float) -> void:
 	if actual_speed>0.15 and indoor_step_clock<=0.0:
 		interior_encounter.hear_at(local_point,2.6)
 		indoor_step_clock = 0.48
+	var stair_transit: bool = continuous_active and is_instance_valid(continuous_stairs) and continuous_stairs.on_stair(continuous_room.to_local(player.position))
+	if stair_transit and melee.active():
+		melee.cancel()
+		player_visual.cancel_strike()
 	var contact: bool = melee.advance(delta)
 	if not melee.active() and not contact:
 		var aim_axis: Vector2 = touch.aim_axis if touch.aim_axis.length()>0.12 else touch.remembered_aim
 		var wanted: Vector3 = ScreenInput.world_direction(camera,aim_axis) if mobile_controls else ScreenInput.pointer_direction(camera,get_viewport().get_mouse_position(),player.position)
 		if wanted.length_squared()>0.01: aim = Vector2(wanted.x,wanted.z).normalized()
 	var pointer_clear: bool = get_viewport().gui_get_hovered_control()==null and get_viewport().get_visible_rect().has_point(get_viewport().get_mouse_position())
-	var can_attack: bool = not modal
+	var can_attack: bool = not modal and not stair_transit
 	var requested: bool = touch.wants_fire() if mobile_controls else (desktop_fire_buffer>0.0 or (desktop_fire_held and pointer_clear and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)))
 	if contact and can_attack:
 		var hit: Dictionary = interior_encounter.strike(world,interior,local_point,interior_direction(melee.direction),melee.damage,melee.reach)
@@ -1454,14 +1494,15 @@ func step_interior(delta: float) -> void:
 			human_visuals.sync_visuals(current,step,reserved_on_floors(true))
 		for id in world.simulation.human_damage:
 			humans.hurt(id,float(world.simulation.human_damage[id]))
-	var nearby: Dictionary = interior.nearest(player.position,player)
+	var nearby: Dictionary = {} if stair_transit else interior.nearest(player.position,player)
 	interior.highlight(nearby)
+	if stair_transit: queued_action = ""
 	if queued_action!="":
 		var action: String = queued_action
 		queued_action = ""
 		if action in ["floor_up","floor_down"]:
 			if continuous_active:
-				survival.announce("Prototipo de planta baja")
+				survival.announce("Camina por las escaleras físicas" if is_instance_valid(continuous_stairs) else "Prototipo de planta baja")
 				return
 			switch_floor(1 if action=="floor_up" else -1)
 			return
@@ -1478,7 +1519,7 @@ func step_interior(delta: float) -> void:
 					return
 			else: survival.announce("Acércate a la puerta")
 		elif action in ["door_toggle","door_force","door_bar"]:
-			if interior.near_exit(player.position):
+			if interior_floor==0 and interior.near_exit(player.position):
 				if action=="door_toggle" and survival.interiors.door(interior_site)=="open" and (interior.blocks_close("entrance",player.position) or interior_encounter.blocks_close(interior,"entrance")):
 					survival.announce("Aparta el cuerpo del paso")
 				else: operate_door(interior_site,action,true)
@@ -1546,7 +1587,8 @@ func refresh_interior_ui(nearby: Dictionary,local_point: Vector2) -> void:
 	var fixture_hint: String = interior.nearby_fixture(player.position,player)
 	var prompt: String = "G: salir · J: puerta" if fixture_hint.is_empty() or interior.near_exit(player.position) else interior.fixture_title(fixture_hint)+" · J/K/L"
 	status.text = room_name+" · "+InteriorLevels.label(interior_floor)+" · "+interior.zone_at(player.position)+" · "+(nearby.title+" (E)" if not nearby.is_empty() else prompt)
-	if interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
+	if continuous_active and is_instance_valid(continuous_stairs): status.text += " · Escaleras físicas"
+	elif interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
 	if not interior.damage.target(interior,local_point,interior_direction(aim),1.25,false).is_empty(): status.text += " · H: empujar"
 	if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
 	var owner: String = occupation_label(interior_site)
