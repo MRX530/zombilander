@@ -12,6 +12,7 @@ uniform vec4 paint_tint : source_color = vec4(0.84,0.81,0.68,1.0);
 uniform float wetness : hint_range(0.0,1.0) = 0.0;
 uniform bool authored_surfaces = false;
 uniform bool surface_relief = true;
+uniform bool tropical_pilot = false;
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ground_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D asphalt_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -25,6 +26,8 @@ uniform sampler2D asphalt_roughness : filter_linear_mipmap, repeat_enable;
 void fragment() {
 	vec2 p = UV * 32.0;
 	vec2 d = abs(UV2);
+	float pilot_x = mod(p.x+32.0,128.0)-32.0;
+	float pilot = tropical_pilot ? smoothstep(0.0,2.0,min(pilot_x+32.0,32.0-pilot_x))*smoothstep(0.0,2.0,min(p.y,32.0-p.y)) : 0.0;
 	float distance_to_road = min(d.x,d.y);
 	float aa = max(fwidth(distance_to_road),0.025);
 	vec3 soil = texture(soil_detail,p/4.0).rgb;
@@ -110,7 +113,9 @@ void fragment() {
 	vec2 repair_edge = abs(q-patch_pos)-vec2(1.10,0.56);
 	float repair_dist = length(max(repair_edge,vec2(0.0)))+min(max(repair_edge.x,repair_edge.y),0.0)+(soil.r-0.5)*0.24;
 	float repair = (1.0-smoothstep(-0.05,0.08,repair_dist))*step(0.42,seed)*paved;
+	repair *= mix(1.0,0.24,pilot);
 	float repair_rim = (1.0-smoothstep(0.022,0.075+aa,abs(repair_dist)))*step(0.42,seed)*paved;
+	repair_rim *= 1.0-pilot*0.94;
 	// Angular cracks cross the lane, branching into smaller fractures.
 	float along = d.x<d.y ? p.y : p.x;
 	float across = d.x<d.y ? UV2.x : UV2.y;
@@ -118,18 +123,19 @@ void fragment() {
 	float variation = fract(sin(segment*37.73+(d.x<d.y ? 19.3 : 61.7))*43758.5);
 	float anchor = 4.0+(variation-0.5)*2.5;
 	float slope = (fract(variation*9.13)-0.5)*0.55;
-	float wave = across*slope+0.16*sin(across*3.1+variation*6.28)+0.07*sin(across*7.4);
+	float jagged = abs(fract(across*1.75+variation)-0.5)*0.10 + abs(fract(across*4.2+variation*7.1)-0.5)*0.035;
+	float wave = mix(across*slope+0.16*sin(across*3.1+variation*6.28)+0.07*sin(across*7.4),across*slope+jagged,pilot);
 	float fissure_dist = abs(mod(along,8.0)+wave-anchor);
 	float start_across = (fract(variation*5.17)-0.5)*3.2;
 	float span = 0.85+fract(variation*11.23)*1.65;
 	float extent = 1.0-smoothstep(span-0.2,span,abs(across-start_across));
 	float active = step(0.20,variation)*extent;
-	float fissure = (1.0-smoothstep(0.010,0.033+aa*0.45,fissure_dist))*active*paved;
+	float fissure = (1.0-smoothstep(mix(0.010,0.003,pilot),mix(0.033,0.013,pilot)+aa*0.30,fissure_dist))*active*paved;
 	float branch_dist = abs(mod(along,8.0)+across*0.45+wave*0.6-anchor-0.38);
-	float branch = (1.0-smoothstep(0.008,0.021+aa*0.35,branch_dist))*active*smoothstep(0.3,1.1,abs(across-start_across))*paved;
+	float branch = (1.0-smoothstep(mix(0.008,0.003,pilot),mix(0.021,0.010,pilot)+aa*0.25,branch_dist))*active*smoothstep(0.3,1.1,abs(across-start_across))*paved;
 	float fractures = max(fissure,branch*0.76)*(1.0-repair*0.9);
 	tarmac = mix(tarmac,tarmac*0.70,repair*0.75);
-	tarmac *= 1.0-0.37*fractures-0.17*repair_rim;
+	tarmac *= 1.0-mix(0.37,0.25,pilot)*fractures-0.17*repair_rim;
 	float markings = max(max(center_v,center_h),max(border_v,border_h));
 	float wear = smoothstep(0.25,0.62,asphalt.r)*mix(0.45,0.91,soil.r)*(1.0-crack)*(1.0-damage)*(1.0-repair*0.94)*(1.0-fractures);
 	tarmac = mix(tarmac,paint_tint.rgb,markings*wear*(1.0-damage*0.70));
@@ -140,6 +146,13 @@ void fragment() {
 	float pooled = smoothstep(0.48,0.72,meso.g*0.60+soil.r*0.40)*paved*wetness;
 	float verge = shoulder*smoothstep(3.35,4.65,distance_to_road)*smoothstep(0.30,0.64,COLOR.a*0.70+soil.g*0.30);
 	vec3 ground = mix(mix(land,gravel,shoulder),land,verge*0.84);
+	// A compacted mineral shoulder, with no green halo at the paved edge.
+	float gutter = (1.0-smoothstep(4.28,4.49,distance_to_road))*smoothstep(2.86,3.10,distance_to_road);
+	if (tropical_pilot && authored_surfaces) {
+		vec3 aggregate = texture(ground_albedo,p/2.0).rgb;
+		float aggregate_value=dot(aggregate,vec3(0.299,0.587,0.114));
+		ground=mix(ground,vec3(aggregate_value)*vec3(0.79,0.76,0.69)*mix(0.79,1.05,soil.r),gutter*pilot*0.94);
+	}
 	ALBEDO = mix(ground,tarmac,paved)*mix(1.0,0.77,wetness)*(1.0-pooled*0.16);
 	ROUGHNESS = mix(mix(dry_roughness,mix(0.86,0.49,paved),wetness),0.29,pooled*0.62);
 	SPECULAR = 0.22;

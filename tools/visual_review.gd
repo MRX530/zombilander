@@ -3,11 +3,13 @@ extends SceneTree
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var output: String = "/tmp/visual_review"
 var scene: Node3D
+var pilot: bool = false
 var count: int = 0
 var failures: int = 0
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): output = arg.trim_prefix("--output=")
+		elif arg=="--pilot": pilot = true
 	call_deferred("run")
 func shot(label: String) -> void:
 	await process_frame
@@ -36,31 +38,32 @@ func run() -> void:
 	scene.global_sim.clock.seconds = 200
 	scene.hud_clock = 1.0
 	scene.update_view(false)
-	view(Vector2(16,16),18.5)
+	view(Vector2(-8,19) if pilot else Vector2(16,16),18.5,Vector3(13,15.5,-13) if pilot else Vector3(13,15.5,13))
 	await shot("01-crossing")
 	scene.survival_hud.hide()
-	view(Vector2(-10,16),19.0)
+	view(Vector2(-9,21),21.0,Vector3(13,15.5,-13)) if pilot else view(Vector2(-10,16),19.0)
 	await shot("02-street")
 	var selected: String = ""
 	var ids: Array = scene.humans.supplies.active.keys()
 	ids.sort()
 	for id in ids:
 		var info: Dictionary = scene.humans.supplies.active[id]
+		if pilot and id!="building:-1:0:3": continue
 		if info.interior_kind=="house" and info.architecture.paired and scene.survival.interiors.door(id)!="barred": selected=id; break
 	if not selected.is_empty():
 		var info: Dictionary = scene.humans.supplies.active[selected]
-		view(info.position,14.0)
+		view(info.position,14.0,Vector3(13,15.5,-13) if pilot else Vector3(13,15.5,13))
 		await shot("03-house")
 	else: failures+=1
-	view(Vector2(26,6),4.8,Vector3(-4.6,7.0,4.6))
+	view(Vector2(-13,26),5.8,Vector3(-4.6,7.0,4.6)) if pilot else view(Vector2(26,6),4.8,Vector3(-4.6,7.0,4.6))
 	await shot("04-vegetation")
-	view(Vector2(16,16),38.0)
+	view(Vector2(-10,24),38.0,Vector3(13,15.5,-13)) if pilot else view(Vector2(16,16),38.0)
 	await shot("05-wide")
 	scene.survival_hud.show()
 	scene.global_sim.clock.seconds = 650
 	scene.hud_clock = 1.0
 	scene.update_view(false)
-	view(Vector2(16,16),18.5)
+	view(Vector2(-8,19) if pilot else Vector2(16,16),18.5,Vector3(13,15.5,-13) if pilot else Vector3(13,15.5,13))
 	await shot("06-night")
 	if not selected.is_empty():
 		var point: Vector2 = scene.humans.supplies.active[selected].position

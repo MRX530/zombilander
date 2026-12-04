@@ -39,6 +39,20 @@ func run() -> void:
 			types[type] = true
 			for node in child.get_children():
 				if not node.has_meta("roof_style"): continue
+				if child.get_meta("tropical_zinc",false):
+					check(node.get_meta("tropical_missing_sheets",0)==5 and node.get_node_or_null("RoofRepairPatch")==null,"cut zinc roof replaces sticker")
+					var edge: float=node.get_meta("tropical_roof_edge")
+					var count: int=node.get_meta("tropical_roof_count")
+					var depth: float=node.get_meta("tropical_roof_depth")
+					var cut_start: float=lerpf(-depth,depth,float(count-10)/count)
+					var cut_end: float=lerpf(-depth,depth,float(count-5)/count)
+					var cut_vertices: int=0
+					for v in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+						if v.z>cut_start+0.01 and v.z<cut_end-0.01 and v.x>0.0:
+							cut_vertices+=1
+							check(v.x<edge*0.85,"actual open eave geometry")
+					check(cut_vertices>0,"cut eave contains geometry")
+					continue
 				var expected: int = posmod(hash(child.get_meta("building_id")),4)
 				var patch := node.get_node_or_null("RoofRepairPatch") as MeshInstance3D
 				check((patch!=null)==(expected!=0),"deterministic patch selection")

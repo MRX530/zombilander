@@ -67,6 +67,8 @@ static func decorate(chunk: Node3D,cell: Vector2i,field,roads) -> void:
 			emit(st,r.position+b,Vector2.from_angle(TAU*float(i+1)/SIDES),origin,field,r.kind)
 	var node := MeshInstance3D.new()
 	node.name = "LocalizedStreetDecay"
+	# The pilot uses integrated road wear instead of raised oval decals.
+	if cell in [Vector2i(-1,0),Vector2i(0,0)]: node.visible=false
 	node.mesh = st.commit()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)

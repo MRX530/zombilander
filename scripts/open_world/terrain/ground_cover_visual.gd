@@ -68,23 +68,31 @@ static func make_litter() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 19562
-	for i in range(4):
-		var c = Vector3(rng.randf_range(-0.45,0.45),0.02,rng.randf_range(-0.45,0.45))
-		var radius: float = rng.randf_range(0.065,0.16)
-		var tip: Vector3 = c+Vector3(0.02,radius*0.7,-0.01)
-		for j in range(5):
-			var a: float = j*TAU/5.0
-			var b: float = (j+1)*TAU/5.0
-			var tint: Color = Color("#777b72").darkened(float(j%3)*0.12)
-			triangle(st,c+Vector3(cos(a),0,sin(a))*radius,c+Vector3(cos(b),0,sin(b))*radius,tip,tint,tint.lightened(0.16))
-	for i in range(12):
-		var c = Vector3(rng.randf_range(-0.65,0.65),0.018,rng.randf_range(-0.65,0.65))
-		var d = Vector3(cos(i*2.39),0,sin(i*2.39))*rng.randf_range(0.06,0.14)
-		var side = Vector3(-d.z,0,d.x)*0.36
+	# Compact irregular weathered pebbles, anchored within a 0.3m footprint.
+	for i in range(3):
+		var c := Vector3(rng.randf_range(-0.15,0.15),-0.012,rng.randf_range(-0.15,0.15))
+		var radius: float = rng.randf_range(0.038,0.10)
+		var ring: Array[Vector3] = []
+		for j in range(9):
+			var a: float = j*TAU/9.0
+			ring.append(Vector3(cos(a)*radius*rng.randf_range(0.75,1.20),0,sin(a)*radius*rng.randf_range(0.75,1.20)))
+		for j in range(9):
+			var a: Vector3 = ring[j]
+			var b: Vector3 = ring[(j+1)%9]
+			var m: Vector3 = a*0.84+Vector3.UP*radius*0.35
+			var n: Vector3 = b*0.84+Vector3.UP*radius*0.35
+			var top: Vector3 = c+Vector3(0.015,radius*0.62,-0.009)
+			var tint: Color = Color("#858274").lerp(Color("#615e53"),rng.randf()*0.55)
+			triangle(st,c+a,c+b,c+n,tint,tint)
+			triangle(st,c+a,c+n,c+m,tint,tint.lightened(0.04))
+			triangle(st,c+m,c+n,top,tint,tint.lightened(0.08))
+	for i in range(9):
+		var c := Vector3(rng.randf_range(-0.18,0.18),0.0,rng.randf_range(-0.18,0.18))
+		var d := Vector3(cos(i*2.39),0,sin(i*2.39))*rng.randf_range(0.025,0.055)
+		var side := Vector3(-d.z,0,d.x)*0.42
 		var tint: Color = [Color("#92754b"),Color("#b69b64"),Color("#62563c")][i%3]
-		triangle(st,c-d,c+side,c+d,tint,tint.lightened(0.12))
-		triangle(st,c-d,c+d,c-side,tint,tint.darkened(0.14))
-	triangle(st,Vector3(-0.50,0.03,-0.16),Vector3(0.40,0.025,0.19),Vector3(0.43,0.055,0.12),Color("#514636"),Color("#76634c"))
+		triangle(st,c-d,c+side,c+d,tint,tint.lightened(0.08))
+		triangle(st,c-d,c+d,c-side,tint,tint.darkened(0.12))
 	st.generate_normals()
 	return st.commit()
 
@@ -93,9 +101,22 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	Nature.prepare()
 	set_meta("ground_cover",true)
 	set_meta("imported_nature",Nature.complete())
-	for kind in ["grass","shrubs","flowers"]:
-		var records: Array = layout[kind]
-		var mesh: Mesh = shared_grass if kind=="grass" else (shared_shrub if kind=="shrubs" else shared_flowers)
+	var pilot_bananas: bool=false
+	for record in layout.shrubs:
+		if record.get("pilot_banana",false): pilot_bananas=true; break
+	for kind in ["grass","shrubs","shrubs1","shrubs2","flowers"]:
+		var records: Array = []
+		var mesh: Mesh
+		var banana_batch: bool=pilot_bananas and kind=="shrubs2"
+		if kind.begins_with("shrubs"):
+			var variant: int = 0 if kind=="shrubs" else int(kind.right(1))
+			for record in layout.shrubs:
+				var slot: int=2 if record.get("pilot_banana",false) else posmod(hash(record.position),2 if pilot_bananas else 3)
+				if slot==variant: records.append(record)
+			mesh = Art.mesh_for("banana" if banana_batch else ("shrub" if variant==0 else "shrub"+str(variant)))
+		else:
+			records = layout[kind]
+			mesh = shared_grass if kind=="grass" else shared_flowers
 		var mm = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -110,6 +131,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 				var spread: float = clampf(float(record.scale),0.24,1.10)
 				size = Vector3(spread,clampf(float(record.scale),0.24,1.12)*float(record.get("height_scale",0.55 if record.get("roadside",false) else 0.85)),spread)
 				mm.set_instance_custom_data(i,Color((float(record.get("species",0))+0.5)/3.0,float(record.get("variation",fposmod(float(record.angle),1.0))),0.0,1.0))
+			if banana_batch: size *= 0.88
 			var pos := Vector3(local.x,float(record.ground)-(0.015 if kind=="grass" else 0.08),local.y)
 			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
 			mm.set_instance_transform(i,Transform3D(basis,pos))
@@ -118,7 +140,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 		batch.name = kind.capitalize()
 		batch.multimesh = mm
 		batch.material_override = Grass.grass_material() if kind=="grass" else (foliage_material if kind=="flowers" else null)
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind=="shrubs" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind.begins_with("shrubs") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(batch)
 		batches[kind] = batch
 	# Use existing cover positions to avoid roads/entrances and new collision IDs.
@@ -131,7 +153,10 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 		var record: Dictionary = grass[i*60]
 		var local: Vector2 = record.position-Vector2(cell)*Grid.CHUNK_SIZE
 		var scale_value: float = clampf(float(record.scale),0.75,1.25)
-		litter.set_instance_transform(i,Transform3D(Basis(Vector3.UP,float(record.angle)).scaled(Vector3.ONE*scale_value),Vector3(local.x,float(record.ground)+0.015,local.y)))
+		var normal: Vector3 = record.get("litter_normal",Vector3.UP)
+		var align := Basis(Quaternion(Vector3.UP,normal))
+		var basis: Basis = align*Basis(Vector3.UP,float(record.angle))*Basis.from_scale(Vector3.ONE*scale_value)
+		litter.set_instance_transform(i,Transform3D(basis,Vector3(local.x,float(record.ground)-0.014,local.y)))
 	var litter_batch = MultiMeshInstance3D.new()
 	litter_batch.name = "GroundLitter"
 	litter_batch.multimesh = litter
@@ -140,9 +165,7 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 	add_child(litter_batch)
 	batches["litter"] = litter_batch
 	# Sparse authored accent plants: sample existing deterministic points.
-	add_accent("wispy", "Grass_Wispy_Short",grass,240,0.42,cell)
 	add_accent("ferns", "Fern_1",grass,180,0.66,cell)
-	add_accent("rocks", "Rock_Medium_1",grass,280,0.65,cell)
 
 func add_accent(key: String,asset: String,records: Array,stride: int,scale_value: float,cell: Vector2i) -> void:
 	var mesh: ArrayMesh = Scene14.mesh_for("fern_02") if asset=="Fern_1" else null
@@ -174,10 +197,10 @@ func set_detail(tier: int,fraction: float = 1.0) -> void:
 		var count: int = batch.multimesh.instance_count
 		var visible_count: int = count
 		if tier==1:
-			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind=="shrubs" else ceili(count*0.60))
+			visible_count = 0 if kind in ["flowers","wispy","ferns"] else (count if kind.begins_with("shrubs") else ceili(count*0.60))
 		elif tier>=2:
-			visible_count = floori(float(count)*0.35) if kind=="shrubs" else 0
+			visible_count = floori(float(count)*0.35) if kind.begins_with("shrubs") else 0
 		visible_count = mini(count,ceili(visible_count*clampf(fraction,0.0,1.0)))
 		batch.multimesh.visible_instance_count = visible_count
 		batch.visible = visible_count>0
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==0 and kind=="shrubs" and fraction>=0.95 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==0 and kind.begins_with("shrubs") and fraction>=0.95 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

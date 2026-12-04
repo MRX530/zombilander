@@ -19,6 +19,7 @@ const Touch = preload("res://scripts/open_world/exploration_touch.gd")
 const ScreenInput = preload("res://scripts/open_world/exploration_input.gd")
 const Visual = preload("res://scripts/character_visual.gd")
 const Ambient = preload("res://scripts/open_world/environment/ambient_world.gd")
+const TropicalPilot = preload("res://scripts/open_world/terrain/tropical_pilot.gd")
 const Conditions = preload("res://scripts/open_world/environment/ambient_conditions.gd")
 var ambience: Ambient
 const VisualFX = preload("res://scripts/open_world/environment/visual_fx.gd")
@@ -389,7 +390,7 @@ func select_quality(value: int) -> void:
 
 func apply_quality() -> void:
 	presenter.set_quality(quality.level,quality.automatic and not OS.has_feature("mobile"))
-	TerrainVisual.biome_material().set_shader_parameter("surface_relief",quality.level>Quality.Level.LOW)
+	TerrainVisual.update_surface_parameter("surface_relief",quality.level>Quality.Level.LOW)
 	ambience.set_quality(quality.particle_fraction())
 	visual_fx.set_quality(quality.particle_fraction())
 	var mobile: bool = OS.has_feature("mobile")
@@ -1406,7 +1407,8 @@ func update_view(snap: bool = true) -> void:
 	var hour: float = global_sim.clock.hour()
 	var weather: Vector3 = Conditions.weather_transition(world_seed,global_sim.clock.seconds)
 	Conditions.apply_exterior(environment,sun,hour,int(weather.y),int(weather.x),weather.z)
-	TerrainVisual.biome_material().set_shader_parameter("wetness",lerpf(Conditions.wetness(int(weather.x)),Conditions.wetness(int(weather.y)),weather.z))
+	TropicalPilot.update_lamps(get_tree(),hour)
+	TerrainVisual.update_surface_parameter("wetness",lerpf(Conditions.wetness(int(weather.x)),Conditions.wetness(int(weather.y)),weather.z))
 	hud_clock = 0.0
 	presenter.sync_incidents(global_sim.incidents.records)
 	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
