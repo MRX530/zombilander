@@ -3,6 +3,7 @@ const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd
 const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
+const Stories = preload("res://scripts/open_world/terrain/evacuation_stories.gd")
 const StreetDecay = preload("res://scripts/open_world/terrain/street_decay.gd")
 const StreetWear = preload("res://scripts/open_world/terrain/street_wear.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -101,6 +102,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 				if lot.id==child.get_meta("building_id"): ReferenceBlock.architecture(child,lot); break
 		chunk.set_meta("scene15_courts",courts)
 		chunk.set_meta("scene15_walls",walls)
+	Stories.decorate(chunk,cell,data,field,roads)
 
 ## Non-harvestable town trees, with the same physical and navigation bounds.
 static func tree_layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
