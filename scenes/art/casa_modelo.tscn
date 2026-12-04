@@ -1,0 +1,105 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/house_model/casa_modelo.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/house_model/tree_hero.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/realistic_cc0/painted_wooden_chair_02/model.gltf" id="3"]
+[ext_resource type="PackedScene" path="res://assets/models/scene14_cc0/fern_02/model.gltf" id="4"]
+[ext_resource type="PackedScene" path="res://assets/models/scene14_cc0/old_tyre/model.gltf" id="5"]
+[sub_resource type="BoxShape3D" id="PostShape"]
+size = Vector3(0.21, 3.1, 0.21)
+[sub_resource type="BoxShape3D" id="ChairShape"]
+size = Vector3(0.48, 0.78, 0.48)
+[sub_resource type="CylinderShape3D" id="TreeShape"]
+radius = 0.24
+height = 2.1
+[sub_resource type="StandardMaterial3D" id="FootingMaterial"]
+albedo_color = Color(0.38, 0.39, 0.34, 1)
+roughness = 1.0
+[sub_resource type="BoxMesh" id="FootingMesh"]
+material = SubResource("FootingMaterial")
+size = Vector3(0.32, 1, 0.32)
+[sub_resource type="StandardMaterial3D" id="LensMaterial"]
+albedo_color = Color(0.66, 0.57, 0.38, 1)
+emission_enabled = true
+emission = Color(0.9, 0.65, 0.32, 1)
+emission_energy_multiplier = 0.0
+resource_local_to_scene = true
+[sub_resource type="BoxMesh" id="LensMesh"]
+material = SubResource("LensMaterial")
+size = Vector3(0.145, 0.055, 0.085)
+
+[node name="CasaModelo" type="Node3D"]
+
+[node name="Architecture" parent="." instance=ExtResource("1")]
+
+[node name="TreeAnchor" type="Node3D" parent="."]
+position = Vector3(3.95, 0, -3.18)
+metadata/grounded = true
+[node name="Tree" parent="TreeAnchor" instance=ExtResource("2")]
+rotation = Vector3(0, 0.32, 0)
+[node name="TrunkBody" type="StaticBody3D" parent="TreeAnchor"]
+[node name="TrunkCollision" type="CollisionShape3D" parent="TreeAnchor/TrunkBody"]
+position = Vector3(0, 1.05, 0)
+shape = SubResource("TreeShape")
+
+[node name="ChairAnchor" type="Node3D" parent="."]
+position = Vector3(-4.52, 0, -0.65)
+metadata/grounded = true
+[node name="Chair" parent="ChairAnchor" instance=ExtResource("3")]
+rotation = Vector3(0, -0.42, 0)
+scale = Vector3(0.73, 0.73, 0.73)
+[node name="ChairBody" type="StaticBody3D" parent="ChairAnchor"]
+[node name="ChairCollision" type="CollisionShape3D" parent="ChairAnchor/ChairBody"]
+position = Vector3(0, 0.39, 0)
+shape = SubResource("ChairShape")
+
+[node name="FernRear" type="Node3D" parent="."]
+position = Vector3(3.63, 0, -3.86)
+metadata/grounded = true
+[node name="Fern" parent="FernRear" instance=ExtResource("4")]
+position = Vector3(-0.16, 0.02, -0.22)
+rotation = Vector3(0, 0.36, 0)
+scale = Vector3(0.62, 0.62, 0.62)
+
+[node name="FernCorner" type="Node3D" parent="."]
+position = Vector3(-2.37, 0, -4.55)
+metadata/grounded = true
+[node name="Fern" parent="FernCorner" instance=ExtResource("4")]
+position = Vector3(-0.22, 0.02, -0.13)
+rotation = Vector3(0, 1.5, 0)
+scale = Vector3(0.48, 0.48, 0.48)
+
+[node name="TyreAnchor" type="Node3D" parent="."]
+position = Vector3(2.31, 0, -4.68)
+metadata/grounded = true
+[node name="Tyre" parent="TyreAnchor" instance=ExtResource("5")]
+position = Vector3(0, 0.09, 0)
+rotation = Vector3(1.570796, 0, 0.22)
+
+[node name="PostLeft" type="StaticBody3D" parent="."]
+position = Vector3(-4.12, 0, -1.65)
+[node name="Column" type="CollisionShape3D" parent="PostLeft"]
+position = Vector3(0, 0.35, 0)
+shape = SubResource("PostShape")
+[node name="Footing" type="MeshInstance3D" parent="PostLeft"]
+mesh = SubResource("FootingMesh")
+
+[node name="PostRight" type="StaticBody3D" parent="."]
+position = Vector3(-4.12, 0, 1.65)
+[node name="Column" type="CollisionShape3D" parent="PostRight"]
+position = Vector3(0, 0.35, 0)
+shape = SubResource("PostShape")
+[node name="Footing" type="MeshInstance3D" parent="PostRight"]
+mesh = SubResource("FootingMesh")
+
+[node name="RearLens" type="MeshInstance3D" parent="."]
+position = Vector3(-0.72, 2.194, -4.239)
+mesh = SubResource("LensMesh")
+[node name="RearLamp" type="OmniLight3D" parent="."]
+position = Vector3(-0.72, 2.1, -4.34)
+light_color = Color(0.88, 0.73, 0.55, 1)
+light_energy = 1.25
+omni_range = 4.5
+omni_attenuation = 1.1
+shadow_enabled = false
+visible = false

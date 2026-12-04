@@ -12,6 +12,7 @@ const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd"
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
+const HouseModel = preload("res://scripts/open_world/terrain/house_model.gd")
 const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const GrassCoverage = preload("res://scripts/open_world/terrain/grass_coverage.gd")
@@ -101,7 +102,10 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 		for child in chunk.get_children():
 			if not child.has_meta("building_id"): continue
 			for lot in data.buildings:
-				if lot.id==child.get_meta("building_id"): ReferenceBlock.architecture(child,lot); break
+				if lot.id==child.get_meta("building_id"):
+					ReferenceBlock.architecture(child,lot)
+					HouseModel.replace(child,lot,field)
+					break
 		if cell in [Vector2i(-1,0),Vector2i(0,0)]: ReferenceBlock.wire_service(chunk)
 		chunk.set_meta("scene15_courts",courts)
 		chunk.set_meta("scene15_walls",walls)
