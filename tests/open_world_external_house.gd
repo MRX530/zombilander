@@ -4,6 +4,7 @@ const Presenter=preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Supplies=preload("res://scripts/open_world/survivors/supply_sites.gd")
 const Roads=preload("res://scripts/open_world/generation/road_network.gd")
 const External=preload("res://scripts/open_world/terrain/external_house.gd")
+const Catalog=preload("res://scripts/open_world/generation/external_building_catalog.gd")
 var failures:int=0
 var checks:int=0
 func _initialize()->void:call_deferred("run")
@@ -18,12 +19,15 @@ func find_house(p:Node3D,site:String)->Node3D:
 			if node.get_meta("building_id","")==site:return node
 	return null
 func run()->void:
-	check(ResourceLoader.exists(External.ASSET),"pinned asset imported")
 	var world:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var chosen:Dictionary={}
 	var target:String="vinish_boarded_house"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
+	var path:String=External.ASSET if target=="vinish_boarded_house" else Catalog.asset_path(target)
+	check(ResourceLoader.exists(path),"target asset imported")
+	if not ResourceLoader.exists(path):quit(1);return
+	var expected_slot:int=8 if target=="vinish_boarded_house" else int(Catalog.ITEMS.get(target,{}).get("slot",9))
 	for radius in range(2,33):
 		if not chosen.is_empty():break
 		for x in range(-radius,radius+1):
@@ -34,7 +38,7 @@ func run()->void:
 				for lot in data.get("buildings",[]):
 					if lot.get("external_asset","")!=target:continue
 					check(world.generate(cell).buildings==data.buildings,"deterministic generation")
-					check(lot.id.ends_with(":8" if target=="vinish_boarded_house" else ":9"),"reserved stable ID")
+					check(lot.id.ends_with(":%d" % expected_slot),"reserved stable ID")
 					var rect:=Rect2(lot.position-lot.footprint*0.5,lot.footprint)
 					for other in data.buildings:
 						if other.id!=lot.id:check(not rect.grow(0.35).intersects(Rect2(other.position-other.footprint*0.5,other.footprint)),"clearance")
@@ -66,7 +70,8 @@ func run()->void:
 		check(supplies.entry_nearby(supplies.active[chosen.id].position)==chosen.id,"usable interaction approach")
 		var old:int=supplies.stores[chosen.id].wood
 		check(supplies.take(chosen.id,"wood"),"loot works")
-		p.sync_at(chosen.position+Vector2(160,0),25)
+		var away:Vector2=chosen.position+Vector2(-160 if chosen.position.x>0 else 160,0)
+		p.sync_at(away,25)
 		p.sync_at(chosen.position,25)
 		supplies.sync(world.active,p.presented,194)
 		check(is_instance_valid(find_house(p,chosen.id)),"shell streams back")
@@ -76,7 +81,7 @@ func run()->void:
 	check(restored.restore(saved),"world restore")
 	restored.load_cell(chosen.cell)
 	check(chosen in restored.active[chosen.cell].buildings,"same descriptor after save restore")
-	print("C1_INTEGRATION ",JSON.stringify({"checks":checks,"failures":failures,"site":chosen.id,"position":str(chosen.position)}))
+	print("C1_INTEGRATION ",JSON.stringify({"asset":target,"checks":checks,"failures":failures,"site":chosen.id,"position":str(chosen.position)}))
 	p.queue_free()
 	await process_frame
 	quit(0 if failures==0 else 1)

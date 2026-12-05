@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared measurement contract derived from the actual exterior descriptor.
 ## Local +Z always denotes the facade; the cutaway camera stays canonical.
 const SPEC = preload("res://resources/open_world/scale_v3.tres")
+const ExternalCatalog=preload("res://scripts/open_world/generation/external_building_catalog.gd")
 
 static func describe(data: Dictionary) -> Dictionary:
 	var front: Vector2 = data.facing
@@ -57,8 +58,8 @@ static func describe(data: Dictionary) -> Dictionary:
 	var rise: float = wall_height*0.5 if upper else wall_height
 	if data.get("external_asset","").begins_with("vinish_"):
 		flat=false
-		upper=data.external_asset=="vinish_storefront"
-		wall_height=height*0.84 if upper else minf(height,3.45)
+		upper=data.external_asset=="vinish_storefront" or bool(ExternalCatalog.ITEMS.get(data.external_asset,{}).get("upper",false))
+		wall_height=minf(height*0.84,6.4) if upper else minf(height,3.45)
 		rise=wall_height*0.5 if upper else wall_height
 	if data.get("regional_upper",false):
 		height=5.92

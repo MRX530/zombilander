@@ -1,4 +1,4 @@
-name: M8 C1 external architecture trial
+name: M8 C4 ten-building integration
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -8,7 +8,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -44,7 +44,13 @@ jobs:
           cp assets/models/external_trial/boarded-up-house.glb build/house-review/
           python3 tools/fetch_c2_buildings.py assets/models/external_trial build/house-review/c2-source.json
           cp assets/models/external_trial/*.glb build/house-review/
+      - name: Acquire ten C4 buildings
+        run: |
+          set -euo pipefail
+          python3 tools/fetch_c4_buildings.py assets/models/external_trial build/house-review/c4-source.json | tee build/house-review/c4-source.log
+          cp assets/models/external_trial/*.glb build/house-review/
       - name: Import and validate
+        if: ${{ !cancelled() && (success() || failure()) }}
         run: |
           set -euo pipefail
           mkdir -p build/house-review
@@ -52,7 +58,27 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Ten C4 functional tests and real camera captures
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for asset in vinish_school vinish_hospital vinish_motel vinish_factory vinish_apartments vinish_shack vinish_modern vinish_bungalow vinish_cottage vinish_container; do
+            if timeout 240s godot --headless --path . --script res://tests/open_world_external_house.gd -- --asset="$asset" 2>&1 | tee "build/house-review/$asset-test.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-test.log"; then
+              if timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset="$asset" --output="$PWD/build/house-review/$asset" 2>&1 | tee "build/house-review/$asset-capture.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-capture.log" && test -s "build/house-review/$asset/day.png" && test -s "build/house-review/$asset/night.png"; then
+                echo "C4_PASS $asset" | tee -a build/house-review/c4-results.log
+              else
+                echo "C4_CAPTURE_FAIL $asset" | tee -a build/house-review/c4-results.log
+                failed=1
+              fi
+            else
+              echo "C4_FUNCTION_FAIL $asset" | tee -a build/house-review/c4-results.log
+              failed=1
+            fi
+          done
+          exit "$failed"
       - name: Fuel station open forecourt
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           timeout 240s godot --headless --path . --script res://tests/open_world_fuel_forecourt.gd 2>&1 | tee build/house-review/fuel-test.log

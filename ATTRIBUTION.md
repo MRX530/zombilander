@@ -55,3 +55,15 @@ Verified source SHA-256:
 - **Abandoned Gas Station** — vinish.dev, https://vinish.dev/free-3d-models/abandoned-buildings, CC BY 4.0. Runtime: scale, rotation, independent overhead visibility, mesh-derived simplified pedestrian colliders. SHA-256 to pin after first CI acquisition.
 
 - abandoned-gas-station: `586705cb2478118865f24069ccc2b21fb3f97cc42b6c7ae3ff9fd14ac0985a5e` (verified source SHA-256).
+
+### C4 candidates (CC BY 4.0, vinish.dev)
+- abandoned-school — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- abandoned-hospital — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- abandoned-motel — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- abandoned-factory — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- abandoned-apartment-block — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- collapsed-shack — https://vinish.dev/free-3d-models/abandoned-buildings — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation; original source SHA-256 pending CI acquisition.
+- modern-house — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
+- bungalow — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
+- stone-cottage — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
+- container-home — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.

@@ -228,3 +228,5 @@ Antes de abrir Godot, desde la raíz ejecuta `python tools/fetch_c1_house.py ass
 Para C2: `python tools/fetch_c2_buildings.py assets/models/external_trial build/house-review/c2-source.json` (descargas verificadas y fijadas por SHA-256).
 
 C3: gasolinera abierta (modelo adicional en `fetch_c2_buildings.py`), hash fijado; pendiente de prueba de navegación.
+
+C4: `python tools/fetch_c4_buildings.py assets/models/external_trial build/house-review/c4-source.json` (10 candidatos; primeros hashes pendientes de aprobación).

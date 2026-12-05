@@ -39,7 +39,7 @@ static func attach(parent:Node3D,lot:Dictionary)->bool:
 	model.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	anchor.scale=Vector3.ONE*float(lot.external_scale)
 	anchor.rotation.y=atan2(lot.facing.x,lot.facing.y)
-	if id=="vinish_boarded_house":Finish.weather(model)
+	if id=="vinish_boarded_house" or bool(Catalog.ITEMS.get(id,{}).get("weather",false)):Finish.weather(model)
 	parent.set_meta("external_asset",lot.external_asset)
 	parent.set_meta("external_scale",lot.external_scale)
 	return true

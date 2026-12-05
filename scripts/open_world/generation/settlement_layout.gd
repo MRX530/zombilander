@@ -113,6 +113,7 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 	plan_external_house(result,origin,cell)
 	plan_external_commercial(result,origin,cell)
 	plan_external_fuel(result,origin,cell)
+	plan_external_c4(result,origin,cell)
 	return result
 
 ## Upgrade existing parcels after original deterministic generation. Never
@@ -283,6 +284,24 @@ func plan_external_fuel(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->vo
 	if posmod(hash([world_seed,cell,0xc303]),3)==0:
 		try_external_commercial(lots,origin,cell,"vinish_fuel",true)
 
+## One extra C4 lot at most. The original streams finish first, and a
+## stable hash assigns a preferred model without changing earlier lots.
+func plan_external_c4(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->void:
+	if profile==null or profile.layout_id!=Profile.TOWN_ID or lots.size()>=MAX_BUILDINGS:return
+	if roads.distance_at(origin.x+16.0,origin.y+16.0)>38.0:return
+	# Avoid turning the alpha into an uninterrupted city; independent per-cell roll.
+	if posmod(hash([world_seed,cell,0xc404]),3)==0:return
+	var offset:int=posmod(hash([world_seed,cell,0xc405]),ExternalCatalog.C4_IDS.size())
+	var zone=profile.zone_at(origin+Vector2.ONE*16.0)
+	for i in range(ExternalCatalog.C4_IDS.size()):
+		var id:String=ExternalCatalog.C4_IDS[(offset+i)%ExternalCatalog.C4_IDS.size()]
+		var item:Dictionary=ExternalCatalog.ITEMS[id]
+		if str(item.kind) not in zone.allowed:continue
+		# Cap unsuccessful work: try the first compatible type only, preserving
+		# a fair chance for large structures in their own dedicated cells.
+		try_external_commercial(lots,origin,cell,id,true)
+		return
+
 func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i,asset_id:String,large_plot:bool=false)->bool:
 	var item:Dictionary=ExternalCatalog.ITEMS[asset_id]
 	if profile==null or profile.layout_id!=Profile.TOWN_ID or lots.size()>=MAX_BUILDINGS: return false
@@ -301,7 +320,7 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 	if large_plot:
 		candidates.clear()
 		var offsets:Array[int]=[9,12,16,20,23]
-		if asset_id=="vinish_fuel":offsets.assign([7,9,11,13,15,17,19,21,23,25])
+		if asset_id=="vinish_fuel" or ExternalCatalog.C4_IDS.has(asset_id):offsets.assign([7,9,11,13,15,17,19,21,23,25])
 		for x in offsets:
 			for z in offsets:
 				candidates.append(Vector2(x,z))
@@ -339,8 +358,8 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 			# Same normal parcel grading budget; never flatten or raise terrain.
 			var open_fuel:bool=asset_id=="vinish_fuel"
 			if high-low>(0.45 if open_fuel else (0.85 if large_plot else 0.45)): continue
-			var site_slot:int=10 if open_fuel else 9
+			var site_slot:int=int(item.get("slot",10 if open_fuel else 9))
 			var floor:float=low-0.02 if open_fuel else high+0.10
-			lots.append({"id":"building:%d:%d:%d" % [cell.x,cell.y,site_slot],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":floor,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
+			lots.append({"id":"building:%d:%d:%d" % [cell.x,cell.y,site_slot],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":floor,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":15 if ExternalCatalog.C4_IDS.has(asset_id) else 14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
 			return true
 	return false
