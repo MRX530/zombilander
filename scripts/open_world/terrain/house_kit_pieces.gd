@@ -126,6 +126,11 @@ static func wall_run(length:float,h:float,openings:Array)->Dictionary:
   face(g,"wall",u,lower*.5,-.12,w,lower,.24)
   if lower>.45:face(g,"plinth",u,.23,.005,w,.46,.035)
   face(g,"wall",u,(lower+height+h)*.5,-.12,w,h-lower-height,.24)
+  if lower>.45:
+   for row in range(2):
+    for j in range(3-row):
+     var px:float=u-w*.28+j*.19+row*.08
+     face(g,"brick",px,lower-.12-row*.085,.009,.17,.065,.018)
   cursor=right
  face(g,"wall",(cursor+length*.5)*.5,h*.5,-.12,length*.5-cursor,h,.24)
  face(g,"plinth",(cursor+length*.5)*.5,.23,.005,length*.5-cursor,.46,.035)
@@ -149,9 +154,9 @@ static func window(w:float,h:float,kind:String,boarded:bool)->Dictionary:
    for i in range(5):frame(g,"wood",s*w*.25,-h*.5+.12+i*(h-.24)/4,.025,w*.43,.055,.045)
  else:
   if kind=="aluminium_grille":
-   for i in range(6):frame(g,"iron",0,-h*.5+.085+float(i)*(h-.17)/5,-.07,w-.12,.047,.07)
-  for i in range(6):frame(g,"iron",(float(i)/5-.5)*(w-.10),0,.09,.023,h,.031)
-  for s in [-1.0,1.0]:frame(g,"iron",0,s*h*.27,.09,w,.028,.04)
+   for i in range(6):face(g,"iron",0,-h*.5+.085+float(i)*(h-.17)/5,-.07,w-.12,.047,.07)
+  for i in range(6):face(g,"iron",(float(i)/5-.5)*(w-.10),0,.09,.023,h,.031)
+  for s in [-1.0,1.0]:face(g,"iron",0,s*h*.27,.09,w,.028,.04)
  # Small hinge plates and exposed screw heads at structural fixing points.
  for s in [-1.0,1.0]:
   for y in [-h*.33,h*.33]:
@@ -184,9 +189,9 @@ static func roof_fixings(g:Dictionary,a:Vector3,b:Vector3,c:Vector3,d:Vector3)->
  var count:int=maxi(3,ceili(a.distance_to(b)/.65))
  for i in range(count):
   var u:float=(i+.5)/count
-  for t in [.12,.76]:
+  for t in [.12]:
    var p:Vector3=a.lerp(b,u).lerp(d.lerp(c,u),t)+Vector3.UP*.033
-   pin(g,"iron",p,p+Vector3.UP*.018,.017,6)
+   pin(g,"iron",p,p+Vector3.UP*.018,.017,5)
 static func roof(w:float,d:float,h:float,total:float,kind:String)->Dictionary:
  var key:Array=["roof",w,d,h,total,kind]
  if meshes.has(key):return meshes[key]

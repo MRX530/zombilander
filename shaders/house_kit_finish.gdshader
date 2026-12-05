@@ -23,7 +23,10 @@ void fragment(){
  vec3 color=paint.rgb*(.88+grain*.26+weather*.17);
  color=mix(color,color*vec3(.45,.54,.40),damp*.74+runoff*.31);
  if(cement)color=mix(color,color*vec3(.48,.54,.45),roof_damp*.47);
- float worn=smoothstep(.72,.88,weather)*vertical;
- color=mix(color,color*.78+vec3(.055,.035,.018),worn*.42);
+ float flake=noise2(metric*3.1)*.75+noise2(metric*15.0)*.25;
+ float worn=smoothstep(.59,.66,flake)*vertical;
+ color=mix(color,vec3(.27,.245,.205)*(.78+grain*.55),worn*.75);
+ float streak=smoothstep(.56,.76,noise2(vec2(u*7.5,p.y*.65)))*vertical;
+ color*=1.0-streak*.23;
  ALBEDO=color;NORMAL_MAP=texture(detail_normal,metric*.72).rgb;NORMAL_MAP_DEPTH=.28;ROUGHNESS=.93;SPECULAR=.17;
 }
