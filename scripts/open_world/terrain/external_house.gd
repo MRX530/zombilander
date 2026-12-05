@@ -4,6 +4,7 @@ extends RefCounted
 const ASSET="res://assets/models/external_trial/boarded-up-house.glb"
 const Finish=preload("res://scripts/open_world/terrain/external_house_finish.gd")
 const Catalog=preload("res://scripts/open_world/generation/external_building_catalog.gd")
+const Trim=preload("res://scripts/open_world/terrain/foundation_trim.gd")
 static var scenes:Dictionary={}
 static func attach(parent:Node3D,lot:Dictionary)->bool:
 	var id:String=lot.external_asset
@@ -39,6 +40,10 @@ static func attach(parent:Node3D,lot:Dictionary)->bool:
 	model.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	anchor.scale=Vector3.ONE*float(lot.external_scale)
 	anchor.rotation.y=atan2(lot.facing.x,lot.facing.y)
+	# Validate and center against the original source before modifying only
+	# the low concrete component. No position, scale, or collider changes.
+	var trimmed:Dictionary=Trim.apply(model,id)
+	parent.set_meta("foundation_trim",trimmed)
 	if id=="vinish_boarded_house" or bool(Catalog.ITEMS.get(id,{}).get("weather",false)):Finish.weather(model)
 	parent.set_meta("external_asset",lot.external_asset)
 	parent.set_meta("external_scale",lot.external_scale)

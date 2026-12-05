@@ -3,6 +3,8 @@ const World=preload("res://scripts/open_world/chunk_world.gd")
 const Presenter=preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Probe=preload("res://tools/external_site_probe.gd")
 const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
+const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
+const Trim=preload("res://scripts/open_world/terrain/foundation_trim.gd")
 const Builder=preload("res://scripts/open_world/terrain/chunk_mesh.gd")
 const Catalog=preload("res://scripts/open_world/generation/external_building_catalog.gd")
 const Campus=preload("res://scripts/open_world/generation/campus_layout.gd")
@@ -58,6 +60,16 @@ func run()->void:
 		check(is_instance_valid(house) and house.has_node("ExternalFoundation") and house.has_node("ExternalHouse"),"original shell and foundation remain")
 		if not is_instance_valid(house):continue
 		check(is_equal_approx(house.position.y,float(lot.floor_y)),"floor elevation unchanged")
+		var support:Rect2=house.get_meta("foundation_support",Rect2())
+		var wall:Rect2=Foot.local_rect(lot)
+		check(wall.encloses(support) and support.size.x>0.0 and support.size.y>0.0,"foundation entirely inside actual wall footprint")
+		var visual:MeshInstance3D=house.get_node("ExternalFoundation")
+		var visual_rect:=Rect2(Vector2(visual.position.x,visual.position.z)-Vector2(visual.scale.x,visual.scale.z)*0.5,Vector2(visual.scale.x,visual.scale.z))
+		check(visual_rect.is_equal_approx(support),"actual support mesh matches footprint and offset")
+		var trimmed:Dictionary=house.get_meta("foundation_trim",{})
+		if Trim.SLABS.has(target[0]):
+			check(not trimmed.is_empty() and int(trimmed.get("selected",0))>0 and float(trimmed.get("before",0.0))>0.0 and float(trimmed.get("after",1.0))<0.001,"authored slab corrected at source geometry")
+		print("C6_SUPPORT ",JSON.stringify({"asset":target[0],"campus":target[1],"lot_size":str(lot.footprint),"wall_size":str(wall.size),"offset":str(wall.get_center()),"support":str(support),"trim":trimmed}))
 		await physics_frame
 		await physics_frame
 		var before:float=0.0
@@ -70,8 +82,8 @@ func run()->void:
 			for at in [Vector2(rect.position.x-0.15,lerpf(rect.position.y,rect.end.y,u)),Vector2(rect.end.x+0.15,lerpf(rect.position.y,rect.end.y,u)),Vector2(lerpf(rect.position.x,rect.end.x,u),rect.position.y-0.15),Vector2(lerpf(rect.position.x,rect.end.x,u),rect.end.y+0.15)]:
 				var base:float=Grade.base_height(p.field,at)
 				var y:float=Grade.chunk_height(chunk,p.field,at)
-				before+=maxf(0.0,float(lot.floor_y)-base)
-				after+=maxf(0.0,float(lot.floor_y)-y)
+				before+=maxf(0.0,Foot.contact_y(lot)-base)
+				after+=maxf(0.0,Foot.contact_y(lot)-y)
 				samples+=1
 				if y<=base+0.02:continue
 				var local:Vector2=p.origin.to_local(at)

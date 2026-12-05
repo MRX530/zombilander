@@ -1,10 +1,11 @@
-name: M8 C6 foundation contact and terrain grading
+name: M8 C6 R2 wall-aligned foundation geometry
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   review:
     runs-on: ubuntu-latest
@@ -134,6 +135,18 @@ jobs:
             timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
           done
+      - name: Retrieve verified C6 baseline captures
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v4
+        with:
+          name: m8-c1-external-evidence
+          run-id: 47569485512
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/c6-before
+      - name: Pair before and after original game screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/pair_foundation_captures.py build/c6-before build/house-review
       - uses: actions/upload-artifact@v4
         if: always()
         with:

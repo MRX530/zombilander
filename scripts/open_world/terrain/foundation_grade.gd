@@ -5,13 +5,14 @@ extends RefCounted
 const SPACING:float=2.0
 const SUB:int=4
 const STEP:float=0.5
-const REVEAL:float=0.14
+const REVEAL:float=0.04
+const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 const REACH:float=3.6
 const SLOPE:float=0.42
 const MAX_LIFT:float=1.5
 
 static func rect_for(lot:Dictionary)->Rect2:
-	return Rect2(lot.position-lot.footprint*0.5,lot.footprint)
+	return Foot.world_rect(lot)
 
 static func distance_to(rect:Rect2,p:Vector2)->float:
 	return (p-p.clamp(rect.position,rect.end)).length()
@@ -47,10 +48,10 @@ static func height_for(p:Vector2,base:float,origin:Vector2,targets:Array[Diction
 		for other in buildings:
 			if other.id==lot.id:continue
 			# No grading beneath another building or its authored courtyard.
-			limit=minf(limit,maxf(0.0,distance_to(rect_for(other),p)-0.25)*SLOPE)
+			limit=minf(limit,maxf(0.0,distance_to(Rect2(other.position-other.footprint*0.5,other.footprint),p)-0.25)*SLOPE)
 			if other.has("court_rect"):
 				limit=minf(limit,maxf(0.0,distance_to(other.court_rect,p)-0.15)*SLOPE)
-		var rise:float=clampf(float(lot.floor_y)-REVEAL-base,0.0,MAX_LIFT)
+		var rise:float=clampf(Foot.contact_y(lot)-REVEAL-base,0.0,MAX_LIFT)
 		lift=maxf(lift,minf(rise,limit))
 	return base+lift
 

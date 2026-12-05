@@ -7,6 +7,7 @@ const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const RegionalHouses = preload("res://scripts/open_world/terrain/regional_houses.gd")
 const ExternalHouse = preload("res://scripts/open_world/terrain/external_house.gd")
+const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
@@ -115,16 +116,29 @@ func setup(data: Dictionary) -> void:
 	var front: Vector2 = data.facing
 	var depth: float = size.x*0.5 if absf(front.x)>0.5 else size.y*0.5
 	var width: float = size.y if absf(front.x)>0.5 else size.x
-	var base_wall = block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
+	var support:Rect2=Foot.support_rect(data)
+	var center:Vector2=support.get_center()
+	var base_wall = block(Vector3(center.x,-foundation*0.5,center.y),Vector3(support.size.x,foundation,support.size.y),Color("#565a54"))
+	base_wall.set_meta("wall_support",support)
 	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
 	if brick!=null: base_wall.material_override = brick
 	if data.has("external_asset") and ExternalHouse.attach(self,data):
 		# Keep support geometry, but any exposed contact reads as compacted
 		# earth/aged stone, not a conspicuous brick podium.
 		base_wall.name="ExternalFoundation"
+		# Full GLB envelope is still used for legacy gameplay collisions,
+		# not for visible support. For an open forecourt only the kiosk
+		# needs support; the authored pavement stays a separate surface.
+		set_meta("foundation_support",support)
 		var earth:StandardMaterial3D=Photo.architecture("ground",Color("#80776a"),2.0)
 		base_wall.material_override=earth if earth!=null else Surfaces.material("soil",Color("#817760"))
 		return
+	# Missing source fallback must support its procedural wall footprint.
+	if data.has("external_asset"):
+		base_wall.position.x=0.0
+		base_wall.position.z=0.0
+		base_wall.scale.x=maxf(0.01,size.x-2.0*Foot.INSET)
+		base_wall.scale.z=maxf(0.01,size.y-2.0*Foot.INSET)
 	if data.kind=="house":
 		RegionalHouses.build(self,data)
 		add_yard_story(size,front,style)

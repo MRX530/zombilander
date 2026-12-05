@@ -18,6 +18,7 @@ const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual
 const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
 const CampusPaths=preload("res://scripts/open_world/terrain/campus_paths.gd")
 const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
+const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
@@ -443,7 +444,12 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 		assembly.set_meta("building_id",descriptor.id)
 		var foundation: float = descriptor.floor_y-descriptor.foundation_y
 		var size: Vector3 = SCALE.dimensions(descriptor.kind,descriptor.variant)
-		assembly.block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.z),Color("#776c58"),true)
+		# Retain the previous physical foundation exactly. Its visible
+		# pieces are inset beneath the actual wall union, not the lot.
+		assembly.solid(Vector3(size.x,foundation,size.z),Vector3(0,-foundation*0.5,0))
+		for rect in Foot.assembly_rects(descriptor.kind,size):
+			var center:Vector2=rect.get_center()
+			assembly.block(Vector3(center.x,-foundation*0.5,center.y),Vector3(rect.size.x,foundation,rect.size.y),Color("#776c58"),false)
 		assembly.apply_world_finish()
 		if descriptor.kind in ["house","shop","warehouse","church","clinic","school"]:
 			var detail = ArchitectureDetail.new()
