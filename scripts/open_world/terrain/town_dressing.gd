@@ -13,6 +13,7 @@ const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Heights = preload("res://scripts/open_world/terrain/height_field.gd")
 const MaterialLibrary = preload("res://scripts/open_world/terrain/building_visual.gd")
 const HouseModel = preload("res://scripts/open_world/terrain/house_model.gd")
+const HouseKitB = preload("res://scripts/open_world/terrain/house_kit_preview.gd")
 const TileModel = preload("res://scripts/open_world/terrain/house_tile_variant.gd")
 const TwoStorey = preload("res://scripts/open_world/terrain/house_two_storey_preview.gd")
 const ReferenceBlock = preload("res://scripts/open_world/terrain/scene15_block.gd")
@@ -130,6 +131,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 						HouseModel.apply_court_contacts(court_material,child,lot)
 					if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
 						TwoStorey.mount(child)
+					HouseKitB.mount(child,lot,data.buildings,field,roads)
 					break
 		if cell in [Vector2i(-1,0),Vector2i(0,0)]: ReferenceBlock.wire_service(chunk)
 		chunk.set_meta("scene15_courts",courts)

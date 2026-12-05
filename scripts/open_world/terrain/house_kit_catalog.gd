@@ -58,3 +58,10 @@ static func recipes(seed_value:int,lots:Array,overrides:Dictionary={},gallery_al
   chosen["objects"]=[["buckets"],["chairs"],["rubble"],["plants"]][posmod(hash([seed_value,lot.id,4]),4)]
   result[lot.id]=chosen
  return result
+
+## Phase B only: explicit three-lot preview, not a town-wide deployment.
+const PREVIEW={
+ "building:-2:0:3":{"body":0,"roof":"gable_zinc","front":"plain","door":"wood","windows":"wood","paint":"terracotta","wear":"humidity","objects":[]},
+ "building:-2:0:2":{"body":1,"roof":"mono_zinc","front":"gallery","door":"metal","windows":"aluminium_grille","paint":"blue_grey","wear":"zinc_rust","objects":[]},
+ "building:-1:0:1":{"body":1,"roof":"slab","front":"grille","door":"reinforced","windows":"grille","paint":"cream","wear":"cracks","objects":[]}
+}
