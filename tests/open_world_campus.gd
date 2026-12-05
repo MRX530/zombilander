@@ -39,7 +39,11 @@ func run()->void:
 			if pair[0].campus_reserved_first:reserved_blocks+=1
 			else:preserved_blocks+=1
 			if not campuses.has(key):campuses[key]=pair
-	print("C5_SCAN ",JSON.stringify({"types":campuses.keys(),"counts":counts,"reserved_blocks":reserved_blocks,"preserved_r1_blocks":preserved_blocks,"elapsed_ms":Time.get_ticks_msec()-started}))
+	var residential:int=int(counts.get("vinish_apartments",0))
+	var institutional:int=reserved_blocks+preserved_blocks-residential
+	check(residential>0,"at least one apartment complex")
+	check(residential<=institutional,"apartments do not exceed all other complex types combined")
+	print("C5_SCAN ",JSON.stringify({"types":campuses.keys(),"counts":counts,"residential":residential,"other_complexes":institutional,"reserved_blocks":reserved_blocks,"preserved_r1_blocks":preserved_blocks,"elapsed_ms":Time.get_ticks_msec()-started}))
 	var p:=Presenter.new()
 	root.add_child(p)
 	p.setup(world)

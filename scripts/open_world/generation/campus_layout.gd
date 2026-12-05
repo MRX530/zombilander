@@ -24,9 +24,16 @@ static func module_for(layout,cell:Vector2i,base:Array[Dictionary])->Dictionary:
 ## search fails, reserve the campus footprint before allocating conflicting
 ## generic parcels. External C1-C4 lots are never displaced.
 static func plan(layout,anchor:Vector2i,records:Dictionary={})->Array[Dictionary]:
-	var original:Array[Dictionary]=search(layout,anchor,records,false)
-	if not original.is_empty():return original
-	return search(layout,anchor,records,true)
+	var chosen:Array[Dictionary]=search(layout,anchor,records,false)
+	if chosen.is_empty():chosen=search(layout,anchor,records,true)
+	# Thin residential complexes AFTER choosing a site. Never change the
+	# geometry, identity or position of a retained campus, or replace an
+	# institutional campus. Rejected residential blocks restore base lots.
+	if not chosen.is_empty() and chosen[0].external_asset=="vinish_apartments":
+		if posmod(hash([layout.world_seed,anchor,0xc505]),5)!=0:
+			var empty:Array[Dictionary]=[]
+			return empty
+	return chosen
 
 static func search(layout,anchor:Vector2i,records:Dictionary,reserve_first:bool)->Array[Dictionary]:
 	var empty:Array[Dictionary]=[]
