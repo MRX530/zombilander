@@ -103,6 +103,32 @@ static func add_post(home:Node3D,shell:Node3D,lot:Dictionary,field,p:Dictionary,
  var trim:=MeshInstance3D.new();trim.mesh=groups["trim"].commit();trim.material_override=Lib.mat("trim","cream");body.add_child(trim)
  HouseModel.register_solid(home,lot,Vector3(x,0,z),Vector2(.24,.24))
  return 12+count_triangles(trim.mesh)
+# Ground-conforming visual-only narrow contact strips, never across the doorway.
+static func contact_skirt(home:Node3D,shell:Node3D,lot:Dictionary,all:Array,field,roads,p:Dictionary)->int:
+ var g:Dictionary={}
+ var st:=Lib.batch(g,"soil")
+ var strips:int=0
+ for side in range(4):
+  var yaw:float=side*PI*.5
+  var basis:=Basis(Vector3.UP,yaw)
+  var span:float=p.width if side%2==0 else p.depth
+  var edge:float=(p.depth if side%2==0 else p.width)*.5
+  var count:int=ceili(span/.40)
+  for i in range(count):
+   var x:float=-span*.5+(i+.5)*span/count
+   if side==0 and absf(x)<p.door.x*.5+.35:continue
+   var center:Vector3=basis*Vector3(x,0,edge+.16)
+   if not safe(lot,all,roads,home.get_parent(),world_rect(lot,Vector2(center.x,center.z),Vector2(.22,.22))):continue
+   var pts:Array[Vector3]=[]
+   for offset in [Vector2(-span/count*.5,0),Vector2(span/count*.5,0),Vector2(span/count*.5,.26),Vector2(-span/count*.5,.26)]:
+    var v:Vector3=basis*Vector3(x+offset.x,0,edge+.02+offset.y)
+    v.y=HouseModel.ground(home,lot,field,v)+.018
+    pts.append(v)
+   Lib.quad(st,pts[0],pts[1],pts[2],pts[3],Vector3.UP)
+   strips+=1
+ if strips==0:return 0
+ var n:=MeshInstance3D.new();n.name="TerrainContact";n.mesh=st.commit();n.material_override=Lib.mat("soil","cream");shell.add_child(n)
+ return count_triangles(n.mesh)
 static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
  if not active() or field.world_seed!=194 or not Catalog.PREVIEW.has(lot.id) or home.has_node("HouseKitB"):return false
  if not Catalog.eligible(lot):return false
@@ -119,7 +145,9 @@ static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
  # Hide old graphics only, not their structural collision, door or foundation.
  for child in home.get_children():
   if not child is Node3D or child is CollisionObject3D:continue
-  if child is MeshInstance3D and child.position.y<0.0:continue
+  if child is MeshInstance3D and child.position.y<0.0:
+   child.material_override=Lib.mat("plinth",recipe.paint)
+   continue
   child.hide()
  home.set_meta("authored_house_model",true)
  var shell:=Node3D.new();shell.name="HouseKitB";home.add_child(shell)
@@ -129,13 +157,14 @@ static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
   var n:=MeshInstance3D.new();n.name="Kit_"+role;n.mesh=mesh;n.material_override=Lib.mat(role,recipe.paint);shell.add_child(n)
   total+=count_triangles(mesh)
  if recipe.roof=="slab":
-  var tank:Mesh=Lib.tank()
-  if tank!=null:
-   var item:=MeshInstance3D.new();item.name="ApprovedTinaco";item.mesh=tank
-   item.position=Vector3(1.78-p.width*.24,p.wall_height+.32-3.06,2.62-p.depth*.26)
-   item.material_override=Lib.mat("tank",recipe.paint);shell.add_child(item);total+=count_triangles(tank)
+  var tank:Dictionary=Lib.tank_closed()
+  for role in tank:
+   var item:=MeshInstance3D.new();item.name="ClosedTinaco_"+role;item.mesh=tank[role]
+   item.position=Vector3(-p.width*.24,p.wall_height+.32,-p.depth*.26)
+   item.material_override=Lib.mat(role,recipe.paint);shell.add_child(item);total+=count_triangles(item.mesh)
  if recipe.front=="gallery":
   for s in [-1.0,1.0]:total+=add_post(home,shell,lot,field,p,depth,s)
+ total+=contact_skirt(home,shell,lot,all,field,roads,p)
  shell.set_meta("recipe",recipe)
  shell.set_meta("triangles",total)
  shell.set_meta("gallery_depth",depth)

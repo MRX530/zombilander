@@ -7,6 +7,9 @@ const Roofs=preload("res://scripts/open_world/terrain/residential_roofs.gd")
 static var meshes:Dictionary={}
 static var finishes:Dictionary={}
 static var tank_mesh:Mesh
+const KitMetal=preload("res://shaders/house_kit_metal.gdshader")
+static func zinc_finish(tint:Color)->ShaderMaterial:
+ var m:=ShaderMaterial.new();m.shader=KitMetal;m.set_shader_parameter("paint",tint);m.set_shader_parameter("weathering",Photo.architecture_texture("metal","albedo"));return m
 const FinishShader=preload("res://shaders/house_kit_finish.gdshader")
 static func mineral(role:String,tint:Color,photo:String,normal:String)->ShaderMaterial:
  var m:=ShaderMaterial.new();m.shader=FinishShader
@@ -21,11 +24,12 @@ static func mat(role:String,paint:String)->Material:
   "trim":m=mineral(role,Color("#a9a28e"),"cream","wall_normal")
   "plinth":m=mineral(role,Color("#777a68"),"plinth","wall_normal")
   "concrete":m=mineral(role,Color("#858175"),"concrete","concrete_normal")
-  "zinc":m=Roofs.material_for(1)
-  "rust":m=Roofs.material_for(3)
+  "zinc":m=zinc_finish(Color("#93978a"))
+  "rust":m=zinc_finish(Color("#898c87"))
   "iron":m=Photo.architecture("metal",Color("#62675d"),.45)
   "wood":m=Photo.architecture("wood_planks",Color("#8c7960"),.85)
   "brick":m=Photo.architecture("brick",Color("#96785d"),.65)
+  "soil":m=Photo.architecture("concrete",Color("#6f6953"),.65)
   "glass":
    var dark:=StandardMaterial3D.new();dark.albedo_color=Color("#303b39");dark.roughness=.55;m=dark
   _:
@@ -280,6 +284,29 @@ static func front(w:float,h:float,kind:String,depth:float)->Dictionary:
    else:
     box(g,"iron",Vector3(x,canopy_y-.23,depth*.4),Vector3(.07,.08,depth*.85),Basis(Vector3.RIGHT,-.57))
     for j in range(6):face(g,"iron",s*(w*.27)+(j-2.5)*.13,1.45,.20,.021,.95,.035)
+ return finish(key,g)
+# Replace the open imported tank silhouette with a closed, ribbed domestic cistern.
+static func tank_closed()->Dictionary:
+ var key:Array=["closed_tinaco"]
+ if meshes.has(key):return meshes[key]
+ var g:Dictionary={}
+ var st:=batch(g,"tank")
+ var rings:Array=[]
+ for pair in [[0.0,.42],[.07,.48],[.16,.48],[.20,.50],[.25,.48],[.40,.48],[.44,.50],[.49,.48],[.64,.48],[.68,.50],[.73,.48],[.88,.48],[.96,.40],[1.0,.23],[1.04,.23]]:
+  var ring:Array=[]
+  for i in range(24):ring.append(Vector3(cos(TAU*i/24)*pair[1],pair[0],sin(TAU*i/24)*pair[1]))
+  rings.append(ring)
+ for j in range(rings.size()-1):
+  for i in range(24):
+   var a:Vector3=rings[j][i];var b:Vector3=rings[j][(i+1)%24];var c:Vector3=rings[j+1][(i+1)%24];var d:Vector3=rings[j+1][i]
+   var n:Vector3=(c-a).cross(b-a).normalized()
+   if n.dot(Vector3(a.x,0,a.z))<0:n=-n
+   quad(st,a,b,c,d,n)
+ for i in range(24):
+  tri(st,Vector3(0,1.04,0),rings[-1][i],rings[-1][(i+1)%24],Vector3.UP)
+  tri(st,Vector3.ZERO,rings[0][i],rings[0][(i+1)%24],Vector3.DOWN)
+ pin(g,"iron",Vector3(.40,.13,0),Vector3(.62,.13,0),.035,10)
+ pin(g,"iron",Vector3(.62,.13,0),Vector3(.62,.01,0),.035,10)
  return finish(key,g)
 static func tank()->Mesh:
  if tank_mesh!=null:return tank_mesh

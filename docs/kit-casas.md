@@ -25,3 +25,6 @@ Target requested by user: at least 8,000 useful building triangles per house; te
 
 ### B — correction 2
 R1 measured 15,552 / 18,920 / 17,300 triangles; failed the 18,000 ceiling on gallery. Eight kit views inspected: clean repetitive walls, uniform roof finish, bare surroundings and weak visible abandonment relative to approved green house; not approved. R2 reduces tiny grille bevels and redundant roof fasteners, adds localized masonry below sills and stronger irregular paint loss/runoff. No test threshold or collision change. Further yard and roof work remains subject to actual captures.
+
+### B — correction 3
+R2 passed 32/32 phase B checks, 12,960 / 13,296 / 17,052 triangles. All eight actual views reviewed again: high contrast repeated wall damage, plain zinc, open-looking tank, exposed plinths and bare ground. R3 uses closed ribbed cistern with pipe, kit-only metric corrosion and sheet variation, reduced paint loss, textured existing foundation, narrow terrain-conforming contact strips with parcel/road/solid checks. No new physical obstacles, no changes to approved green house or global roof shader. Await new captures and full regression before approval.

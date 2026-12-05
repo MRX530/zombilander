@@ -21,11 +21,11 @@ void fragment(){
  float runoff=smoothstep(.54,.85,noise2(vec2(u*3.8,p.y*.55)))*smoothstep(1.55,2.5,p.y)*vertical;
  float roof_damp=smoothstep(.48,.83,noise2(p.xz*.85))*(1.0-vertical);
  vec3 color=paint.rgb*(.88+grain*.26+weather*.17);
- color=mix(color,color*vec3(.45,.54,.40),damp*.74+runoff*.31);
+ color=mix(color,color*vec3(.45,.54,.40),damp*.66+runoff*.22);
  if(cement)color=mix(color,color*vec3(.48,.54,.45),roof_damp*.47);
  float flake=noise2(metric*3.1)*.75+noise2(metric*15.0)*.25;
- float worn=smoothstep(.59,.66,flake)*vertical;
- color=mix(color,vec3(.27,.245,.205)*(.78+grain*.55),worn*.75);
+ float worn=smoothstep(.67,.81,flake)*vertical;
+ color=mix(color,vec3(.27,.245,.205)*(.78+grain*.55),worn*.42);
  float streak=smoothstep(.56,.76,noise2(vec2(u*7.5,p.y*.65)))*vertical;
  color*=1.0-streak*.23;
  ALBEDO=color;NORMAL_MAP=texture(detail_normal,metric*.72).rgb;NORMAL_MAP_DEPTH=.28;ROUGHNESS=.93;SPECULAR=.17;
