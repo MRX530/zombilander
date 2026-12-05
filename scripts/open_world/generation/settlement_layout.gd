@@ -261,14 +261,21 @@ func plan_external_house(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->v
 ## C2 adds a commercial lot only where C1 did not reserve a plot.
 func plan_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->void:
 	if profile==null or profile.layout_id!=Profile.TOWN_ID:return
+	var has_house:bool=false
 	for lot in lots:
-		if lot.has("external_asset"):return
-	var offset:int=posmod(hash([world_seed,cell,0xc202]),ExternalCatalog.IDS.size())
-	for i in range(ExternalCatalog.IDS.size()):
-		var asset_id:String=ExternalCatalog.IDS[(offset+i)%ExternalCatalog.IDS.size()]
-		if try_external_commercial(lots,origin,cell,asset_id):return
+		if lot.has("external_asset"):has_house=true
+	# Preserve all R1 commercial placements, including their original site IDs.
+	if not has_house:
+		var offset:int=posmod(hash([world_seed,cell,0xc202]),ExternalCatalog.IDS.size())
+		for i in range(ExternalCatalog.IDS.size()):
+			var asset_id:String=ExternalCatalog.IDS[(offset+i)%ExternalCatalog.IDS.size()]
+			if try_external_commercial(lots,origin,cell,asset_id):return
+	# Larger industrial shells need interior-of-chunk plots, rather than only
+	# the narrow residential lot grid. A C1 house may coexist if clear.
+	if posmod(hash([world_seed,cell,0xc203]),3)==0:
+		try_external_commercial(lots,origin,cell,"vinish_warehouse",true)
 
-func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i,asset_id:String)->bool:
+func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i,asset_id:String,large_plot:bool=false)->bool:
 	var item:Dictionary=ExternalCatalog.ITEMS[asset_id]
 	if profile==null or profile.layout_id!=Profile.TOWN_ID or lots.size()>=MAX_BUILDINGS: return false
 	if roads.distance_at(origin.x+16.0,origin.y+16.0)>38.0: return false
@@ -282,8 +289,14 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 		var approach:Vector2=lot.position+front*(depth*0.5+(extension+1.25)*0.5)
 		claimed.append(Rect2(approach-approach_size*0.5,approach_size))
 		if lot.has("court_rect"): claimed.append(lot.court_rect)
-	for i in range(LOTS.size()):
-		var p:Vector2=origin+LOTS[posmod(i+hash([world_seed,cell,0xc201]),LOTS.size())]
+	var candidates:Array[Vector2]=LOTS.duplicate()
+	if large_plot:
+		candidates.clear()
+		for x in [9,12,16,20,23]:
+			for z in [9,12,16,20,23]:
+				candidates.append(Vector2(x,z))
+	for i in range(candidates.size()):
+		var p:Vector2=origin+candidates[posmod(i+hash([world_seed,cell,0xc201]),candidates.size())]
 		var zone=profile.zone_at(p)
 		if str(item.kind) not in zone.allowed or roads.distance_at(p.x,p.y)>26.0: continue
 		var distances:Vector2=roads.distances_at(p.x,p.y)
@@ -313,7 +326,8 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 					var y:float=heights.height_at(at.x,at.y)
 					low=minf(low,y)
 					high=maxf(high,y)
-			if high-low>0.45: continue
+			# Same normal parcel grading budget; never flatten or raise terrain.
+			if high-low>(0.85 if large_plot else 0.45): continue
 			lots.append({"id":"building:%d:%d:9" % [cell.x,cell.y],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":high+0.10,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
 			return true
 	return false

@@ -26,3 +26,6 @@ Owner accepted R3 at 6.8/10, new minimum 6/10. Outside the pilot, generation all
 C1 accepted functional CI 47551907979: 17 checks, zero failures, ten regressions passed, day/night real screenshots at building:-1:-2:8. Foundation is conspicuous but nonblocking for alpha.
 ## C2 R1 (pending verification)
 Adds diner, storefront and warehouse as one deterministic new commercial parcel (slot 9) in eligible chunks without C1, using measured import validation, closed shells, existing collision, terrain and instanced interior. C2 source digests must be pinned after first acquisition. No visual or functional approval until genuine evidence. Gas station deferred (open canopy needs separate collision).
+
+## C2 R2
+R1 CI 47552741769: C1, diner and storefront each passed 17/17 checks; six genuine PNGs, all ten regressions passed. Warehouse not generated on the restricted eight-position residential grid. R2 retains successful placements and tries a sparse, additional industrial grid when no commercial parcel was generated, including in chunks with C1 if clearance allows. Larger foundations permitted up to 0.85 m relief, within legacy 1.25 m limit; no terrain modification. All original downloads pinned to observed SHA-256. R2 pending Godot confirmation.

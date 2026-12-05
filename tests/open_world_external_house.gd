@@ -24,7 +24,7 @@ func run()->void:
 	var target:String="vinish_boarded_house"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
-	for radius in range(2,25):
+	for radius in range(2,33):
 		if not chosen.is_empty():break
 		for x in range(-radius,radius+1):
 			for z in range(-radius,radius+1):

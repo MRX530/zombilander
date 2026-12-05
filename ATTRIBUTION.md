@@ -46,3 +46,8 @@ https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomai
 - **Boarded-Up House**, vinish.dev — https://vinish.dev/free-3d-models/abandoned-buildings — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original GLB retained; runtime changes: uniform scale, rotation, roof/wall weathering. Source SHA-256: `c04a10a5b1f8874353ce0d781a5c82ea9990568545e5f942c3e51f61b9977e8b`.
 
 - **Abandoned Diner**, **Abandoned Storefront**, **Derelict Warehouse** — vinish.dev, https://vinish.dev/free-3d-models/abandoned-buildings — CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Runtime changes: uniform scale and rotation; original GLBs retained. SHA-256 recorded by CI and pending pinning.
+
+Verified source SHA-256:
+- abandoned-diner: `b0addb011a32620e9f3cde3fc5b8a489e1621648c98f414849eb9f1dffaefe39`
+- abandoned-storefront: `c97225de7af6ec8fa53c0df3ce1c41cdc174fdd86416bcff78a15a09b18b95ae`
+- derelict-warehouse: `3f05a1899f30bc4a36daa65deb9d375504c4ca71848bbdac39a387058c1e860e`
