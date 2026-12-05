@@ -20,6 +20,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 		for building in cells[cell].buildings:
 			if building.kind=="church": continue
 			var id: String = building.id
+			if active.has(id):continue
 			var interior_kind := InteriorTypes.classify(building)
 			var history: String = History.describe(seed_value,id,building.kind)
 			var landmark: String = ExplorationSites.key(building)
@@ -34,7 +35,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 				History.initial_stock(stores[id],history,building.kind)
 				ExplorationSites.stock(stores[id],landmark,history)
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"regional_house":building.kind=="house" and not building.get("scale_v3",false) and not building.has("external_asset"),"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history,"landmark":landmark,"campus_id":building.get("campus_id",""),"campus_wing":building.get("campus_wing",-1)}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":building.cell,"kind":building.kind,"interior_kind":interior_kind,"regional_house":building.kind=="house" and not building.get("scale_v3",false) and not building.has("external_asset"),"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history,"landmark":landmark,"campus_id":building.get("campus_id",""),"campus_wing":building.get("campus_wing",-1)}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing

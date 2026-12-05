@@ -96,7 +96,7 @@ func build_descriptor(id: String) -> Dictionary:
 			var cell = Vector2i(cx,cy)
 			var included: bool = false
 			for building in layout.describe(cell):
-				if raw_id(building)!=id: continue
+				if raw_id(building)!=id or building.id in building_ids: continue
 				var p: Vector2 = building.position
 				var footprint: Vector2 = building.footprint
 				var rect = Rect2(p-footprint*0.5,footprint)

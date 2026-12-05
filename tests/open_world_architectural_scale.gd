@@ -35,7 +35,14 @@ func run()->void:
 		var expected:=Vector2(source.z,source.x) if absf(lot.facing.x)>0.5 else Vector2(source.x,source.z)
 		check(lot.footprint.is_equal_approx(expected),"exact normalized envelope")
 		check(lot.parcel_rect.encloses(Parcels.envelope(lot)),"parcel encloses model")
-		check(Rect2(Vector2(lot.cell)*32.0,Vector2.ONE*32.0).encloses(lot.parcel_rect),"phase 2a owner bound")
+		if lot.has("shared_cells"):
+			check(lot.occupied_cells.size()>=2 and lot.cell in lot.shared_cells,"true multi-chunk shell")
+			for member in lot.shared_cells:
+				var neighbor:Dictionary=world.generate(member)
+				check(lot in neighbor.buildings,"same canonical descriptor in every reserved chunk")
+				for other in neighbor.buildings:
+					if other.id!=lot.id:check(not Parcels.conflicts_generic(other,lot),"neighbor reservation clear")
+		else:check(Rect2(Vector2(lot.cell)*32.0,Vector2.ONE*32.0).encloses(lot.parcel_rect),"single-shell owner bound")
 		check(data.buildings==world.generate(lot.cell).buildings,"stable deterministic plan")
 		for other in data.buildings:
 			if other.id==lot.id:continue
@@ -45,7 +52,7 @@ func run()->void:
 			check(Metrics.door_height(id)>=Metrics.MIN_DOOR_HEIGHT-0.00001,"measured door at least 2.10m")
 			check(float(Metrics.DOORS[id][0])*scale>=0.90-0.00001,"measured door at least 0.90m wide")
 		var wall:Rect2=Foot.world_rect(lot)
-		print("C7_SCALE ",JSON.stringify({"asset":id,"id":lot.id,"scale":scale,"height":lot.height,"wall_m2":wall.get_area(),"wall_width":wall.size.x,"wall_depth":wall.size.y,"parcel_m2":lot.parcel_rect.get_area(),"door_m":Metrics.door_height(id),"measured_door":Metrics.DOORS.has(id),"actor_m":Metrics.ACTOR_HEIGHT}))
+		print("C7_SCALE ",JSON.stringify({"asset":id,"id":lot.id,"scale":scale,"height":lot.height,"wall_m2":wall.get_area(),"wall_width":wall.size.x,"wall_depth":wall.size.y,"parcel_m2":lot.parcel_rect.get_area(),"door_m":Metrics.door_height(id),"measured_door":Metrics.DOORS.has(id),"actor_m":Metrics.ACTOR_HEIGHT,"occupied_chunks":lot.get("occupied_cells",[lot.cell]).size()}))
 	for id in Campus.TYPES:
 		var campus:Dictionary=Probe.find(world,id,true)
 		check(not campus.is_empty() and is_equal_approx(float(campus.get("external_scale",0.0)),1.0),"existing campus remains authored scale "+str(id))

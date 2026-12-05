@@ -81,7 +81,8 @@ func run()->void:
 			var u:float=float(i)/10.0
 			for at in [Vector2(rect.position.x-0.15,lerpf(rect.position.y,rect.end.y,u)),Vector2(rect.end.x+0.15,lerpf(rect.position.y,rect.end.y,u)),Vector2(lerpf(rect.position.x,rect.end.x,u),rect.position.y-0.15),Vector2(lerpf(rect.position.x,rect.end.x,u),rect.end.y+0.15)]:
 				var base:float=Grade.base_height(p.field,at)
-				var y:float=Grade.chunk_height(chunk,p.field,at)
+				var sample_chunk:Node3D=p.presented.get(World.cell_at(at),chunk)
+				var y:float=Grade.chunk_height(sample_chunk,p.field,at)
 				before+=maxf(0.0,Foot.contact_y(lot)-base)
 				after+=maxf(0.0,Foot.contact_y(lot)-y)
 				samples+=1

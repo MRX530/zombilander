@@ -11,6 +11,7 @@ const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const ExternalCatalog = preload("res://scripts/open_world/generation/external_building_catalog.gd")
 const Campus = preload("res://scripts/open_world/generation/campus_layout.gd")
 const Parcels = preload("res://scripts/open_world/generation/variable_parcels.gd")
+const Shared = preload("res://scripts/open_world/generation/shared_parcels.gd")
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -45,6 +46,16 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 	if profile!=null and profile.layout_id==Profile.TOWN_ID and not Pilot.AREA.has_point(cell):
 		var module:Dictionary=Campus.module_for(self,cell,result)
 		if not module.is_empty():result=Campus.reserve(result,module)
+		var shared:Dictionary=Shared.for_cell(self,cell)
+		if not shared.is_empty():
+			var retained:Array[Dictionary]=[]
+			for old in result:
+				# Slot 10/12 may have been proposed by the old underscale
+				# generator; neither proposal owns a new shared reservation.
+				if old.id==shared.id or Parcels.conflicts_generic(old,shared):continue
+				retained.append(old)
+			result=retained
+			result.append(shared)
 		result=Parcels.rebuild(self,cell,result)
 	return result
 

@@ -35,6 +35,9 @@ var vegetation: Vegetation
 var ground_cover: CoverLayout
 var roadside: RoadsideLayout
 var presented: Dictionary = {}
+# Shared structures are never stored in the per-chunk node cache.
+var shared_nodes:Dictionary={}
+var shared_hosts:Dictionary={}
 const BuildQueue = preload("res://scripts/open_world/streaming/chunk_build_queue.gd")
 const NodeCache = preload("res://scripts/open_world/streaming/chunk_node_cache.gd")
 const Origin = preload("res://scripts/open_world/core/floating_origin.gd")
@@ -143,6 +146,11 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	for cell in presented.keys():
 		if not world.active.has(cell):
 			var node: Node3D = presented[cell]
+			for id in shared_hosts.keys():
+				if shared_hosts[id]!=cell:continue
+				var building:Node3D=shared_nodes[id]
+				building.reparent(self,true)
+				shared_hosts.erase(id)
 			remove_child(node)
 			cache.store(cell,node)
 			presented.erase(cell)
@@ -152,7 +160,39 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	else:
 		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 			present_cell(cell,world.active[cell]))
+	sync_shared_buildings()
 	update_distance_lod(position_2d)
+
+func sync_shared_buildings()->void:
+	var wanted:Dictionary={}
+	for cell in presented:
+		for lot in world.active[cell].buildings:
+			if not lot.has("shared_cells"):continue
+			if not wanted.has(lot.id) or cell==lot.cell:wanted[lot.id]={"lot":lot,"host":cell}
+	for id in shared_nodes.keys():
+		if wanted.has(id):continue
+		var old:Node3D=shared_nodes[id]
+		old.get_parent().remove_child(old)
+		old.queue_free()
+		shared_nodes.erase(id)
+		shared_hosts.erase(id)
+	for id in wanted:
+		var record:Dictionary=wanted[id]
+		var host:Vector2i=record.host
+		var chunk:Node3D=presented[host]
+		if not shared_nodes.has(id):
+			var descriptor:Dictionary=record.lot.duplicate()
+			descriptor.cell=host
+			# Exactly one instance, positioned from canonical world coordinates.
+			add_building(chunk,descriptor,true)
+			var node:Node3D=chunk.get_child(chunk.get_child_count()-1)
+			assert(node.get_meta("building_id","")==id)
+			node.set_meta("shared_structure",true)
+			shared_nodes[id]=node
+		elif shared_nodes[id].get_parent()!=chunk:
+			var node:Node3D=shared_nodes[id]
+			node.reparent(chunk,true)
+		shared_hosts[id]=host
 
 func recenter(local: Vector2) -> Vector2:
 	var shift: Vector2 = origin.recenter(local)
@@ -433,7 +473,8 @@ func sync_incidents(records: Dictionary) -> void:
 			if scar!=null: scar.set_burning(not record.burned)
 			break
 
-func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
+func add_building(chunk: Node3D,descriptor: Dictionary,shared_instance:bool=false) -> void:
+	if descriptor.has("shared_cells") and not shared_instance:return
 	if descriptor.get("scale_v3",false):
 		var assembly := ScaleAssembly.new()
 		chunk.add_child(assembly)

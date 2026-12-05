@@ -28,16 +28,22 @@ func update_obstacles() -> void:
 	if cells==last_cells: return
 	last_cells = cells.duplicate()
 	routes.obstacles.clear()
+	var open_sites:Dictionary={}
+	var counted:Dictionary={}
+	# Shared forecourts have one physical node, possibly hosted in another
+	# active chunk. Collect their true blockers before processing replicas.
 	for cell in cells:
-		var node: Node3D = terrain.presented[cell]
-		var open_sites:Dictionary={}
+		var node:Node3D=terrain.presented[cell]
 		for child in node.get_children():
 			if child.get_meta("walkable_forecourt",false):
 				open_sites[child.get_meta("building_id","")]=true
 				for rect in child.get_meta("forecourt_obstacles",[]):
 					routes.obstacles.append(rect.grow(0.35))
+	for cell in cells:
+		var node:Node3D=terrain.presented[cell]
 		for building in model.active[cell].buildings:
-			if open_sites.has(building.id):continue
+			if open_sites.has(building.id) or counted.has(building.id):continue
+			counted[building.id]=true
 			var half: Vector2 = building.footprint*0.5+Vector2.ONE*0.35
 			routes.obstacles.append(Rect2(building.position-half,half*2.0))
 		for tree in node.get_meta("trees",[]):

@@ -1,4 +1,4 @@
-name: M8 C7.1-2a normalized architectural scale and variable parcels
+name: M8 C7.3 shared full-scale parcels
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -65,6 +65,12 @@ jobs:
           set -euo pipefail
           timeout 360s godot --headless --path . --script res://tests/open_world_architectural_scale.gd 2>&1 | tee build/house-review/scale-test.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/scale-test.log
+      - name: Shared hospital and fuel streaming contract
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 360s godot --headless --path . --script res://tests/open_world_shared_parcels.gd 2>&1 | tee build/house-review/shared-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/shared-test.log
       - name: Foundation grading physical and visual surface contract
         if: ${{ !cancelled() }}
         run: |

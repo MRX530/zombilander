@@ -33,8 +33,9 @@ static func rebuild(layout,cell:Vector2i,legacy:Array[Dictionary])->Array[Dictio
 	var proposals:Array[Dictionary]=[]
 	var accepted:Array[Dictionary]=[]
 	for old in legacy:
-		if old.has("campus_id"):accepted.append(old)
-		elif old.has("external_asset"):proposals.append(old)
+		if old.has("campus_id") or old.has("shared_cells"):accepted.append(old)
+		elif old.has("external_asset"):
+			if old.external_asset not in ["vinish_hospital","vinish_fuel"]:proposals.append(old)
 		else:generic.append(old)
 	# Large footprints first; then smaller parcels can use the remainder.
 	proposals.sort_custom(func(a:Dictionary,b:Dictionary)->bool:
@@ -104,7 +105,7 @@ static func place(layout,cell:Vector2i,old:Dictionary,accepted:Array[Dictionary]
 			if layout.roads.reserved(at.x,at.y,0.35):clear=false;break
 		if not clear:continue
 		for prior in accepted:
-			if Campus.conflicts_parts(prior,parcel,[approach]) or Campus.path_intersects(prior,parcel,0.5) or Campus.path_intersects(prior,approach,0.5) or reserve_rect(prior).intersects(parcel) or reserve_rect(prior).intersects(approach):
+			if Campus.conflicts_parts(prior,parcel,[approach]) or Campus.path_intersects(prior,parcel,0.5) or Campus.path_intersects(prior,approach,0.5) or reserve_rect(prior).intersects(parcel) or reserve_rect(prior).intersects(approach) or Campus.path_intersects(prior,parcel,0.5):
 				clear=false;break
 		if not clear:continue
 		var low:float=INF
