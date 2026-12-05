@@ -72,7 +72,7 @@ func step(camera: Camera3D, actor: Vector3, chunks: Dictionary, delta: float) ->
 				if node.get_meta("continuous_pilot",false): continue
 				if node.get_meta("walkable_forecourt",false):
 					for roof in node.get_meta("forecourt_roofs",[]):
-						if is_instance_valid(roof) and roof.visible and blocks(roof.get_aabb(),roof.global_transform,start,target):
+						if is_instance_valid(roof) and roof.visible and blocks(roof.get_meta("forecourt_roof_bounds",roof.get_aabb()),roof.global_transform,start,target):
 							hidden[roof]=roof.visible
 							roof.hide()
 					continue

@@ -1,5 +1,6 @@
 extends SceneTree
 const World=preload("res://scripts/open_world/chunk_world.gd")
+const Probe=preload("res://tools/external_site_probe.gd")
 var output:String="/tmp/c1-integration"
 func _initialize()->void:
 	for arg in OS.get_cmdline_user_args():
@@ -16,16 +17,7 @@ func run()->void:
 	var target:String="vinish_boarded_house"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
-	for radius in range(2,33):
-		if not chosen.is_empty():break
-		for x in range(-radius,radius+1):
-			for z in range(-radius,radius+1):
-				for lot in probe.generate(Vector2i(x,z)).buildings:
-					if lot.get("external_asset","")==target:
-						chosen=lot
-						break
-				if not chosen.is_empty():break
-			if not chosen.is_empty():break
+	chosen=Probe.find(probe,target)
 	if chosen.is_empty():fail("no generated external house");return
 	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
 	scene.world_seed=194

@@ -4,21 +4,14 @@ const Presenter=preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Zombies=preload("res://scripts/open_world/population/zombie_presenter.gd")
 const Supplies=preload("res://scripts/open_world/survivors/supply_sites.gd")
 const Routes=preload("res://scripts/open_world/navigation/local_routes.gd")
+const Probe=preload("res://tools/external_site_probe.gd")
 var failures:int=0
 func _initialize()->void:call_deferred("run")
 func check(ok:bool,label:String)->void:
 	if not ok:failures+=1;push_error("FAIL: "+label)
 func run()->void:
 	var world:=World.new(194,1,64,World.Profile.TOWN_ID)
-	var chosen:Dictionary={}
-	for radius in range(2,33):
-		if not chosen.is_empty():break
-		for x in range(-radius,radius+1):
-			for z in range(-radius,radius+1):
-				for lot in world.generate(Vector2i(x,z)).buildings:
-					if lot.get("external_asset","")=="vinish_fuel":chosen=lot;break
-				if not chosen.is_empty():break
-			if not chosen.is_empty():break
+	var chosen:Dictionary=Probe.find(world,"vinish_fuel")
 	check(not chosen.is_empty(),"natural fuel parcel")
 	if chosen.is_empty():quit(1);return
 	check(chosen.id.ends_with(":10"),"stable fuel ID")
@@ -77,6 +70,7 @@ func run()->void:
 	var supplies:=Supplies.new()
 	supplies.sync(world.active,p.presented,194)
 	check(supplies.active.has(chosen.id),"persistent supply site")
+	if not supplies.active.has(chosen.id):quit(1);return
 	var old:int=supplies.stores[chosen.id].wood
 	check(supplies.take(chosen.id,"wood"),"loot")
 	p.sync_at(chosen.position+Vector2(160,0),25)

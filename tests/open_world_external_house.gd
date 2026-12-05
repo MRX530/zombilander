@@ -29,8 +29,9 @@ func run()->void:
 		for x in range(-radius,radius+1):
 			for z in range(-radius,radius+1):
 				var cell:=Vector2i(x,z)
+				if not world.permits(cell) or maxi(absi(x),absi(z))!=radius:continue
 				var data:Dictionary=world.generate(cell)
-				for lot in data.buildings:
+				for lot in data.get("buildings",[]):
 					if lot.get("external_asset","")!=target:continue
 					check(world.generate(cell).buildings==data.buildings,"deterministic generation")
 					check(lot.id.ends_with(":8" if target=="vinish_boarded_house" else ":9"),"reserved stable ID")

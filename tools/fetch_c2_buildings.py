@@ -3,7 +3,7 @@ import hashlib,json,pathlib,struct,sys,urllib.request
 SOURCE="https://vinish.dev/free-3d-models/abandoned-buildings"
 BASE="https://vinish-models.pages.dev/abandoned-buildings/"
 MODELS={"abandoned-diner":2928,"abandoned-storefront":5429,"derelict-warehouse":4785,"abandoned-gas-station":4127}
-PINS={"abandoned-diner":"b0addb011a32620e9f3cde3fc5b8a489e1621648c98f414849eb9f1dffaefe39","abandoned-storefront":"c97225de7af6ec8fa53c0df3ce1c41cdc174fdd86416bcff78a15a09b18b95ae","derelict-warehouse":"3f05a1899f30bc4a36daa65deb9d375504c4ca71848bbdac39a387058c1e860e"}
+PINS={"abandoned-diner":"b0addb011a32620e9f3cde3fc5b8a489e1621648c98f414849eb9f1dffaefe39","abandoned-storefront":"c97225de7af6ec8fa53c0df3ce1c41cdc174fdd86416bcff78a15a09b18b95ae","derelict-warehouse":"3f05a1899f30bc4a36daa65deb9d375504c4ca71848bbdac39a387058c1e860e","abandoned-gas-station":"586705cb2478118865f24069ccc2b21fb3f97cc42b6c7ae3ff9fd14ac0985a5e"}
 target,report=map(pathlib.Path,sys.argv[1:])
 target.mkdir(parents=True,exist_ok=True)
 report.parent.mkdir(parents=True,exist_ok=True)
@@ -31,8 +31,7 @@ for name,declared in MODELS.items():
     for entry in doc.get("images",[])+doc.get("buffers",[]):
         assert "uri" not in entry or entry["uri"].startswith("data:"),name
     digest=hashlib.sha256(data).hexdigest()
-    if name in PINS:assert digest==PINS[name],(name,'source changed')
-    else:assert name=="abandoned-gas-station",name # R1 acquisition; pin after evidence
+    assert digest==PINS[name],(name,'source changed')
     credit=doc.get("asset",{}).get("copyright","")
     assert "vinish" in credit.lower(),(name,credit)
     (target/(name+".glb")).write_bytes(data)

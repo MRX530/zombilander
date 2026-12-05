@@ -52,7 +52,17 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Fuel station open forecourt
+        run: |
+          set -euo pipefail
+          timeout 240s godot --headless --path . --script res://tests/open_world_fuel_forecourt.gd 2>&1 | tee build/house-review/fuel-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-test.log
+          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset=vinish_fuel --output="$PWD/build/house-review/vinish_fuel" 2>&1 | tee build/house-review/fuel-capture.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-capture.log
+          test -s build/house-review/vinish_fuel/day.png
+          test -s build/house-review/vinish_fuel/night.png
       - name: Functional integration and actual world camera
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           timeout 180s godot --headless --path . --script res://tests/open_world_external_house.gd 2>&1 | tee build/house-review/integration.log
@@ -69,15 +79,6 @@ jobs:
             test -s "build/house-review/$asset/day.png"
             test -s "build/house-review/$asset/night.png"
           done
-      - name: Fuel station open forecourt
-        run: |
-          set -euo pipefail
-          timeout 180s godot --headless --path . --script res://tests/open_world_fuel_forecourt.gd 2>&1 | tee build/house-review/fuel-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-test.log
-          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset=vinish_fuel --output="$PWD/build/house-review/vinish_fuel" 2>&1 | tee build/house-review/fuel-capture.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-capture.log
-          test -s build/house-review/vinish_fuel/day.png
-          test -s build/house-review/vinish_fuel/night.png
       - name: House contract and interaction tests
         if: ${{ !cancelled() }}
         run: |

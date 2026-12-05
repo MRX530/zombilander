@@ -2,7 +2,7 @@ extends RefCounted
 ## Rasterize only the actual imported surfaces at pedestrian height. No
 ## bounding box over the canopy, no physics changes to the closed shells.
 const STEP:float=0.32
-const LOW:float=0.35
+const LOW:float=0.55
 const HIGH:float=2.10
 static var layouts:Dictionary={}
 static func clip_y(points:Array[Vector3],y:float,above:bool)->Array[Vector3]:
@@ -54,11 +54,20 @@ static func compute(parent:Node3D,anchor:Node3D)->Dictionary:
 		if bounds.position.y>HIGH:
 			overhead.append(mesh)
 			continue
-		var faces:PackedVector3Array=mesh.mesh.get_faces()
-		for i in range(0,faces.size(),3):
-			var triangle:Array[Vector3]=[transform*faces[i],transform*faces[i+1],transform*faces[i+2]]
-			var poly:Array[Vector3]=clip_y(clip_y(triangle,LOW,true),HIGH,false)
-			stamp(poly,cells)
+		for surface in range(mesh.mesh.get_surface_count()):
+			var material:Material=mesh.mesh.surface_get_material(surface)
+			if material!=null and material.resource_name.to_lower().begins_with("weed"):continue
+			var arrays:Array=mesh.mesh.surface_get_arrays(surface)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			var count:int=indices.size() if not indices.is_empty() else vertices.size()
+			for i in range(0,count,3):
+				var a:int=indices[i] if not indices.is_empty() else i
+				var b:int=indices[i+1] if not indices.is_empty() else i+1
+				var d:int=indices[i+2] if not indices.is_empty() else i+2
+				var triangle:Array[Vector3]=[transform*vertices[a],transform*vertices[b],transform*vertices[d]]
+				var poly:Array[Vector3]=clip_y(clip_y(triangle,LOW,true),HIGH,false)
+				stamp(poly,cells)
 	# Coalesce contiguous rows into rectangular blockers, bounded per asset.
 	var rects:Array[Rect2]=[]
 	while not cells.is_empty():
@@ -96,12 +105,63 @@ static func attach(parent:Node3D,descriptor:Dictionary,add_solid:Callable)->bool
 		nav.append(Rect2(descriptor.position+rect.position,rect.size))
 	parent.set_meta("walkable_forecourt",true)
 	parent.set_meta("forecourt_obstacles",nav)
-	# Track overhead mesh nodes separately, without disabling their physics.
-	var roofs:Array[MeshInstance3D]=[]
-	for child in anchor.find_children("*","MeshInstance3D",true,false):
-		var mesh:MeshInstance3D=child
-		if mesh.mesh==null:continue
-		var box:AABB=parent.global_transform.affine_inverse()*mesh.global_transform*mesh.get_aabb()
-		if box.position.y>HIGH and box.size.x>1.0 and box.size.z>1.0:roofs.append(mesh)
+	# Source GLB is one mesh with 20 material surfaces. Separate high
+	# triangles (including the canopy mixed with steel columns) by index.
+	# UVs, normals, materials and all original triangle indices are retained.
+	var roofs:Array[MeshInstance3D]=split_overhead(parent,anchor)
 	parent.set_meta("forecourt_roofs",roofs)
 	return true
+
+static func split_overhead(parent:Node3D,anchor:Node3D)->Array[MeshInstance3D]:
+	var roofs:Array[MeshInstance3D]=[]
+	for child in anchor.find_children("*","MeshInstance3D",true,false):
+		var node:MeshInstance3D=child
+		var original:Mesh=node.mesh
+		if original==null:continue
+		var transform:Transform3D=parent.global_transform.affine_inverse()*node.global_transform
+		var lower:=ArrayMesh.new()
+		var upper:=ArrayMesh.new()
+		var roof_bounds:=AABB()
+		var roof_count:int=0
+		for surface in range(original.get_surface_count()):
+			var arrays:Array=original.surface_get_arrays(surface)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			if indices.is_empty():
+				for i in range(vertices.size()):indices.append(i)
+			var high_indices:=PackedInt32Array()
+			var low_indices:=PackedInt32Array()
+			for i in range(0,indices.size(),3):
+				var a:int=indices[i]
+				var b:int=indices[i+1]
+				var d:int=indices[i+2]
+				var high:bool=(transform*vertices[a]).y>HIGH and (transform*vertices[b]).y>HIGH and (transform*vertices[d]).y>HIGH
+				if high:
+					for index in [a,b,d]:
+						high_indices.append(index)
+						var v:Vector3=vertices[index]
+						roof_bounds=AABB(v,Vector3.ZERO) if roof_count==0 else roof_bounds.expand(v)
+						roof_count+=1
+				else:low_indices.append_array(PackedInt32Array([a,b,d]))
+			var mat:Material=original.surface_get_material(surface)
+			if not low_indices.is_empty():
+				var low_arrays:Array=arrays.duplicate()
+				low_arrays[Mesh.ARRAY_INDEX]=low_indices
+				lower.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,low_arrays)
+				lower.surface_set_material(lower.get_surface_count()-1,mat)
+			if not high_indices.is_empty():
+				var high_arrays:Array=arrays.duplicate()
+				high_arrays[Mesh.ARRAY_INDEX]=high_indices
+				upper.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,high_arrays)
+				upper.surface_set_material(upper.get_surface_count()-1,mat)
+		if upper.get_surface_count()==0:continue
+		var roof:=MeshInstance3D.new()
+		roof.name="ForecourtOverhead"
+		roof.mesh=upper
+		roof.set_meta("forecourt_roof_bounds",roof_bounds)
+		roof.custom_aabb=roof_bounds
+		roof.cast_shadow=node.cast_shadow
+		node.add_child(roof)
+		node.mesh=lower if lower.get_surface_count()>0 else null
+		roofs.append(roof)
+	return roofs

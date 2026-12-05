@@ -278,9 +278,9 @@ func plan_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2
 
 func plan_external_fuel(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->void:
 	if profile==null or profile.layout_id!=Profile.TOWN_ID:return
-	for lot in lots:
-		if lot.id.ends_with(":9"):return
-	if posmod(hash([world_seed,cell,0xc303]),4)==0:
+	# Search a sparse independent stream; existing lot reservations remain
+	# mandatory, but a commercial neighbour no longer vetoes the whole cell.
+	if posmod(hash([world_seed,cell,0xc303]),3)==0:
 		try_external_commercial(lots,origin,cell,"vinish_fuel",true)
 
 func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i,asset_id:String,large_plot:bool=false)->bool:
@@ -300,8 +300,10 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 	var candidates:Array[Vector2]=LOTS.duplicate()
 	if large_plot:
 		candidates.clear()
-		for x in [9,12,16,20,23]:
-			for z in [9,12,16,20,23]:
+		var offsets:Array[int]=[9,12,16,20,23]
+		if asset_id=="vinish_fuel":offsets.assign([7,9,11,13,15,17,19,21,23,25])
+		for x in offsets:
+			for z in offsets:
 				candidates.append(Vector2(x,z))
 	for i in range(candidates.size()):
 		var p:Vector2=origin+candidates[posmod(i+hash([world_seed,cell,0xc201]),candidates.size())]
@@ -336,7 +338,7 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 					high=maxf(high,y)
 			# Same normal parcel grading budget; never flatten or raise terrain.
 			var open_fuel:bool=asset_id=="vinish_fuel"
-			if high-low>(0.22 if open_fuel else (0.85 if large_plot else 0.45)): continue
+			if high-low>(0.45 if open_fuel else (0.85 if large_plot else 0.45)): continue
 			var site_slot:int=10 if open_fuel else 9
 			var floor:float=low-0.02 if open_fuel else high+0.10
 			lots.append({"id":"building:%d:%d:%d" % [cell.x,cell.y,site_slot],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":floor,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
