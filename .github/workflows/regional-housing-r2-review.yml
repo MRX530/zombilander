@@ -37,7 +37,7 @@ jobs:
           mkdir -p build/regional/captures
           godot --headless --path . --editor --import 2>&1 | tee build/regional/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/regional/import.log
-          for suite in regional_houses_world continuous_regional_play continuous_regional_urban_play open_world_settlements open_world_chunks open_world_optimization open_world_persistence; do
+          for suite in regional_houses_world regional_property_world open_world_residential_yards continuous_regional_play continuous_regional_urban_play open_world_settlements open_world_chunks open_world_optimization open_world_persistence; do
             timeout 300s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/regional/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/regional/$suite.log"
           done

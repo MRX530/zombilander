@@ -28,10 +28,13 @@ static func patios(cell: Vector2i,data: Dictionary,roads) -> Array[Rect2]:
 		if safe(rect,cell,data.buildings,roads,[]): result.append(rect)
 	return result
 
-static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Array[Dictionary]:
+static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: Array = [],props: Array = []) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for lot in data.buildings:
-		if lot.kind!="house" or not lot.get("scale_v3",false): continue
+		if lot.kind!="house": continue
+		if not lot.get("scale_v3",false):
+			if lot.has("court_rect"): regional_layout(result,lot,cell,data.buildings,roads,seed_value,trees,props)
+			continue
 		var history: String = History.describe(seed_value,lot.id,lot.kind)
 		var size: Vector3 = Spec.dimensions("house",lot.variant)
 		var front: Vector2 = lot.facing
@@ -56,6 +59,39 @@ static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int) -> Arr
 				result.append({"site":lot.id,"history":history,"kind":kind,"rect":rect})
 				break
 	return result
+
+## The side court already passed road and parcel clearance. Use its outer
+## edge for short boundary segments and leave a central walking gap.
+static func regional_layout(result:Array[Dictionary],lot:Dictionary,cell:Vector2i,buildings:Array,roads,seed_value:int,trees:Array,props:Array)->void:
+	var court:Rect2=lot.court_rect
+	var front:Vector2=lot.facing
+	var side:=Vector2(-front.y,front.x)
+	var outward:Vector2=side*signf((court.get_center()-lot.position).dot(side))
+	var width:float=court.size.dot(side.abs())
+	var depth:float=court.size.dot(front.abs())
+	var history:String=History.describe(seed_value,lot.id,lot.kind)
+	var style:int=posmod(hash([lot.id,0x6212]),3)
+	for sign_value in [-1.0,1.0]:
+		if result.size()>=LIMIT:return
+		var length:float=minf(1.65,(depth-1.45)*.5)
+		if length<.65:continue
+		var p:Vector2=court.get_center()+outward*(width*.5-.20)+front*sign_value*(depth*.5-length*.5-.10)
+		var span:Vector2=front.abs()*length+side.abs()*.24
+		var rect:=Rect2(p-span*.5,span)
+		if regional_safe(rect,cell,buildings,roads,result,trees,props):
+			result.append({"site":lot.id,"history":history,"kind":"regional_fence","rect":rect,"axis":front,"style":style})
+	if width>=2.0 and result.size()<LIMIT:
+		var p:Vector2=court.get_center()-front*(depth*.5-.56)-outward*(width*.12)
+		var rect:=Rect2(p-Vector2(.39,.39),Vector2(.78,.78))
+		if regional_safe(rect,cell,buildings,roads,result,trees,props):
+			result.append({"site":lot.id,"history":history,"kind":"regional_tank","rect":rect})
+
+static func regional_safe(rect:Rect2,cell:Vector2i,buildings:Array,roads,prior:Array,trees:Array,props:Array)->bool:
+	for p in [rect.position,rect.end,Vector2(rect.position.x,rect.end.y),Vector2(rect.end.x,rect.position.y),rect.get_center()]:
+		if roads.reserved(p.x,p.y,.25) or not Yard.clear_point(p,cell,buildings,trees,props,.30):return false
+	for r in prior:
+		if rect.grow(.30).intersects(r.rect):return false
+	return true
 
 static func shared_mesh(kind: String) -> Mesh:
 	if meshes.has(kind): return meshes[kind]
@@ -114,8 +150,8 @@ static func solid(chunk: Node3D,rect: Rect2,origin: Vector2,base: float,height: 
 	rects.append(rect)
 	chunk.set_meta("town_solids",rects)
 
-static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) -> void:
-	var records: Array[Dictionary] = layout(cell,data,roads,field.world_seed)
+static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,trees:Array=[],props:Array=[]) -> void:
+	var records: Array[Dictionary] = layout(cell,data,roads,field.world_seed,trees,props)
 	chunk.set_meta("residential_yards",records)
 	if records.is_empty(): return
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
@@ -135,7 +171,41 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 			height={"planter":.335,"wash":.82,"boundary":.23,"cistern":1.035}[record.kind]
 			solid(chunk,rect,origin,base,height)
 			continue
-		if record.kind=="planter":
+		if record.kind=="regional_fence":
+			var axis:Vector2=record.axis
+			var length:float=rect.size.dot(axis.abs())
+			var yaw:float=-atan2(axis.y,axis.x)
+			var style:int=record.style
+			var base_height:float=.92 if style==0 else .28
+			var top:float=.99 if style==0 else 1.25
+			# Keep a buried footing on sloping terrain, with a physical cap.
+			var low:float=base
+			for point in [rect.position,rect.end,Vector2(rect.position.x,rect.end.y),Vector2(rect.end.x,rect.position.y)]:
+				low=minf(low,Yard.surface_height(field,point))
+			var sink:float=base-low+.06
+			part(groups,"box",c+Vector3.UP*((base_height-sink)*.5),Vector3(length,base_height+sink,.24),concrete,yaw)
+			if style==0:
+				var n:int=maxi(2,ceili(length/.36))
+				for i in range(n):
+					var x:float=-length*.5+(float(i)+.5)*length/float(n)
+					part(groups,"box",c+Vector3(axis.x*x,.92,axis.y*x),Vector3(length/float(n)-.016,.08 if worn and i%3==1 else .14,.24),concrete.lightened(.08),yaw)
+			else:
+				var finish:=Color("#48504a") if style==1 else Color("#75614a")
+				var n:int=maxi(4,ceili(length/.15))
+				for i in range(n):
+					var x:float=-length*.5+(float(i)+.5)*length/float(n)
+					var h:float=.82 if worn and i%5==1 else .97
+					part(groups,"box",c+Vector3(axis.x*x,.28+h*.5,axis.y*x),Vector3(.035 if style==1 else .105,h,.055),finish,yaw)
+				for y in [.52,1.12]:part(groups,"box",c+Vector3.UP*y,Vector3(length,.055,.08),finish,yaw)
+			solid(chunk,rect,origin,base-sink,top+sink)
+			continue
+		elif record.kind=="regional_tank":
+			part(groups,"box",c+Vector3.UP*.07,Vector3(.78,.14,.78),concrete)
+			part(groups,"drum",c+Vector3.UP*.53,Vector3(.68,.78,.68),Color("#596c6d"))
+			for y in [.23,.52,.81]:part(groups,"drum",c+Vector3.UP*y,Vector3(.72,.055,.72),Color("#424f4d"))
+			part(groups,"drum",c+Vector3.UP*.94,Vector3(.72,.06,.72),Color("#7e8170"))
+			height=.97
+		elif record.kind=="planter":
 			# Low masonry sides, inset soil, varied vegetation, no infinite food.
 			part(groups,"box",c+Vector3.UP*0.12,Vector3(rect.size.x,0.24,rect.size.y),concrete)
 			part(groups,"box",c+Vector3.UP*0.25,Vector3(rect.size.x-0.18,0.08,rect.size.y-0.18),soil)

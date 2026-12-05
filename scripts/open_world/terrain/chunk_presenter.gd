@@ -19,6 +19,7 @@ const Vegetation = preload("res://scripts/open_world/generation/vegetation_layou
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
 const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd")
+const RegionalYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
 const RoadsideLayout = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const RoadsideVisual = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
@@ -458,6 +459,8 @@ func add_yard_dressing(chunk: Node3D,cell: Vector2i,buildings: Array,trees: Arra
 	var dressing = YardDressing.new()
 	chunk.add_child(dressing)
 	dressing.setup(cell,world.world_seed,field,roads,buildings,trees,props)
+	if world.active.has(cell) and not world.active[cell].town:
+		RegionalYards.decorate(chunk,cell,{"buildings":buildings},field,roads,trees,props)
 
 func add_cover(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	chunk.set_meta("cover_data",data)
