@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_review.gd -- --output="$PWD/build/house-review/c1" 2>&1 | tee build/house-review/c1.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/c1.log
-          for name in baseline-day baseline-night candidate-day candidate-night together-day together-night reference-day reference-night; do
+          for name in baseline-day baseline-night candidate-day candidate-night improved-day improved-night together-day together-night reference-day reference-night; do
             test -s "build/house-review/c1/$name.png"
           done
       - name: House contract and interaction tests

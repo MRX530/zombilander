@@ -2,6 +2,7 @@ extends SceneTree
 # Review-only scene injection. Never registered as a world lot or saved.
 const HouseModel=preload("res://scripts/open_world/terrain/house_model.gd")
 const Yard=preload("res://scripts/open_world/terrain/yard_dressing.gd")
+const Finish=preload("res://scripts/open_world/terrain/external_house_finish.gd")
 const ASSET="res://assets/models/external_trial/boarded-up-house.glb"
 var output:String="/tmp/c1"
 var scene:Node3D
@@ -146,8 +147,13 @@ func run()->void:
  anchor.show()
  await shot("candidate-day",view,200,18.5,anchor)
  await shot("candidate-night",view,650,18.5,anchor)
+ var changed:int=Finish.weather(model)
+ if changed<2:fail("weathering did not match roof and wall materials");return
+ var weeds:Node3D=Finish.yard(scene,best,extent)
+ await shot("improved-day",view,200,18.5,anchor)
+ await shot("improved-night",view,650,18.5,anchor)
  var joint:Vector2=(best+gp)*.5+Vector2(2,2)
- var joint_zoom:float=maxf(46.0,distance*1.4+18.0)
+ var joint_zoom:float=maxf(30.0,distance*1.2+14.0)
  await shot("together-day",joint,200,joint_zoom,anchor,green)
  await shot("together-night",joint,650,joint_zoom,anchor,green)
  await shot("reference-day",Vector2(-3,29.1),200,18.5,green)

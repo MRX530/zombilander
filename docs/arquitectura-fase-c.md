@@ -6,3 +6,16 @@ The candidate exists only in the review process: no production spawn, collision 
 
 ## C1 R2
 Run 47528368784 confirmed download, GLB import, 4857 triangles, one mesh, 17 materials, 14 textures, source bounds 10.06153 x 6.467843 x 11.8566 m; SHA256 c04a10a5b1f8874353ce0d781a5c82ea9990568545e5f942c3e51f61b9977e8b. No screenshots because no safe full-size parcel was found. Pin the downloaded hash. Search loaded chunks up to 96 m, using uniform residential scale 0.72, 0.65 or 0.60, preserving all clearance constraints. Report actual scale and dimensions; no production replacement. Run unchanged regressions even if the capture step fails. Await genuine new captures.
+
+## C1 R3 — materials and surroundings
+R2 run 47530151040 passed 10/10 existing suites and generated 8/8 captures. Imported original: 4,857 triangles, 17 surfaces/materials, 14 textures. Scale 0.72, dimensions 7.24 x 4.66 x 8.54 m. Same-view additional draw calls 51 in day and night (software runner, not GTX 1070). Art estimate 6.5/10; roof and clean siding lacked weathering and yard detail; panorama revealed loaded-world boundary. R3 preserves source GLB and geometry, adds localized opaque roof/wall weather shader retaining original albedo/normal maps, small low weeds within the already checked clearance, and closer joint support camera. Original and improved day/night captured at identical pose. Ten screenshots required. No production integration or artistic approval yet.
+
+## C2 candidate source shortlist (not yet downloaded or approved)
+- https://vinish.dev/free-3d-models/abandoned-buildings — CC BY 4.0; gas station, school, warehouse, hospital; credit per asset.
+- https://polyhaven.com/license — CC0 human-authored scanned props/materials; priority for visual coherence.
+- https://docs.ambientcg.com/license/ — CC0 PBR surfaces and props.
+- https://scenecrate.com/free-3d-game-assets — CC0 sample buildings with doorways/colliders; verify each pack and Godot adaptation.
+- https://mint.gg/free-3d-models/abandoned-house — advertised CC0 GLB, 19,056 triangles; verify provenance, LOD, actual asset and suitability before import.
+- https://opengameart.org/content/unfinished-buildings — advertised CC0 unfinished buildings, interiors; verify original file and terms.
+- https://kitpile.com/en/c/buildings — CC0/CC BY directory, verify original author and per-file license.
+Reject noncommercial, editorial-only, incompatible redistribution or uncertain provenance. No automatic bulk imports. Keep regional Dominican architecture for later dedicated city; all new assets must be compared to the green reference at 7/10.
