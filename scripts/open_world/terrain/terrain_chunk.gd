@@ -28,6 +28,9 @@ static func update_surface_parameter(key: String,value: Variant) -> void:
 func setup(data: Dictionary,material: Material = null) -> void:
 	assert(get_child_count()==0)
 	var origin: Vector2 = data.origin
+	set_meta("grade_origin",origin)
+	set_meta("grade_tiles",data.get("grade_tiles",{}))
+	set_meta("grade_stats",data.get("grade_stats",{}))
 	position = Vector3(origin.x,0.0,origin.y)
 	var visual = MeshInstance3D.new()
 	visual.mesh = Builder.to_mesh(data)

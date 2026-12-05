@@ -119,6 +119,11 @@ func setup(data: Dictionary) -> void:
 	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
 	if brick!=null: base_wall.material_override = brick
 	if data.has("external_asset") and ExternalHouse.attach(self,data):
+		# Keep support geometry, but any exposed contact reads as compacted
+		# earth/aged stone, not a conspicuous brick podium.
+		base_wall.name="ExternalFoundation"
+		var earth:StandardMaterial3D=Photo.architecture("ground",Color("#80776a"),2.0)
+		base_wall.material_override=earth if earth!=null else Surfaces.material("soil",Color("#817760"))
 		return
 	if data.kind=="house":
 		RegionalHouses.build(self,data)

@@ -19,7 +19,7 @@ var enabled: bool = false
 
 static func prepare(seed_value: int,cell: Vector2i,profile: Profile = null) -> Dictionary:
 	var data: Dictionary = Generator.generate(seed_value,cell,profile)
-	var mesh := Builder.build(Height.new(seed_value),cell,Biome.new(seed_value),Roads.new(seed_value),profile)
+	var mesh := Builder.build(Height.new(seed_value),cell,Biome.new(seed_value),Roads.new(seed_value),profile,data.buildings)
 	var trees: Array[Dictionary] = []
 	var props: Array[Dictionary] = []
 	if data.town: return {"mesh":mesh,"trees":trees,"props":props,"cover":Town.cover_layout(cell,data,Height.new(seed_value),Roads.new(seed_value),seed_value)}

@@ -202,7 +202,7 @@ func _ready() -> void:
 	player = Explorer.new()
 	player.setup()
 	var local_spawn: Vector2 = presenter.origin.to_local(spawn)
-	player.position = Vector3(local_spawn.x,presenter.field.height_at(spawn.x,spawn.y)+0.4,local_spawn.y)
+	player.position = Vector3(local_spawn.x,presenter.surface_height_at(spawn)+0.4,local_spawn.y)
 	add_child(player)
 	walk_shape = player.get_child(0).shape
 	drive_shape = BoxShape3D.new()
@@ -664,7 +664,7 @@ func _physics_process(delta: float) -> void:
 			var site: String = survival.gathering.nearby(humans.supplies,pos)
 			var proposed: Vector3 = player.position+Vector3(4.0,0,0)
 			var point: Vector2 = presenter.origin.to_world(Vector2(proposed.x,proposed.z))
-			proposed.y = presenter.field.height_at(point.x,point.y)+0.10
+			proposed.y = presenter.surface_height_at(point)+0.10
 			if survival.campsystems.built(site,"workbench") and footprint_loaded(point,0.0,Transport.SIZE) and vehicle_clear(proposed,0.0) and survival.transport.restore_vehicle(survival.inventory,point):
 				survival.announce("Vehículo restaurado. Abastécelo y conduce.")
 			else: survival.announce("Necesitas banco, espacio y 10 chatarra, 2 madera, 2 tela")
@@ -871,7 +871,7 @@ func sync_transport() -> void:
 	var p: Vector2 = survival.transport.parked
 	var local: Vector2 = presenter.origin.to_local(p)
 	var shown: bool = presenter.presented.has(WorldModel.cell_at(p))
-	var at: Vector3 = player.position if driving else Vector3(local.x,presenter.field.height_at(p.x,p.y)+0.10,local.y)
+	var at: Vector3 = player.position if driving else Vector3(local.x,presenter.surface_height_at(p)+0.10,local.y)
 	transport_visual.sync(at,survival.transport.yaw,not driving,shown)
 
 func vehicle_action(action: String,pos: Vector2) -> void:
@@ -890,7 +890,7 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 				for offset in [player.transform.basis.x*1.8,-player.transform.basis.x*1.8,player.transform.basis.z*2.6,-player.transform.basis.z*2.6]:
 					var candidate: Vector3 = player.position+offset
 					var p: Vector2 = presenter.origin.to_world(Vector2(candidate.x,candidate.z))
-					candidate.y = presenter.field.height_at(p.x,p.y)+0.10
+					candidate.y = presenter.surface_height_at(p)+0.10
 					if presenter.presented.has(WorldModel.cell_at(p)) and vehicle_clear(candidate,0.0,walk_shape):
 						exit = candidate
 						break
@@ -907,7 +907,7 @@ func vehicle_action(action: String,pos: Vector2) -> void:
 				survival.announce("Vehículo estacionado")
 			else:
 				var local: Vector2 = presenter.origin.to_local(v.parked)
-				var at = Vector3(local.x,presenter.field.height_at(v.parked.x,v.parked.y)+0.10,local.y)
+				var at = Vector3(local.x,presenter.surface_height_at(v.parked)+0.10,local.y)
 				if not footprint_loaded(v.parked,v.yaw,Transport.SIZE) or not vehicle_clear(at,v.yaw):
 					survival.announce("Vehículo bloqueado")
 					return
@@ -1302,7 +1302,7 @@ func install_continuous_approach() -> void:
 	var d: float = continuous_room.room_depth*0.5
 	var start: Vector3 = continuous_room.to_global(Vector3(0,0,d+1.8))
 	var world_start: Vector2 = presenter.origin.to_world(Vector2(start.x,start.z))
-	var bottom: float = presenter.field.height_at(world_start.x,world_start.y)-continuous_home.global_position.y+0.035
+	var bottom: float = presenter.surface_height_at(world_start)-continuous_home.global_position.y+0.035
 	var upper: Vector3 = Vector3(0,0.018,d-0.10)
 	var lower: Vector3 = Vector3(0,bottom,d+1.80)
 	var span: float = upper.distance_to(lower)
@@ -1886,7 +1886,7 @@ func resolve_melee(pos: Vector2) -> void:
 	survival.wear_weapon()
 	var at: Vector2 = hit_info.position
 	var local_hit: Vector2 = presenter.origin.to_local(at)
-	var hit_at = Vector3(local_hit.x,presenter.field.height_at(at.x,at.y)+0.9,local_hit.y)
+	var hit_at = Vector3(local_hit.x,presenter.surface_height_at(at)+0.9,local_hit.y)
 	ambience.combat_impact(hit_at,melee.style,bool(hit_info.killed))
 	visual_fx.burst(hit_at,true,hit_at-player.position,bool(hit_info.killed))
 	if not struck.is_empty(): zombies.react_to_hit(struck,bool(hit_info.killed),hit_at-player.position)
@@ -1911,7 +1911,7 @@ func update_view(snap: bool = true) -> void:
 	if natural_visible:
 		var p: Vector2 = resource.position
 		var local_resource: Vector2 = presenter.origin.to_local(p)
-		resource_marker.position = Vector3(local_resource.x,presenter.field.height_at(p.x,p.y)+0.65,local_resource.y)
+		resource_marker.position = Vector3(local_resource.x,presenter.surface_height_at(p)+0.65,local_resource.y)
 		resource_marker.text = str({"raw_meat":"Carne","wood":"Madera","herbs":"Hierbas"}[resource.item])+" · "+str(resource.remaining)
 	var can_loot: bool = (not humans.supplies.entry_nearby(presenter.origin.to_world(Vector2(player.position.x,player.position.z))).is_empty() or site!="" or natural_visible) and health>0.0
 	if touch.loot_available!=can_loot:

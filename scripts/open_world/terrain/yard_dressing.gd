@@ -14,6 +14,9 @@ const TYPES: Array[String] = ["crate","cinder","trash","pallet","tires"]
 static var mark_material: StandardMaterial3D
 var records: Array[Dictionary] = []
 var marks: Array[Dictionary] = []
+var grade_sampler:Callable
+func ground_height(field,p:Vector2)->float:
+	return float(grade_sampler.call(p)) if grade_sampler.is_valid() else surface_height(field,p)
 
 ## Use the actual piecewise planar rendered terrain, rather than the analytic
 ## height between vertices, to avoid floating/clipping on slopes.
@@ -94,7 +97,8 @@ func add_record(kind: String,p: Vector2,rng: RandomNumberGenerator) -> void:
 		if p.distance_to(prior.position)<0.55: return
 	records.append({"kind":kind,"position":p,"yaw":rng.randf_range(-PI,PI),"scale":rng.randf_range(0.78,1.12)})
 
-func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Array,props: Array) -> void:
+func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Array,props: Array,sampler:Callable=Callable()) -> void:
+	grade_sampler=sampler
 	set_meta("yard_dressing",true)
 	describe(cell,seed_value,field,roads,buildings,trees,props)
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
@@ -115,7 +119,7 @@ func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Ar
 			var record: Dictionary = selected[i]
 			var p: Vector2 = record.position
 			var local: Vector2 = p-origin
-			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,float(record.yaw)).scaled(scale_factor*float(record.scale)),Vector3(local.x,surface_height(field,p)+0.015,local.y)))
+			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,float(record.yaw)).scaled(scale_factor*float(record.scale)),Vector3(local.x,ground_height(field,p)+0.015,local.y)))
 		var batch = MultiMeshInstance3D.new()
 		batch.multimesh = mm
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -143,7 +147,7 @@ func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Ar
 
 func mark_vertex(st: SurfaceTool,origin: Vector2,field,p: Vector2,tone: Color) -> void:
 	st.set_color(tone)
-	st.add_vertex(Vector3(p.x-origin.x,surface_height(field,p)+0.04,p.y-origin.y))
+	st.add_vertex(Vector3(p.x-origin.x,ground_height(field,p)+0.04,p.y-origin.y))
 
 func build_marks(origin: Vector2,field,contacts: Array[Dictionary] = []) -> void:
 	if mark_material==null:
@@ -201,7 +205,7 @@ func court_vertex(st:SurfaceTool,p:Vector2,origin:Vector2,field,tint:Color,offse
 	st.set_normal(Vector3.UP)
 	st.set_uv(p*.75)
 	st.set_color(tint)
-	st.add_vertex(Vector3(p.x-origin.x,surface_height(field,p)+offset,p.y-origin.y))
+	st.add_vertex(Vector3(p.x-origin.x,ground_height(field,p)+offset,p.y-origin.y))
 
 func court_surface(st:SurfaceTool,rect:Rect2,origin:Vector2,field,tint:Color,offset:float=.035)->void:
 	var nx:int=maxi(1,ceili(rect.size.x/.48))

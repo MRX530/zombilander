@@ -129,7 +129,7 @@ func sync_visuals(focus: Vector2,delta: float,attacks: Array[String],excluded: D
 		var data: Dictionary = wanted[id]
 		var p: Vector2 = data.position
 		var local: Vector2 = terrain.origin.to_local(p)
-		var height: float = terrain.field.height_at(p.x,p.y)
+		var height: float = terrain.surface_height_at(p)
 		var node: Node3D = actors[id]
 		var hp: float = float(data.get("hp",60.0))
 		if hp<float(node.get_meta("last_hp",hp)): node.impact()

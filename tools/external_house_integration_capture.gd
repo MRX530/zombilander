@@ -28,7 +28,7 @@ func clear_viewpoint(scene:Node3D,p:Vector2)->bool:
 
 func gameplay_camera(scene:Node3D,p:Vector2)->void:
 	var local:Vector2=scene.presenter.origin.to_local(p)
-	scene.player.position=Vector3(local.x,scene.presenter.field.height_at(p.x,p.y)+0.15,local.y)
+	scene.player.position=Vector3(local.x,scene.presenter.surface_height_at(p)+0.15,local.y)
 	scene.camera_visibility.clear()
 	scene.camera.position=scene.player.position+Vector3(13,15.5,13)
 	scene.camera.look_at(scene.player.position+Vector3.UP*0.5)
@@ -96,7 +96,7 @@ func run()->void:
 		view=selected.position
 		print("C5_VIEW ",target," actor=",view," facade=",chosen.facing)
 	var local:Vector2=scene.presenter.origin.to_local(view)
-	scene.player.position=Vector3(local.x,scene.presenter.field.height_at(view.x,view.y)+0.15,local.y)
+	scene.player.position=Vector3(local.x,scene.presenter.surface_height_at(view)+0.15,local.y)
 	for phase in ["day","night"]:
 		scene.global_sim.clock.seconds=200 if phase=="day" else 650
 		scene.hud_clock=1.0

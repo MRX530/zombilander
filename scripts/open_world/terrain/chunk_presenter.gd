@@ -17,6 +17,7 @@ const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectur
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
 const CampusPaths=preload("res://scripts/open_world/terrain/campus_paths.gd")
+const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
@@ -268,7 +269,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var chunk = TerrainChunk.new()
 	chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
 	add_child(chunk)
-	chunk.setup(prepared.mesh if prepared.has("mesh") else Builder.build(field,cell,regions,roads,world.profile))
+	chunk.setup(prepared.mesh if prepared.has("mesh") else Builder.build(field,cell,regions,roads,world.profile,data.buildings))
 	chunk.position = origin.chunk_local(cell)
 	if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
 	presented[cell] = chunk
@@ -281,10 +282,12 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		return
 	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
+	trees=adjusted_records(chunk,trees)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
 	build_tree_batches(chunk,cell,trees)
 	var props: Array[Dictionary] = prepared.props if prepared.has("props") else roadside.describe(cell,buildings,trees)
+	props=adjusted_records(chunk,props)
 	chunk.set_meta("roadside_props",props)
 	for descriptor in props: add_prop(chunk,cell,descriptor)
 	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
@@ -292,6 +295,20 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	add_yard_dressing(chunk,cell,buildings,trees,props)
 	BuildingCluster.prepare(chunk)
 	apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
+
+## Sample the exact refined physical surface for actors on a graded lot.
+func surface_height_at(p:Vector2)->float:
+	var cell:Vector2i=Grid.cell_at(p)
+	var chunk:Node3D=presented.get(cell)
+	if chunk!=null:
+		var y:float=Grade.sample(chunk.get_meta("grade_tiles",{}),Vector2(cell)*Grid.CHUNK_SIZE,p)
+		if is_finite(y):return y
+	return field.height_at(p.x,p.y)
+
+func adjusted_records(chunk:Node3D,records:Array)->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for record in records:result.append(Grade.adjust_record(chunk,field,record))
+	return result
 
 func add_solid(parent: Node3D,center: Vector3,size: Vector3,label: String) -> void:
 	var body = StaticBody3D.new()
@@ -466,11 +483,17 @@ func add_yard_dressing(chunk: Node3D,cell: Vector2i,buildings: Array,trees: Arra
 	if buildings.is_empty() and props.is_empty(): return
 	var dressing = YardDressing.new()
 	chunk.add_child(dressing)
-	dressing.setup(cell,world.world_seed,field,roads,buildings,trees,props)
+	var sampler:Callable=func(p:Vector2)->float:return Grade.chunk_height(chunk,field,p)
+	dressing.setup(cell,world.world_seed,field,roads,buildings,trees,props,sampler)
 	if world.active.has(cell) and not world.active[cell].town:
-		RegionalYards.decorate(chunk,cell,{"buildings":buildings},field,roads,trees,props)
+		RegionalYards.decorate(chunk,cell,{"buildings":buildings},field,roads,trees,props,sampler)
 
 func add_cover(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
+	if not chunk.get_meta("grade_tiles",{}).is_empty():
+		data=data.duplicate()
+		for key in data:
+			if data[key] is Array:
+				data[key]=adjusted_records(chunk,data[key])
 	chunk.set_meta("cover_data",data)
 	var cover = CoverVisual.new()
 	chunk.add_child(cover)
@@ -540,6 +563,8 @@ func advance_stage() -> bool:
 		chunk.setup(prepared.mesh)
 		chunk.position = origin.chunk_local(cell)
 		if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
+		prepared.trees=adjusted_records(chunk,prepared.trees)
+		prepared.props=adjusted_records(chunk,prepared.props)
 		chunk.set_meta("trees",prepared.trees)
 		chunk.set_meta("roadside_props",prepared.props)
 		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}

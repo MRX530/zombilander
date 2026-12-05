@@ -1,4 +1,4 @@
-name: M8 C5 R3 balanced campuses and camera evidence
+name: M8 C6 foundation contact and terrain grading
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -58,6 +58,12 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Foundation grading physical and visual surface contract
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 360s godot --headless --path . --script res://tests/open_world_foundation_grade.gd 2>&1 | tee build/house-review/foundation-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/foundation-test.log
       - name: Multi-chunk campus contract and real captures
         if: ${{ !cancelled() }}
         run: |

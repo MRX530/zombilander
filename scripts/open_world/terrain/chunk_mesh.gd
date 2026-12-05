@@ -7,10 +7,11 @@ const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const GrassCoverage = preload("res://scripts/open_world/terrain/grass_coverage.gd")
+const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 const SEGMENTS: int = 16
 const SPACING: float = Grid.CHUNK_SIZE/SEGMENTS
 
-static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,roads: RoadNetwork = null,profile: Profile = null) -> Dictionary:
+static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,roads: RoadNetwork = null,profile: Profile = null,buildings:Array=[]) -> Dictionary:
 	if regions==null: regions = BiomeField.new(field.world_seed)
 	if roads==null: roads = RoadNetwork.new(field.world_seed)
 	var colors = PackedColorArray()
@@ -66,7 +67,7 @@ static func build(field: HeightField,cell: Vector2i,regions: BiomeField = null,r
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = road_uv
 	arrays[Mesh.ARRAY_INDEX] = indices
-	return {"cell":cell,"origin":origin,"arrays":arrays}
+	return Grade.refine({"cell":cell,"origin":origin,"arrays":arrays},field,roads,buildings)
 
 static func to_mesh(data: Dictionary) -> ArrayMesh:
 	var result = ArrayMesh.new()

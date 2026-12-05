@@ -150,7 +150,7 @@ static func solid(chunk: Node3D,rect: Rect2,origin: Vector2,base: float,height: 
 	rects.append(rect)
 	chunk.set_meta("town_solids",rects)
 
-static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,trees:Array=[],props:Array=[]) -> void:
+static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,trees:Array=[],props:Array=[],sampler:Callable=Callable()) -> void:
 	var records: Array[Dictionary] = layout(cell,data,roads,field.world_seed,trees,props)
 	chunk.set_meta("residential_yards",records)
 	if records.is_empty(): return
@@ -159,7 +159,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,t
 	for record in records:
 		var rect: Rect2 = record.rect
 		var p: Vector2 = rect.get_center()
-		var base: float = Yard.surface_height(field,p)
+		var base: float = float(sampler.call(p)) if sampler.is_valid() else Yard.surface_height(field,p)
 		var c := Vector3(p.x-origin.x,base,p.y-origin.y)
 		var worn: bool = record.history in ["abandoned","ransacked"]
 		var concrete := Color("#9a9180") if not worn else Color("#786f5e")
@@ -181,7 +181,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,t
 			# Keep a buried footing on sloping terrain, with a physical cap.
 			var low:float=base
 			for point in [rect.position,rect.end,Vector2(rect.position.x,rect.end.y),Vector2(rect.end.x,rect.position.y)]:
-				low=minf(low,Yard.surface_height(field,point))
+				low=minf(low,float(sampler.call(point)) if sampler.is_valid() else Yard.surface_height(field,point))
 			var sink:float=base-low+.06
 			part(groups,"box",c+Vector3.UP*((base_height-sink)*.5),Vector3(length,base_height+sink,.24),concrete,yaw)
 			if style==0:

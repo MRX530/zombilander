@@ -51,7 +51,7 @@ func sync_visuals(focus: Vector2,delta: float,excluded: Dictionary = {}) -> void
 		var actor: Dictionary = population.active[id]
 		var p: Vector2 = actor.position
 		var local: Vector2 = terrain.origin.to_local(p)
-		var at = Vector3(local.x,terrain.field.height_at(p.x,p.y),local.y)
+		var at = Vector3(local.x,terrain.surface_height_at(p),local.y)
 		if not actors.has(id):
 			if created>=1: continue
 			var variant: int = posmod(hash(id),4)
