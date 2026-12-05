@@ -96,8 +96,13 @@ static func add_post(home:Node3D,shell:Node3D,lot:Dictionary,field,p:Dictionary,
  if not posts.has(key):
   var mesh:=BoxMesh.new();mesh.size=Vector3(.24,key,.24);posts[key]=mesh
  var visual:=MeshInstance3D.new();visual.mesh=posts[key];visual.material_override=Lib.mat("trim","cream");body.add_child(visual)
+ # Register the existing exact physical column; base/capital sit within its envelope.
+ var groups:Dictionary={}
+ Lib.bevel(groups,"trim",Vector3(0,-h*.5+.10,0),Vector3(.24,.20,.24),.018)
+ Lib.bevel(groups,"trim",Vector3(0,h*.5-.065,0),Vector3(.24,.13,.24),.012)
+ var trim:=MeshInstance3D.new();trim.mesh=groups["trim"].commit();trim.material_override=Lib.mat("trim","cream");body.add_child(trim)
  HouseModel.register_solid(home,lot,Vector3(x,0,z),Vector2(.24,.24))
- return 12
+ return 12+count_triangles(trim.mesh)
 static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
  if not active() or field.world_seed!=194 or not Catalog.PREVIEW.has(lot.id) or home.has_node("HouseKitB"):return false
  if not Catalog.eligible(lot):return false

@@ -1,4 +1,4 @@
-name: M8 B modular silhouettes
+name: M8 B correction 1 detailed silhouettes
 on:
   push:
     branches: [mod/m8-kit-casas]
@@ -44,6 +44,23 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Phase B live preview captures
+        run: |
+          set -euo pipefail
+          for mode in original kit; do
+            args=()
+            if [ "$mode" = original ]; then args+=(--original); fi
+            timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/house_kit_b_review.gd -- --output="$PWD/build/house-review/b-$mode" "${args[@]}" 2>&1 | tee "build/house-review/b-$mode.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/b-$mode.log"
+            test "$(find "build/house-review/b-$mode" -name '*.png' | wc -l)" -eq 8
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m8-b-r1-captures
+          path: build/house-review/b-*
+          if-no-files-found: error
+          retention-days: 7
       - name: Capture approved and modular house with identical gameplay camera
         run: |
           set -euo pipefail
@@ -56,16 +73,6 @@ jobs:
               test -s "build/house-review/$mode/$name.png"
             done
           done
-      - name: Phase B live preview captures
-        run: |
-          set -euo pipefail
-          for mode in original kit; do
-            args=()
-            if [ "$mode" = original ]; then args+=(--original); fi
-            timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/house_kit_b_review.gd -- --output="$PWD/build/house-review/b-$mode" "${args[@]}" 2>&1 | tee "build/house-review/b-$mode.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/b-$mode.log"
-            test "$(find "build/house-review/b-$mode" -name '*.png' | wc -l)" -eq 8
-          done
       - name: House contract and interaction tests
         run: |
           set -euo pipefail
@@ -76,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-phase-b-evidence
+          name: m8-phase-b-r1-evidence
           path: build/house-review
           if-no-files-found: error
           retention-days: 7

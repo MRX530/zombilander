@@ -47,7 +47,8 @@ func run()->void:
     if b.id==id:lot=b;break
    check(not lot.is_empty(),"original lot identity")
    check(signature(home)==base[id],"same building collision")
-   check(shell.get_meta("triangles")<=12700,"near building triangle budget")
+   check(shell.get_meta("triangles")>=8000,"minimum useful architectural triangle target")
+   check(shell.get_meta("triangles")<=18000,"revised experimental safety ceiling; not the final optimization target")
    check(not Arch.describe(lot).flat,"unchanged levels")
    check(r.body==lot.variant,"original body dimensions")
    check(r.front!="gallery" or shell.get_meta("gallery_depth")>=.8,"gallery safe depth")
