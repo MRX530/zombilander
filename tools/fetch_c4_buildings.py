@@ -43,7 +43,18 @@ MODELS={
     "triangles": 3627
   }
 }
-PINS={}
+PINS={
+  "abandoned-motel": "cb743d9ec93e0bcb4250ad891392b0cd3467dabc0f796d55c96fc07f54976476",
+  "abandoned-factory": "bd5233b0598f6574a7c5b67ac472d6db0f7abb96f74caa8b714f0b6124a2ce25",
+  "abandoned-hospital": "d59e4272fc64277e27ef586f1ff4c63aada65152916db9980ae21ed5678b917f",
+  "collapsed-shack": "07f1459005cb6d6ae8ebe2fa4c882f28dfc90174fa45303b9f1603a4d025a044",
+  "abandoned-apartment-block": "e4b08d36dcfbd04f609bc70f33c5faa4accdc128c5fe93bc5df53b153ecb0c61",
+  "abandoned-school": "19247f515b1afadb138ab08f0a0ed1f4ae3f7e44972c33b7192537974c91781d",
+  "modern-house": "16343a64fb6c0ff959eb67c95ceacd6dabc1f3ed37bfd432d3c24bfc2523373e",
+  "bungalow": "17df8098e894f0af3b3be1e9977897dc9c4ecc62595cc9694b0ca4d9d960c584",
+  "container-home": "89f7a875ca6fecad7490b7eb705c93b60cc09afac4b93809db3666eaaf4be284",
+  "stone-cottage": "031179f8b43a8c679b9a24053ccac99c8a4047377ddf1eff0396408a417454f3"
+}
 target,report=map(pathlib.Path,sys.argv[1:])
 target.mkdir(parents=True,exist_ok=True)
 report.parent.mkdir(parents=True,exist_ok=True)
@@ -75,7 +86,7 @@ def acquire(entry):
     credit=doc.get("asset",{}).get("copyright","")
     assert "vinish" in credit.lower() and ("cc by" in credit.lower() or "creativecommons.org/licenses/by/" in credit.lower()),(name,credit)
     digest=hashlib.sha256(data).hexdigest()
-    if name in PINS:assert digest==PINS[name],(name,"source changed")
+    assert digest==PINS[name],(name,"source changed")
     (target/(name+".glb")).write_bytes(data)
     return {"name":name,"source":f"https://vinish.dev/free-3d-models/{category}","download_url":final,"license":"https://creativecommons.org/licenses/by/4.0/","sha256":digest,"bytes":len(data),"triangles":triangles,"materials":len(doc.get("materials",[])),"textures":len(doc.get("textures",[])),"embedded_credit":credit}
 manifest=[]

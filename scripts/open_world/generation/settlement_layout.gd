@@ -9,6 +9,7 @@ const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
 const ExternalCatalog = preload("res://scripts/open_world/generation/external_building_catalog.gd")
+const Campus = preload("res://scripts/open_world/generation/campus_layout.gd")
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -39,6 +40,13 @@ func neighborhood_at(p: Vector2) -> float:
 	return proximity*(0.50+0.50*regional)
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
+	var result:Array[Dictionary]=describe_base(cell)
+	if profile!=null and profile.layout_id==Profile.TOWN_ID and not Pilot.AREA.has_point(cell):
+		var module:Dictionary=Campus.module_for(self,cell,result)
+		if not module.is_empty():result.append(module)
+	return result
+
+func describe_base(cell: Vector2i) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if profile!=null and not profile.contains(cell): return result
 	if pilot!=null and Pilot.AREA.has_point(cell): return pilot.describe(cell)

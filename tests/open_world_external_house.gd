@@ -36,7 +36,7 @@ func run()->void:
 				if not world.permits(cell) or maxi(absi(x),absi(z))!=radius:continue
 				var data:Dictionary=world.generate(cell)
 				for lot in data.get("buildings",[]):
-					if lot.get("external_asset","")!=target:continue
+					if lot.get("external_asset","")!=target or lot.has("campus_id"):continue
 					check(world.generate(cell).buildings==data.buildings,"deterministic generation")
 					check(lot.id.ends_with(":%d" % expected_slot),"reserved stable ID")
 					var rect:=Rect2(lot.position-lot.footprint*0.5,lot.footprint)

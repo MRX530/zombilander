@@ -1,6 +1,7 @@
 extends Node3D
 ## Deterministic, cosmetic environmental composition. No collisions, loot
 ## identities or new population entries. Shared meshes, at most six batches.
+const Campus=preload("res://scripts/open_world/generation/campus_layout.gd")
 const History = preload("res://scripts/open_world/generation/site_history.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const MeshBuilder = preload("res://scripts/open_world/terrain/chunk_mesh.gd")
@@ -33,6 +34,7 @@ static func clear_point(p: Vector2,cell: Vector2i,buildings: Array,trees: Array,
 	var origin: Vector2 = Vector2(cell)*Grid.CHUNK_SIZE
 	if not Rect2(origin+Vector2.ONE*margin,Vector2.ONE*(Grid.CHUNK_SIZE-2.0*margin)).has_point(p): return false
 	for building in buildings:
+		if Campus.path_contains(building,p,margin):return false
 		var half: Vector2 = building.footprint*0.5
 		if Rect2(building.position-half,half*2.0).grow(margin).has_point(p): return false
 		var front: Vector2 = building.facing

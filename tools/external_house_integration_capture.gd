@@ -15,9 +15,11 @@ func run()->void:
 	var probe:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var chosen:Dictionary={}
 	var target:String="vinish_boarded_house"
+	var campus:bool=false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
-	chosen=Probe.find(probe,target)
+		if arg=="--campus":campus=true
+	chosen=Probe.find(probe,target,campus)
 	if chosen.is_empty():fail("no generated external house");return
 	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
 	scene.world_seed=194
@@ -30,9 +32,11 @@ func run()->void:
 	scene.set_physics_process(false)
 	scene.presenter.prediction.enabled=false
 	var view:Vector2=chosen.position+chosen.footprint*0.5+Vector2(1.2,1.2)
+	if campus:view=chosen.campus_hub
 	for i in range(80):
 		scene.presenter.sync_at(view,25)
-		if scene.presenter.presented.has(chosen.cell):break
+		if scene.presenter.presented.has(chosen.cell):
+			if not campus or scene.presenter.presented.has(chosen.campus_cells[0]) and scene.presenter.presented.has(chosen.campus_cells[1]):break
 		await process_frame
 	var chunk:Node3D=scene.presenter.presented.get(chosen.cell)
 	if chunk==null:fail("chunk not presented");return
@@ -56,6 +60,17 @@ func run()->void:
 		var img:Image=root.get_texture().get_image()
 		if not house.is_visible_in_tree() or img==null or img.is_empty() or img.save_png(output.path_join(phase+".png"))!=OK:fail("capture "+phase);return
 		print("C1_NATURAL_CAPTURE ",phase," ",chosen.id," ",chosen.position)
+		if campus:
+			var center:Vector2=scene.presenter.origin.to_local(chosen.campus_bounds.get_center())
+			var focus:=Vector3(center.x,chosen.floor_y,center.y)
+			scene.camera_visibility.clear()
+			scene.camera.position=focus+Vector3(45,58,45)
+			scene.camera.look_at(focus)
+			scene.camera.size=70.0
+			for frame in range(5):await process_frame
+			await RenderingServer.frame_post_draw
+			var overview:Image=root.get_texture().get_image()
+			if overview==null or overview.is_empty() or overview.save_png(output.path_join(phase+"-overview.png"))!=OK:fail("campus overview");return
 	scene.queue_free()
 	for frame in range(6):await process_frame
 	quit(0)

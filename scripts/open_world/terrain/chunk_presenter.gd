@@ -16,6 +16,7 @@ const SCALE = preload("res://resources/open_world/scale_v3.tres")
 const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectural_detail.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
+const CampusPaths=preload("res://scripts/open_world/terrain/campus_paths.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
@@ -437,6 +438,10 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	chunk.add_child(building)
 	building.setup(descriptor)
 	building.set_meta("building_id",descriptor.id)
+	if descriptor.has("campus_id"):
+		building.set_meta("campus_id",descriptor.campus_id)
+		building.set_meta("campus_wing",descriptor.campus_wing)
+		CampusPaths.add(chunk,descriptor,field)
 	if descriptor.get("external_asset","")=="vinish_fuel" and OpenForecourt.attach(building,descriptor,add_solid):
 		return
 	var footprint: Vector2 = descriptor.footprint

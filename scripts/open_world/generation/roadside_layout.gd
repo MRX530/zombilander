@@ -1,5 +1,6 @@
 extends RefCounted
 ## Stable, non-interactive environmental props. Existing population IDs unchanged.
+const Campus=preload("res://scripts/open_world/generation/campus_layout.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
 const Height = preload("res://scripts/open_world/terrain/height_field.gd")
@@ -34,6 +35,7 @@ func add_candidate(result: Array[Dictionary],cell: Vector2i,kind: String,p: Vect
 	var inside = Rect2(origin+Vector2.ONE,Vector2.ONE*(Grid.CHUNK_SIZE-2.0))
 	if not inside.encloses(rect): return
 	for building in buildings:
+		if Campus.path_intersects(building,rect,0.75):return
 		var half: Vector2 = building.footprint*0.5+Vector2.ONE*2.4
 		if rect.intersects(Rect2(building.position-half,half*2.0)): return
 	for tree in trees:

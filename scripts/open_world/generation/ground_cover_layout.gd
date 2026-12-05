@@ -1,5 +1,6 @@
 extends RefCounted
 ## Visual-only deterministic decoration. Tree, building and actor IDs are unchanged.
+const Campus=preload("res://scripts/open_world/generation/campus_layout.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Biome = preload("res://scripts/open_world/generation/biome_field.gd")
 const Roads = preload("res://scripts/open_world/generation/road_network.gd")
@@ -26,6 +27,7 @@ func _init(world_seed: int = 1) -> void:
 func clear_at(p: Vector2,buildings: Array,trees: Array,clearance: float) -> bool:
 	if roads.reserved(p.x,p.y,clearance) and (clearance!=0.15 or roads.distance_at(p.x,p.y)<3.55): return false
 	for building in buildings:
+		if Campus.path_contains(building,p,clearance):return false
 		var half: Vector2 = building.footprint*0.5+Vector2.ONE*(1.8+clearance)
 		var distance: Vector2 = (p-building.position).abs()
 		if distance.x<half.x and distance.y<half.y: return false

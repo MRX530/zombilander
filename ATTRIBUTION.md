@@ -67,3 +67,5 @@ Verified source SHA-256:
 - bungalow — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
 - stone-cottage — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
 - container-home — https://vinish.dev/free-3d-models/houses — https://creativecommons.org/licenses/by/4.0/ — uniform scale/rotation, runtime weathering; original source SHA-256 pending CI acquisition.
+
+C4 original SHA-256 digests verified by run 47558192909 and enforced by tools/fetch_c4_buildings.py. C5 reuses the same credited GLBs at scale 1.0.

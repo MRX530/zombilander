@@ -1,4 +1,4 @@
-name: M8 C4 ten-building integration
+name: M8 C5 multi-chunk campuses
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -8,7 +8,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -58,6 +58,21 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Multi-chunk campus contract and real captures
+        if: ${{ !cancelled() }}
+        run: |
+          set -uo pipefail
+          failed=0
+          if ! timeout 300s godot --headless --path . --script res://tests/open_world_campus.gd 2>&1 | tee build/house-review/campus-test.log; then failed=1; fi
+          if grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/campus-test.log; then failed=1; fi
+          for asset in vinish_hospital vinish_school vinish_factory vinish_warehouse vinish_apartments; do
+            if timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --campus --asset="$asset" --output="$PWD/build/house-review/campus-$asset" 2>&1 | tee "build/house-review/campus-$asset-capture.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/campus-$asset-capture.log" && test -s "build/house-review/campus-$asset/day-overview.png" && test -s "build/house-review/campus-$asset/night-overview.png"; then
+              echo "C5_CAPTURE_PASS $asset"
+            else
+              failed=1
+            fi
+          done
+          exit "$failed"
       - name: Ten C4 functional tests and real camera captures
         if: ${{ !cancelled() }}
         run: |
