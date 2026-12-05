@@ -8,7 +8,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -42,6 +42,8 @@ jobs:
           mkdir -p build/house-review assets/models/external_trial
           python3 tools/fetch_c1_house.py assets/models/external_trial/boarded-up-house.glb build/house-review/source.json
           cp assets/models/external_trial/boarded-up-house.glb build/house-review/
+          python3 tools/fetch_c2_buildings.py assets/models/external_trial build/house-review/c2-source.json
+          cp assets/models/external_trial/*.glb build/house-review/
       - name: Import and validate
         run: |
           set -euo pipefail
@@ -59,6 +61,14 @@ jobs:
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/capture.log
           test -s build/house-review/integration/day.png
           test -s build/house-review/integration/night.png
+          for asset in vinish_diner vinish_storefront vinish_warehouse; do
+            timeout 180s godot --headless --path . --script res://tests/open_world_external_house.gd -- --asset="$asset" 2>&1 | tee "build/house-review/$asset-test.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-test.log"
+            timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset="$asset" --output="$PWD/build/house-review/$asset" 2>&1 | tee "build/house-review/$asset-capture.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-capture.log"
+            test -s "build/house-review/$asset/day.png"
+            test -s "build/house-review/$asset/night.png"
+          done
       - name: House contract and interaction tests
         if: ${{ !cancelled() }}
         run: |

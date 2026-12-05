@@ -8,6 +8,7 @@ const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const BiomeField = preload("res://scripts/open_world/generation/biome_field.gd")
 const RoadNetwork = preload("res://scripts/open_world/generation/road_network.gd")
 const HeightField = preload("res://scripts/open_world/terrain/height_field.gd")
+const ExternalCatalog = preload("res://scripts/open_world/generation/external_building_catalog.gd")
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -110,6 +111,7 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 	upgrade_envelopes(result,origin)
 	plan_residential_exteriors(result,origin)
 	plan_external_house(result,origin,cell)
+	plan_external_commercial(result,origin,cell)
 	return result
 
 ## Upgrade existing parcels after original deterministic generation. Never
@@ -255,3 +257,63 @@ func plan_external_house(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->v
 			if high-low>0.45: continue
 			lots.append({"id":"building:%d:%d:8" % [cell.x,cell.y],"cell":cell,"kind":"house","position":p,"footprint":footprint,"floor_y":high+0.10,"foundation_y":low-0.45,"height":6.467843*float(factor),"facing":front,"variant":0,"architecture_revision":13,"external_asset":"vinish_boarded_house","external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
 			return
+
+## C2 adds a commercial lot only where C1 did not reserve a plot.
+func plan_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i)->void:
+	if profile==null or profile.layout_id!=Profile.TOWN_ID:return
+	for lot in lots:
+		if lot.has("external_asset"):return
+	var offset:int=posmod(hash([world_seed,cell,0xc202]),ExternalCatalog.IDS.size())
+	for i in range(ExternalCatalog.IDS.size()):
+		var asset_id:String=ExternalCatalog.IDS[(offset+i)%ExternalCatalog.IDS.size()]
+		if try_external_commercial(lots,origin,cell,asset_id):return
+
+func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i,asset_id:String)->bool:
+	var item:Dictionary=ExternalCatalog.ITEMS[asset_id]
+	if profile==null or profile.layout_id!=Profile.TOWN_ID or lots.size()>=MAX_BUILDINGS: return false
+	if roads.distance_at(origin.x+16.0,origin.y+16.0)>38.0: return false
+	var claimed:Array[Rect2]=[]
+	for lot in lots:
+		var front:Vector2=lot.facing
+		var depth:float=lot.footprint.dot(front.abs())
+		var side:=Vector2(-front.y,front.x)
+		var extension:float=float(lot.get("gallery_depth",0.36))+0.40
+		var approach_size:Vector2=side.abs()*(lot.footprint.dot(side.abs())+0.8)+front.abs()*(extension+1.25)
+		var approach:Vector2=lot.position+front*(depth*0.5+(extension+1.25)*0.5)
+		claimed.append(Rect2(approach-approach_size*0.5,approach_size))
+		if lot.has("court_rect"): claimed.append(lot.court_rect)
+	for i in range(LOTS.size()):
+		var p:Vector2=origin+LOTS[posmod(i+hash([world_seed,cell,0xc201]),LOTS.size())]
+		var zone=profile.zone_at(p)
+		if str(item.kind) not in zone.allowed or roads.distance_at(p.x,p.y)>26.0: continue
+		var distances:Vector2=roads.distances_at(p.x,p.y)
+		var front:Vector2=Vector2.ZERO
+		if distances.x<distances.y:
+			var corridor:int=roundi((p.x-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			front.x=signf(roads.centerline(0,corridor,p.y)-p.x)
+		else:
+			var corridor:int=roundi((p.y-RoadNetwork.OFFSET)/RoadNetwork.INTERVAL)
+			front.y=signf(roads.centerline(1,corridor,p.x)-p.y)
+		if front==Vector2.ZERO: continue
+		for factor in item.scales:
+			var local_size:=Vector2(item.size.x,item.size.z)*float(factor)
+			var footprint:=Vector2(local_size.y,local_size.x) if absf(front.x)>0.5 else local_size
+			var rect:=Rect2(p-footprint*0.5,footprint)
+			var approach_size:Vector2=front.abs()*2.5+Vector2(-front.y,front.x).abs()*2.4
+			var approach:Vector2=p+front*(footprint.dot(front.abs())*0.5+1.25)
+			if not exterior_safe(rect.grow(0.65),lots,"",origin,claimed): continue
+			if not exterior_safe(Rect2(approach-approach_size*0.5,approach_size),lots,"",origin,claimed): continue
+			var half:Vector2=footprint*0.5
+			if distances.x<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.x+half.y*0.058+1.0 or distances.y<=RoadNetwork.HALF_WIDTH+RoadNetwork.SHOULDER+half.y+half.x*0.058+1.0: continue
+			var low:float=INF
+			var high:float=-INF
+			for x in range(5):
+				for z in range(5):
+					var at:Vector2=rect.position+rect.size*Vector2(x/4.0,z/4.0)
+					var y:float=heights.height_at(at.x,at.y)
+					low=minf(low,y)
+					high=maxf(high,y)
+			if high-low>0.45: continue
+			lots.append({"id":"building:%d:%d:9" % [cell.x,cell.y],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":high+0.10,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
+			return true
+	return false

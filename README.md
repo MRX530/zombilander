@@ -224,3 +224,5 @@ Correcciones de simulación remota, bloqueo de objetivos por zombis lejanos, cos
 
 ### Fase C (rama de desarrollo)
 Antes de abrir Godot, desde la raíz ejecuta `python tools/fetch_c1_house.py assets/models/external_trial/boarded-up-house.glb build/house-review/source.json`. Descarga fijada por SHA-256; el juego no descarga recursos durante la partida. La vivienda externa utiliza CC BY 4.0 (ver ATTRIBUTION.md).
+
+Para C2: `python tools/fetch_c2_buildings.py assets/models/external_trial build/house-review/c2-source.json` (primera adquisición pendiente de fijar hashes).

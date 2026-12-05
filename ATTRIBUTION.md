@@ -44,3 +44,5 @@ https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomai
 
 ## Phase C external architecture
 - **Boarded-Up House**, vinish.dev — https://vinish.dev/free-3d-models/abandoned-buildings — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original GLB retained; runtime changes: uniform scale, rotation, roof/wall weathering. Source SHA-256: `c04a10a5b1f8874353ce0d781a5c82ea9990568545e5f942c3e51f61b9977e8b`.
+
+- **Abandoned Diner**, **Abandoned Storefront**, **Derelict Warehouse** — vinish.dev, https://vinish.dev/free-3d-models/abandoned-buildings — CC BY 4.0 https://creativecommons.org/licenses/by/4.0/. Runtime changes: uniform scale and rotation; original GLBs retained. SHA-256 recorded by CI and pending pinning.

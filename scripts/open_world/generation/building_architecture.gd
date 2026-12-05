@@ -55,6 +55,11 @@ static func describe(data: Dictionary) -> Dictionary:
 	# Industrial halls are tall single spaces; do not invent a second storey.
 	var upper: bool = wall_height>=5.0 and kind in ["house","shop","clinic","school"]
 	var rise: float = wall_height*0.5 if upper else wall_height
+	if data.get("external_asset","").begins_with("vinish_"):
+		flat=false
+		upper=data.external_asset=="vinish_storefront"
+		wall_height=height*0.84 if upper else minf(height,3.45)
+		rise=wall_height*0.5 if upper else wall_height
 	if data.get("regional_upper",false):
 		height=5.92
 		wall_height=5.92

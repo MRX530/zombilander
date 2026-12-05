@@ -118,7 +118,7 @@ func setup(data: Dictionary) -> void:
 	var base_wall = block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
 	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
 	if brick!=null: base_wall.material_override = brick
-	if data.get("external_asset","")=="vinish_boarded_house" and ExternalHouse.attach(self,data):
+	if data.has("external_asset") and ExternalHouse.attach(self,data):
 		return
 	if data.kind=="house":
 		RegionalHouses.build(self,data)

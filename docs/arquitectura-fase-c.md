@@ -22,3 +22,7 @@ Reject noncommercial, editorial-only, incompatible redistribution or uncertain p
 
 ## C1 functional integration (pending CI)
 Owner accepted R3 at 6.8/10, new minimum 6/10. Outside the pilot, generation allocates at most one additional closed-shell house with reserved slot 8, deterministic scale 0.60–0.72, road/lot/approach/terrain checks, and stable seed-derived ID. Existing parcels and the pilot remain unchanged. Chunk-owned shell, existing box collision and foundation, finite loot and separate instanced interior; no continuous doorway or physical interior in this source mesh. Fetch the exact pinned GLB before importing; missing source falls back to existing procedural shell. No claim of a validated integration until CI passes. C2 remains pending.
+
+C1 accepted functional CI 47551907979: 17 checks, zero failures, ten regressions passed, day/night real screenshots at building:-1:-2:8. Foundation is conspicuous but nonblocking for alpha.
+## C2 R1 (pending verification)
+Adds diner, storefront and warehouse as one deterministic new commercial parcel (slot 9) in eligible chunks without C1, using measured import validation, closed shells, existing collision, terrain and instanced interior. C2 source digests must be pinned after first acquisition. No visual or functional approval until genuine evidence. Gas station deferred (open canopy needs separate collision).

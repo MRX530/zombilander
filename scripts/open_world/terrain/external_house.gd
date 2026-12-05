@@ -3,14 +3,19 @@ extends RefCounted
 ## instanced interiors own interactions. Never download anything at runtime.
 const ASSET="res://assets/models/external_trial/boarded-up-house.glb"
 const Finish=preload("res://scripts/open_world/terrain/external_house_finish.gd")
-static var packed:PackedScene
+const Catalog=preload("res://scripts/open_world/generation/external_building_catalog.gd")
+static var scenes:Dictionary={}
 static func attach(parent:Node3D,lot:Dictionary)->bool:
-	if packed==null:
-		if not ResourceLoader.exists(ASSET):
+	var id:String=lot.external_asset
+	var path:String=ASSET if id=="vinish_boarded_house" else Catalog.asset_path(id)
+	if path.is_empty():return false
+	if not scenes.has(id):
+		if not ResourceLoader.exists(path):
 			parent.set_meta("external_asset_missing",true)
 			return false
-		packed=load(ASSET) as PackedScene
-	if packed==null: return false
+		scenes[id]=load(path) as PackedScene
+	var packed:PackedScene=scenes[id]
+	if packed==null:return false
 	var anchor:=Node3D.new()
 	anchor.name="ExternalHouse"
 	parent.add_child(anchor)
@@ -27,13 +32,14 @@ static func attach(parent:Node3D,lot:Dictionary)->bool:
 		var box:AABB=anchor.global_transform.affine_inverse()*mesh.global_transform*mesh.get_aabb()
 		bounds=box if count==0 else bounds.merge(box)
 		count+=1
-	if count==0 or not bounds.size.is_equal_approx(Vector3(10.06153,6.467843,11.8566)):
+	var expected:Vector3=Vector3(10.06153,6.467843,11.8566) if id=="vinish_boarded_house" else Catalog.ITEMS[id].size
+	if count==0 or (bounds.size-expected).abs().length()>0.035:
 		anchor.free()
 		return false
 	model.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
 	anchor.scale=Vector3.ONE*float(lot.external_scale)
 	anchor.rotation.y=atan2(lot.facing.x,lot.facing.y)
-	Finish.weather(model)
+	if id=="vinish_boarded_house":Finish.weather(model)
 	parent.set_meta("external_asset",lot.external_asset)
 	parent.set_meta("external_scale",lot.external_scale)
 	return true

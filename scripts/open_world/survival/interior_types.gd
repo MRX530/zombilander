@@ -12,6 +12,7 @@ const LABELS := {
 
 static func classify(building: Dictionary) -> String:
 	var kind: String = building.kind
+	if building.has("external_asset"):return kind
 	var zone: String = building.get("zone_id","")
 	var roll := posmod(str(building.id).hash(),12)
 	match kind:

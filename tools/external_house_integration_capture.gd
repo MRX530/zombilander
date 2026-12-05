@@ -13,12 +13,15 @@ func run()->void:
 	DirAccess.make_dir_recursive_absolute(output)
 	var probe:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var chosen:Dictionary={}
-	for radius in range(2,13):
+	var target:String="vinish_boarded_house"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
+	for radius in range(2,25):
 		if not chosen.is_empty():break
 		for x in range(-radius,radius+1):
 			for z in range(-radius,radius+1):
 				for lot in probe.generate(Vector2i(x,z)).buildings:
-					if lot.has("external_asset"):
+					if lot.get("external_asset","")==target:
 						chosen=lot
 						break
 				if not chosen.is_empty():break

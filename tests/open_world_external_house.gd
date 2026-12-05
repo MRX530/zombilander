@@ -21,16 +21,19 @@ func run()->void:
 	check(ResourceLoader.exists(External.ASSET),"pinned asset imported")
 	var world:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var chosen:Dictionary={}
-	for radius in range(2,13):
+	var target:String="vinish_boarded_house"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--asset="):target=arg.trim_prefix("--asset=")
+	for radius in range(2,25):
 		if not chosen.is_empty():break
 		for x in range(-radius,radius+1):
 			for z in range(-radius,radius+1):
 				var cell:=Vector2i(x,z)
 				var data:Dictionary=world.generate(cell)
 				for lot in data.buildings:
-					if not lot.has("external_asset"):continue
+					if lot.get("external_asset","")!=target:continue
 					check(world.generate(cell).buildings==data.buildings,"deterministic generation")
-					check(lot.id.ends_with(":8"),"reserved stable ID")
+					check(lot.id.ends_with(":8" if target=="vinish_boarded_house" else ":9"),"reserved stable ID")
 					var rect:=Rect2(lot.position-lot.footprint*0.5,lot.footprint)
 					for other in data.buildings:
 						if other.id!=lot.id:check(not rect.grow(0.35).intersects(Rect2(other.position-other.footprint*0.5,other.footprint)),"clearance")
