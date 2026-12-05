@@ -24,6 +24,9 @@ func run()->void:
 	var world:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var layout:=Layout.new(194,world.profile)
 	var campuses:Dictionary={}
+	var counts:Dictionary={}
+	var reserved_blocks:int=0
+	var preserved_blocks:int=0
 	var started:int=Time.get_ticks_msec()
 	for x in range(-31,32,4):
 		for z in range(-31,32,4):
@@ -32,8 +35,11 @@ func run()->void:
 			var pair:Array[Dictionary]=Campus.plan(layout,anchor,{})
 			if pair.size()!=2:continue
 			var key:String=pair[0].external_asset
+			counts[key]=int(counts.get(key,0))+1
+			if pair[0].campus_reserved_first:reserved_blocks+=1
+			else:preserved_blocks+=1
 			if not campuses.has(key):campuses[key]=pair
-	print("C5_SCAN ",JSON.stringify({"types":campuses.keys(),"elapsed_ms":Time.get_ticks_msec()-started}))
+	print("C5_SCAN ",JSON.stringify({"types":campuses.keys(),"counts":counts,"reserved_blocks":reserved_blocks,"preserved_r1_blocks":preserved_blocks,"elapsed_ms":Time.get_ticks_msec()-started}))
 	var p:=Presenter.new()
 	root.add_child(p)
 	p.setup(world)
@@ -54,8 +60,18 @@ func run()->void:
 		for lot in pair:
 			var data:Dictionary=world.generate(lot.cell)
 			check(lot in data.buildings,"actual generator contains module")
+			var removed:int=0
 			for old in layout.describe_base(lot.cell):
-				check(old in data.buildings,"prior lots unchanged")
+				var protected:bool=old.has("external_asset") or old.get("scale_v3",false)
+				if protected or not Campus.conflicts(old,lot):
+					check(old in data.buildings,"protected or non-conflicting prior lot unchanged")
+				else:
+					check(not old in data.buildings,"conflicting generic lot excluded from reservation")
+					removed+=1
+			for other in data.buildings:
+				if other.id!=lot.id:check(not Campus.conflicts(other,lot),"no overlapping structures, entrances or courtyards")
+			check(data.buildings.size()<=Layout.MAX_BUILDINGS,"bounded chunk building count")
+			print("C5_RESERVATION ",JSON.stringify({"asset":asset,"cell":str(lot.cell),"removed_generic":removed,"reserved_first":lot.campus_reserved_first}))
 			check(data.buildings==world.generate(lot.cell).buildings,"determinism")
 		p.sync_at(a.campus_seam,25)
 		var first:=node_for(p,a)
@@ -67,6 +83,12 @@ func run()->void:
 		zombies.update_obstacles()
 		check(zombies.routes.blocked_point(a.position) and zombies.routes.blocked_point(b.position),"solid navigation footprints")
 		check(zombies.routes.clear_line(a.campus_hub,b.campus_hub),"walkable cross-chunk link")
+		for lot in pair:
+			var chunk:Node3D=p.presented[lot.cell]
+			for tree in chunk.get_meta("trees",[]):
+				check(not Campus.path_contains(lot,tree.position,0.55),"trees clear walkway")
+			for prop in chunk.get_meta("roadside_props",[]):
+				check(not Campus.path_intersects(lot,prop.rect),"props clear walkway")
 		await physics_frame
 		await physics_frame
 		for lot in pair:

@@ -20,7 +20,15 @@ static func module_for(layout,cell:Vector2i,base:Array[Dictionary])->Dictionary:
 		if wing.cell==cell:return wing
 	return {}
 
+## Preserve every previously valid C5-R1 campus. If the legacy free-space
+## search fails, reserve the campus footprint before allocating conflicting
+## generic parcels. External C1-C4 lots are never displaced.
 static func plan(layout,anchor:Vector2i,records:Dictionary={})->Array[Dictionary]:
+	var original:Array[Dictionary]=search(layout,anchor,records,false)
+	if not original.is_empty():return original
+	return search(layout,anchor,records,true)
+
+static func search(layout,anchor:Vector2i,records:Dictionary,reserve_first:bool)->Array[Dictionary]:
 	var empty:Array[Dictionary]=[]
 	if layout.profile==null:return empty
 	for dx in range(2):
@@ -47,7 +55,7 @@ static func plan(layout,anchor:Vector2i,records:Dictionary={})->Array[Dictionary
 				lots.clear()
 				for wing in range(2):
 					var member:Vector2i=cells[wing]
-					var descriptor:Dictionary=make_module(layout,anchor,member,asset,item,front,along,wing,float(shift),records[member])
+					var descriptor:Dictionary=make_module(layout,anchor,member,asset,item,front,along,wing,float(shift),records[member],reserve_first)
 					if descriptor.is_empty():break
 					lots.append(descriptor)
 				if lots.size()!=2:continue
@@ -58,11 +66,13 @@ static func plan(layout,anchor:Vector2i,records:Dictionary={})->Array[Dictionary
 					lot["campus_bounds"]=extent
 					lot["campus_cells"]=cells.duplicate()
 				return lots
-		return empty
+		# On the reservation pass try other permitted types if the preferred
+		# one cannot satisfy the geometry. R1 keeps its original selection.
+		if not reserve_first:return empty
 	return empty
 
-static func make_module(layout,anchor:Vector2i,cell:Vector2i,asset:String,item:Dictionary,front:Vector2,along:Vector2i,wing:int,shift:float,base:Array)->Dictionary:
-	if base.size()>=8:return {}
+static func make_module(layout,anchor:Vector2i,cell:Vector2i,asset:String,item:Dictionary,front:Vector2,along:Vector2i,wing:int,shift:float,base:Array,reserve_first:bool=false)->Dictionary:
+	if not reserve_first and base.size()>=8:return {}
 	var origin:=Vector2(cell)*Grid.CHUNK_SIZE
 	var size:Vector3=item.size
 	var footprint:=Vector2(size.z,size.x) if absf(front.x)>0.5 else Vector2(size.x,size.z)
@@ -83,16 +93,12 @@ static func make_module(layout,anchor:Vector2i,cell:Vector2i,asset:String,item:D
 	var approach:=Rect2(door.min(hub)-axis.abs()*PATH_WIDTH*0.5,(door-hub).abs()+axis.abs()*PATH_WIDTH)
 	var bounds:=Rect2(origin,Vector2.ONE*32.0)
 	if not bounds.encloses(walkway) or not bounds.encloses(approach):return {}
+	var retained:int=0
 	for old in base:
-		var old_rect:=Rect2(old.position-old.footprint*0.5,old.footprint)
-		var old_front:Vector2=old.facing
-		var old_depth:float=old.footprint.dot(old_front.abs())*0.5
-		var old_entry:Vector2=old.position+old_front*(old_depth+1.6)
-		var entry_size:Vector2=old_front.abs()*3.2+Vector2(-old_front.y,old_front.x).abs()*2.6
-		var reserved:=Rect2(old_entry-entry_size*0.5,entry_size)
-		for piece in [rect.grow(0.75),walkway.grow(0.5),approach.grow(0.5)]:
-			if piece.intersects(old_rect) or piece.intersects(reserved):return {}
-			if old.has("court_rect") and piece.intersects(old.court_rect):return {}
+		if conflicts_parts(old,rect,[walkway,approach]):
+			if not reserve_first or old.has("external_asset") or old.get("scale_v3",false):return {}
+		else:retained+=1
+	if retained>=8:return {}
 	for path in [walkway,approach]:
 		for corner in [path.position,path.end,Vector2(path.position.x,path.end.y),Vector2(path.end.x,path.position.y),path.get_center()]:
 			if layout.roads.reserved(corner.x,corner.y,0.35):return {}
@@ -104,8 +110,40 @@ static func make_module(layout,anchor:Vector2i,cell:Vector2i,asset:String,item:D
 			var y:float=layout.heights.height_at(at.x,at.y)
 			low=minf(low,y)
 			high=maxf(high,y)
-	if high-low>1.5:return {}
-	return {"id":"building:%d:%d:%d" % [cell.x,cell.y,SLOT],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":high+0.10,"foundation_y":low-0.45,"height":size.y,"facing":front,"variant":0,"architecture_revision":16,"external_asset":asset,"external_scale":1.0,"campus_id":"campus:%d:%d:%s" % [anchor.x,anchor.y,asset],"campus_wing":wing,"campus_anchor":anchor,"campus_paths":[walkway,approach],"campus_hub":hub,"campus_seam":seam,"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions}
+	if high-low>(1.8 if reserve_first else 1.5):return {}
+	return {"id":"building:%d:%d:%d" % [cell.x,cell.y,SLOT],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":high+0.10,"foundation_y":low-0.45,"height":size.y,"facing":front,"variant":0,"architecture_revision":16,"external_asset":asset,"external_scale":1.0,"campus_id":"campus:%d:%d:%s" % [anchor.x,anchor.y,asset],"campus_wing":wing,"campus_anchor":anchor,"campus_reserved_first":reserve_first,"campus_paths":[walkway,approach],"campus_hub":hub,"campus_seam":seam,"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions}
+
+## Shared reservation predicate: planning and final placement must agree.
+## Preserve all non-conflicting lots, including approach space and courts.
+static func conflicts_parts(old:Dictionary,rect:Rect2,paths:Array)->bool:
+	var old_rect:=Rect2(old.position-old.footprint*0.5,old.footprint)
+	var old_front:Vector2=old.facing
+	var old_depth:float=old.footprint.dot(old_front.abs())*0.5
+	var old_entry:Vector2=old.position+old_front*(old_depth+1.6)
+	var entry_size:Vector2=old_front.abs()*3.2+Vector2(-old_front.y,old_front.x).abs()*2.6
+	var reserved:=Rect2(old_entry-entry_size*0.5,entry_size)
+	var pieces:Array[Rect2]=[rect.grow(0.75)]
+	for path in paths:pieces.append(path.grow(0.5))
+	for piece in pieces:
+		if piece.intersects(old_rect) or piece.intersects(reserved):return true
+		if old.has("court_rect") and piece.intersects(old.court_rect):return true
+	return false
+
+static func conflicts(old:Dictionary,wing:Dictionary)->bool:
+	var rect:=Rect2(wing.position-wing.footprint*0.5,wing.footprint)
+	return conflicts_parts(old,rect,wing.campus_paths)
+
+static func reserve(base:Array[Dictionary],wing:Dictionary)->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	for lot in base:
+		if not wing.get("campus_reserved_first",false) or not conflicts(lot,wing):
+			result.append(lot)
+		elif lot.has("external_asset") or lot.get("scale_v3",false):
+			# Fail closed if a future planner violates the protected-lot contract.
+			push_error("Campus reservation intersects protected building "+str(lot.id))
+			return base
+	result.append(wing)
+	return result
 
 static func path_contains(building:Dictionary,p:Vector2,margin:float=0.0)->bool:
 	for path in building.get("campus_paths",[]):

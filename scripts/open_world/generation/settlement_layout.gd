@@ -43,7 +43,7 @@ func describe(cell: Vector2i) -> Array[Dictionary]:
 	var result:Array[Dictionary]=describe_base(cell)
 	if profile!=null and profile.layout_id==Profile.TOWN_ID and not Pilot.AREA.has_point(cell):
 		var module:Dictionary=Campus.module_for(self,cell,result)
-		if not module.is_empty():result.append(module)
+		if not module.is_empty():result=Campus.reserve(result,module)
 	return result
 
 func describe_base(cell: Vector2i) -> Array[Dictionary]:
