@@ -26,11 +26,16 @@ static func base_height(field,p:Vector2)->float:
 	var e:float=field.height_at(start.x+SPACING,start.y+SPACING)
 	return a+(b-a)*uv.x+(d-a)*uv.y if uv.x+uv.y<=1.0 else e+(d-e)*(1.0-uv.x)+(b-e)*(1.0-uv.y)
 
+static func grading_rect(lot:Dictionary)->Rect2:
+	if lot.get("forecourt_grade",false):
+		return Rect2(lot.position-lot.footprint*0.5,lot.footprint)
+	return rect_for(lot)
+
 static func candidates(buildings:Array)->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for lot in buildings:
-		# Open fuel forecourt is already set at terrain level; keep it open.
-		if lot.has("external_asset") and lot.external_asset!="vinish_fuel":
+		# Shared fuel apron uses a canonical world-space fill surface.
+		if lot.has("external_asset") and (lot.external_asset!="vinish_fuel" or lot.get("forecourt_grade",false)):
 			result.append(lot)
 	return result
 
@@ -38,12 +43,20 @@ static func height_for(p:Vector2,base:float,origin:Vector2,targets:Array[Diction
 	var local:Vector2=p-origin
 	var edge:float=minf(minf(local.x,local.y),minf(32.0-local.x,32.0-local.y))
 	var safe:float=maxf(0.0,minf(edge-0.25,roads.distance_at(p.x,p.y)-5.0))*SLOPE
-	if safe<=0.0:return base
 	var lift:float=0.0
 	for lot in targets:
-		var rect:Rect2=rect_for(lot)
+		var rect:Rect2=grading_rect(lot)
 		var distance:float=distance_to(rect,p)
 		if distance>=REACH:continue
+		if lot.get("forecourt_grade",false):
+			# Both sides of a reserved internal seam evaluate the same
+			# world-space function. The entire apron is reserved, so no
+			# local-neighbor or chunk-edge attenuation is necessary.
+			var limit:float=minf(maxf(0.0,roads.distance_at(p.x,p.y)-5.0)*SLOPE,(REACH-distance)*SLOPE)
+			var rise:float=clampf(float(lot.floor_y)-0.015-base,0.0,MAX_LIFT)
+			lift=maxf(lift,minf(rise,limit))
+			continue
+		if safe<=0.0:continue
 		var limit:float=minf(safe,(REACH-distance)*SLOPE)
 		for other in buildings:
 			if other.id==lot.id:continue
@@ -84,7 +97,7 @@ static func refine(data:Dictionary,field,roads,buildings:Array)->Dictionary:
 			var tile:=Rect2(start,Vector2.ONE*SPACING)
 			var nearby:bool=false
 			for lot in targets:
-				if rect_for(lot).grow(REACH).intersects(tile,true):nearby=true;break
+				if grading_rect(lot).grow(REACH).intersects(tile,true):nearby=true;break
 			if not nearby:
 				indices.append_array(PackedInt32Array([a,b,c,b,d,c]))
 				continue

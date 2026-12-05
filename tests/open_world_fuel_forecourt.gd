@@ -5,6 +5,7 @@ const Zombies=preload("res://scripts/open_world/population/zombie_presenter.gd")
 const Supplies=preload("res://scripts/open_world/survivors/supply_sites.gd")
 const Routes=preload("res://scripts/open_world/navigation/local_routes.gd")
 const Probe=preload("res://tools/external_site_probe.gd")
+const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 var failures:int=0
 func _initialize()->void:call_deferred("run")
 func check(ok:bool,label:String)->void:
@@ -58,6 +59,57 @@ func run()->void:
 	await physics_frame
 	await physics_frame
 	var space:PhysicsDirectSpaceState3D=station.get_world_3d().direct_space_state
+	# Confirm the reserved physical apron is level across all occupied
+	# chunks, with actual terrain collider contact at unblocked locations.
+	var grade_samples:int=0
+	var grade_hits:int=0
+	var min_y:float=INF
+	var max_y:float=-INF
+	for x in range(2,19):
+		for z in range(2,19):
+			var at:Vector2=bounds.position+bounds.size*Vector2(x/20.0,z/20.0)
+			if zombies.routes.blocked_point(at):continue
+			var cell:Vector2i=World.cell_at(at)
+			var ground_chunk:Node3D=p.presented.get(cell)
+			if ground_chunk==null:continue
+			var y:float=Grade.chunk_height(ground_chunk,p.field,at)
+			min_y=minf(min_y,y)
+			max_y=maxf(max_y,y)
+			grade_samples+=1
+			var point:Vector2=p.origin.to_local(at)
+			var ray:=PhysicsRayQueryParameters3D.create(Vector3(point.x,y+0.5,point.y),Vector3(point.x,y-0.5,point.y))
+			var ground_hit:Dictionary=space.intersect_ray(ray)
+			if not ground_hit.is_empty() and ground_hit.collider.get_parent()==ground_chunk and absf(float(ground_hit.position.y)-y)<0.035:grade_hits+=1
+	check(chosen.get("forecourt_grade",false) and grade_samples>0 and max_y-min_y<0.10,"level forecourt across occupied chunks")
+	check(grade_hits==grade_samples,"real physical apron matches surface")
+	# Compare the two independent chunk meshes at every shared border
+	# sample, reading the actual edge vertices (not an analytic estimate).
+	var seam_samples:int=0
+	var seam_error:float=0.0
+	for member in chosen.shared_cells:
+		for direction in [Vector2i.RIGHT,Vector2i.DOWN]:
+			var neighbor:Vector2i=member+direction
+			if neighbor not in chosen.shared_cells:continue
+			var a:Node3D=p.presented.get(member)
+			var b:Node3D=p.presented.get(neighbor)
+			if a==null or b==null:continue
+			var ta:Dictionary=a.get_meta("grade_tiles",{})
+			var tb:Dictionary=b.get_meta("grade_tiles",{})
+			for segment in range(16):
+				var ka:=Vector2i(15,segment) if direction==Vector2i.RIGHT else Vector2i(segment,15)
+				var kb:=Vector2i(0,segment) if direction==Vector2i.RIGHT else Vector2i(segment,0)
+				for j in range(5):
+					var offset:Vector2=Vector2(32.0,segment*2.0+j*0.5) if direction==Vector2i.RIGHT else Vector2(segment*2.0+j*0.5,32.0)
+					var at:Vector2=Vector2(member)*32.0+offset
+					var base:float=Grade.base_height(p.field,at)
+					var ia:int=j*5+4 if direction==Vector2i.RIGHT else 20+j
+					var ib:int=j*5 if direction==Vector2i.RIGHT else j
+					var ya:float=ta[ka][ia] if ta.has(ka) else base
+					var yb:float=tb[kb][ib] if tb.has(kb) else base
+					seam_error=maxf(seam_error,absf(ya-yb))
+					seam_samples+=1
+	check(seam_samples>0 and seam_error<0.001,"continuous physical terrain across seams")
+	print("C7_FUEL_GRADE ",JSON.stringify({"samples":grade_samples,"physics_hits":grade_hits,"relief":max_y-min_y,"seam_samples":seam_samples,"seam_error":seam_error}))
 	var hits:int=0
 	for rect in rects:
 		var local:Vector2=p.origin.to_local(rect.get_center())

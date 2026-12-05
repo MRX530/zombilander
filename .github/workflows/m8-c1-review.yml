@@ -1,4 +1,4 @@
-name: M8 C7.3 shared full-scale parcels
+name: M8 C7.3 R2 full-scale fuel with continuous terrain
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]

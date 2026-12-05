@@ -38,6 +38,9 @@ func run()->void:
 		var origin:Vector2=mesh.origin
 		var border_ok:bool=true
 		var safe:bool=true
+		var shared_fuel:Array[Dictionary]=[]
+		for candidate in data.buildings:
+			if candidate.get("forecourt_grade",false):shared_fuel.append(candidate)
 		for tile in tiles:
 			var heights:PackedFloat32Array=tiles[tile]
 			for z in range(5):
@@ -47,7 +50,9 @@ func run()->void:
 					var lift:float=heights[z*5+x]-base
 					safe=safe and lift>=-0.0001 and lift<=Grade.MAX_LIFT+0.0001
 					var local:Vector2=at-origin
-					if minf(minf(local.x,local.y),minf(32.0-local.x,32.0-local.y))<0.01:border_ok=border_ok and absf(lift)<0.0001
+					if minf(minf(local.x,local.y),minf(32.0-local.x,32.0-local.y))<0.01:
+						var expected:float=Grade.height_for(at,base,origin,shared_fuel,[],p.roads)
+						border_ok=border_ok and absf(heights[z*5+x]-expected)<0.0001
 					if p.roads.distance_at(at.x,at.y)<=5.0:safe=safe and absf(lift)<0.0001
 		check(safe and border_ok,"road, height and chunk-boundary protection")
 		p.sync_at(lot.position,25)
