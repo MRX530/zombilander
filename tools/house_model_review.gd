@@ -2,12 +2,14 @@ extends SceneTree
 const HouseModel = preload("res://scripts/open_world/terrain/house_model.gd")
 var output: String = "/tmp/house_review"
 var before: bool = false
+var kit_original:bool=false
 var scene: Node3D
 var failures: int = 0
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): output = arg.trim_prefix("--output=")
 		elif arg=="--before": before = true
+		elif arg=="--kit-original":kit_original=true
 	call_deferred("run")
 func shot(label: String) -> void:
 	for i in range(3): await process_frame
@@ -23,12 +25,14 @@ func run() -> void:
 	root.size=Vector2i(960,540)
 	DirAccess.make_dir_recursive_absolute(output)
 	HouseModel.preview_enabled=not before
+	HouseModel.Kit.enabled=not kit_original
 	scene=load("res://scenes/open_world_exploration.tscn").instantiate()
 	scene.world_seed=194
 	root.add_child(scene)
 	var start: int=Time.get_ticks_msec()
 	while scene.preparing and Time.get_ticks_msec()-start<120000: await process_frame
 	if scene.preparing: push_error("FAIL warmup"); quit(1); return
+	print("KIT_WARMUP ",JSON.stringify({"original":kit_original,"ms":Time.get_ticks_msec()-start}))
 	scene.select_quality(2)
 	scene.set_process(false)
 	scene.set_physics_process(false)
@@ -68,6 +72,9 @@ func run() -> void:
 	if not is_instance_valid(home):
 		push_error("FAIL target property missing");quit(1);return
 	var detail: Node3D=home.get_node_or_null("CasaModelo/PropertyAbandonment")
+	if not kit_original and not before:
+		var model:Node3D=home.get_node("CasaModelo")
+		print("KIT_ASSEMBLY ",JSON.stringify({"triangles":model.get_meta("kit_triangles"),"groups":model.get_meta("kit_groups"),"pieces":model.get_meta("kit_pieces"),"ms":model.get_meta("kit_build_ms")}))
 	if not before and not is_instance_valid(detail):
 		push_error("FAIL missing property details");quit(1);return
 	var outside: Vector3=home.to_global(Vector3(-3.64,0,2.65))

@@ -2,6 +2,7 @@ extends RefCounted
 ## Single authored property: scene transforms are hand-selected, never RNG.
 ## Existing lot identity, structural bodies, entrance, save data are preserved.
 const Decay = preload("res://scripts/open_world/terrain/house_model_decay.gd")
+const Kit = preload("res://scripts/open_world/terrain/house_kit.gd")
 const Finish = preload("res://scripts/open_world/terrain/house_model_finish.gd")
 const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const SITE: String = "building:-1:0:3"
@@ -55,6 +56,10 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 	var packed: PackedScene = load(SCENE)
 	if packed==null: return false
 	var model: Node3D = packed.instantiate()
+	if not Kit.install(model,lot):
+		model.free()
+		push_error("FAIL: approved house kit assembly")
+		return false
 	# Hide only old visual surfaces. Keep foundation and every original collider.
 	for child in house.get_children():
 		if not child is Node3D or child is CollisionObject3D: continue
