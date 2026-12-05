@@ -29,3 +29,6 @@ Adds diner, storefront and warehouse as one deterministic new commercial parcel 
 
 ## C2 R2
 R1 CI 47552741769: C1, diner and storefront each passed 17/17 checks; six genuine PNGs, all ten regressions passed. Warehouse not generated on the restricted eight-position residential grid. R2 retains successful placements and tries a sparse, additional industrial grid when no commercial parcel was generated, including in chunks with C1 if clearance allows. Larger foundations permitted up to 0.85 m relief, within legacy 1.25 m limit; no terrain modification. All original downloads pinned to observed SHA-256. R2 pending Godot confirmation.
+
+## C3 R1: open fuel station
+C2 R2 CI 47554305396 passed all steps, including warehouse. C3 adds a new reserved slot 10 only if no C2 commercial parcel. Gas station uses source mesh geometry clipped to pedestrian height and merged raster boxes (0.32 m); the same rects feed NPC navigation. Roofs are excluded from pedestrian collision and can be hidden independently by camera. Terrain slope <=0.22 m, no raised solid foundation. Missing assets fall back to legacy solid shell and navigation. First source download and actual Godot results pending. Kiosk uses existing generic shop supply interaction, not a bespoke interior.

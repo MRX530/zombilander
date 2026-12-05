@@ -15,6 +15,7 @@ const ScaleAssembly = preload("res://scripts/open_world/scale/scale_assembly.gd"
 const SCALE = preload("res://resources/open_world/scale_v3.tres")
 const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectural_detail.gd")
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
+const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
 const CoverLayout = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const CoverVisual = preload("res://scripts/open_world/terrain/ground_cover_visual.gd")
@@ -436,6 +437,8 @@ func add_building(chunk: Node3D,descriptor: Dictionary) -> void:
 	chunk.add_child(building)
 	building.setup(descriptor)
 	building.set_meta("building_id",descriptor.id)
+	if descriptor.get("external_asset","")=="vinish_fuel" and OpenForecourt.attach(building,descriptor,add_solid):
+		return
 	var footprint: Vector2 = descriptor.footprint
 	var bottom: float = float(descriptor.foundation_y)-float(descriptor.floor_y)
 	var top: float = 5.92 if descriptor.get("regional_upper",false) else float(descriptor.height)

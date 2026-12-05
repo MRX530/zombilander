@@ -29,10 +29,17 @@ func update_obstacles() -> void:
 	last_cells = cells.duplicate()
 	routes.obstacles.clear()
 	for cell in cells:
+		var node: Node3D = terrain.presented[cell]
+		var open_sites:Dictionary={}
+		for child in node.get_children():
+			if child.get_meta("walkable_forecourt",false):
+				open_sites[child.get_meta("building_id","")]=true
+				for rect in child.get_meta("forecourt_obstacles",[]):
+					routes.obstacles.append(rect.grow(0.35))
 		for building in model.active[cell].buildings:
+			if open_sites.has(building.id):continue
 			var half: Vector2 = building.footprint*0.5+Vector2.ONE*0.35
 			routes.obstacles.append(Rect2(building.position-half,half*2.0))
-		var node: Node3D = terrain.presented[cell]
 		for tree in node.get_meta("trees",[]):
 			routes.obstacles.append(Rect2(tree.position-Vector2.ONE*0.57,Vector2.ONE*1.14))
 		for fixture in node.get_meta("town_solids",[]):

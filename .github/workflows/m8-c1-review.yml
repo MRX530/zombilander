@@ -69,11 +69,20 @@ jobs:
             test -s "build/house-review/$asset/day.png"
             test -s "build/house-review/$asset/night.png"
           done
+      - name: Fuel station open forecourt
+        run: |
+          set -euo pipefail
+          timeout 180s godot --headless --path . --script res://tests/open_world_fuel_forecourt.gd 2>&1 | tee build/house-review/fuel-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-test.log
+          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset=vinish_fuel --output="$PWD/build/house-review/vinish_fuel" 2>&1 | tee build/house-review/fuel-capture.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-capture.log
+          test -s build/house-review/vinish_fuel/day.png
+          test -s build/house-review/vinish_fuel/night.png
       - name: House contract and interaction tests
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          for suite in house_kit_contract house_kit_b_contract house_model_contract house_model_play open_world_residential_art open_world_residential_yards open_world_town open_world_persistence open_world_graphics open_world_optimization; do
+          for suite in house_kit_contract house_kit_b_contract house_model_contract house_model_play open_world_residential_art open_world_residential_yards open_world_town open_world_persistence open_world_graphics open_world_optimization open_world_npc_navigation; do
             timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
           done

@@ -70,6 +70,12 @@ func step(camera: Camera3D, actor: Vector3, chunks: Dictionary, delta: float) ->
 		for node in chunk.get_children():
 			if node.has_meta("building_id"):
 				if node.get_meta("continuous_pilot",false): continue
+				if node.get_meta("walkable_forecourt",false):
+					for roof in node.get_meta("forecourt_roofs",[]):
+						if is_instance_valid(roof) and roof.visible and blocks(roof.get_aabb(),roof.global_transform,start,target):
+							hidden[roof]=roof.visible
+							roof.hide()
+					continue
 				if node.global_position.distance_to(actor)>32.0: continue
 				# Compute the envelope from physical dimensions, independent of batching.
 				var hit := false

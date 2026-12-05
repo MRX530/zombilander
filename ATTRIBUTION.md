@@ -51,3 +51,5 @@ Verified source SHA-256:
 - abandoned-diner: `b0addb011a32620e9f3cde3fc5b8a489e1621648c98f414849eb9f1dffaefe39`
 - abandoned-storefront: `c97225de7af6ec8fa53c0df3ce1c41cdc174fdd86416bcff78a15a09b18b95ae`
 - derelict-warehouse: `3f05a1899f30bc4a36daa65deb9d375504c4ca71848bbdac39a387058c1e860e`
+
+- **Abandoned Gas Station** — vinish.dev, https://vinish.dev/free-3d-models/abandoned-buildings, CC BY 4.0. Runtime: scale, rotation, independent overhead visibility, mesh-derived simplified pedestrian colliders. SHA-256 to pin after first CI acquisition.
