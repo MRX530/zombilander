@@ -114,19 +114,29 @@ func run()->void:
      for tex in [mat.albedo_texture,mat.normal_texture,mat.roughness_texture,mat.metallic_texture]:
       if tex!=null:textures[tex.get_instance_id()]=true
  if meshes==0 or triangles==0:fail("no imported geometry");return
- print("C1_ASSET ",JSON.stringify({"triangles":triangles,"meshes":meshes,"surfaces":surfaces,"materials":materials.size(),"textures":textures.size(),"bounds":str(bounds),"scale":1.0}))
+ print("C1_ASSET ",JSON.stringify({"triangles":triangles,"meshes":meshes,"surfaces":surfaces,"materials":materials.size(),"textures":textures.size(),"source_bounds":str(bounds)}))
  model.position=-Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
  var gp:Vector2=scene.presenter.origin.to_world(Vector2(green.global_position.x,green.global_position.z))
+ # Test at neighborhood scale first; never squeeze below a habitable height.
+ # Limit the search to loaded chunks, preserving all parcel/solid/road checks.
  var best:=Vector2.INF
  var distance:float=INF
- var extent:=Vector2(bounds.size.x,bounds.size.z)
- for x in range(-32,33,2):
-  for z in range(-32,33,2):
-   var p:Vector2=gp+Vector2(x,z)
-   var d:float=p.distance_to(gp)
-   if d<12.0 or d>=distance:continue
-   if safe_plot(p,extent):best=p;distance=d
- if best==Vector2.INF:fail("no safe adjacent review parcel");return
+ var extent:=Vector2.ZERO
+ var selected_scale:float=0.0
+ for radius in [32,64,96]:
+  for factor in [0.72,0.65,0.60]:
+   var size:=Vector2(bounds.size.x,bounds.size.z)*float(factor)
+   for x in range(-int(radius),int(radius)+1):
+    for z in range(-int(radius),int(radius)+1):
+     var p:Vector2=gp+Vector2(x,z)
+     var d:float=p.distance_to(gp)
+     if d<10.0 or d>=distance or d>float(radius):continue
+     if safe_plot(p,size):best=p;distance=d;extent=size;selected_scale=float(factor)
+   if best!=Vector2.INF:break
+  if best!=Vector2.INF:break
+ if best==Vector2.INF:fail("no safe review parcel at residential scale");return
+ anchor.scale=Vector3.ONE*selected_scale
+ print("C1_PLACEMENT ",JSON.stringify({"scale":selected_scale,"dimensions_m":[bounds.size.x*selected_scale,bounds.size.y*selected_scale,bounds.size.z*selected_scale],"distance_to_reference":distance,"world":str(best)}))
  var at:Vector2=scene.presenter.origin.to_local(best)
  anchor.position=Vector3(at.x,Yard.surface_height(scene.presenter.field,best),at.y)
  var view:Vector2=best+extent*.5+Vector2(1.2,1.2)
@@ -137,8 +147,9 @@ func run()->void:
  await shot("candidate-day",view,200,18.5,anchor)
  await shot("candidate-night",view,650,18.5,anchor)
  var joint:Vector2=(best+gp)*.5+Vector2(2,2)
- await shot("together-day",joint,200,46.0,anchor,green)
- await shot("together-night",joint,650,46.0,anchor,green)
+ var joint_zoom:float=maxf(46.0,distance*1.4+18.0)
+ await shot("together-day",joint,200,joint_zoom,anchor,green)
+ await shot("together-night",joint,650,joint_zoom,anchor,green)
  await shot("reference-day",Vector2(-3,29.1),200,18.5,green)
  await shot("reference-night",Vector2(-3,29.1),650,18.5,green)
  print("C1_REVIEW ",JSON.stringify({"failures":failures,"candidate_world":str(best),"distance_to_reference":distance,"status":"review only"}))

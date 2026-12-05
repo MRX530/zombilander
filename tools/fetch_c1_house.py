@@ -42,6 +42,7 @@ manifest = {"name": "Boarded-Up House", "author": "vinish.dev", "source": SOURCE
             "images": len(doc.get("images", [])), "nodes": [n.get("name", "") for n in doc["nodes"]],
             "embedded_credit": doc.get("asset", {}).get("copyright", ""),
             "status": "candidate only; no artistic or interaction approval"}
+assert manifest["sha256"] == "c04a10a5b1f8874353ce0d781a5c82ea9990568545e5f942c3e51f61b9977e8b", "Candidate source changed; review provenance before importing"
 target.write_bytes(data)
 report.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 print(json.dumps(manifest, indent=2))

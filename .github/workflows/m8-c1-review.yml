@@ -59,6 +59,7 @@ jobs:
             test -s "build/house-review/c1/$name.png"
           done
       - name: House contract and interaction tests
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           for suite in house_kit_contract house_kit_b_contract house_model_contract house_model_play open_world_residential_art open_world_residential_yards open_world_town open_world_persistence open_world_graphics open_world_optimization; do
