@@ -28,3 +28,6 @@ R1 measured 15,552 / 18,920 / 17,300 triangles; failed the 18,000 ceiling on gal
 
 ### B — correction 3
 R2 passed 32/32 phase B checks, 12,960 / 13,296 / 17,052 triangles. All eight actual views reviewed again: high contrast repeated wall damage, plain zinc, open-looking tank, exposed plinths and bare ground. R3 uses closed ribbed cistern with pipe, kit-only metric corrosion and sheet variation, reduced paint loss, textured existing foundation, narrow terrain-conforming contact strips with parcel/road/solid checks. No new physical obstacles, no changes to approved green house or global roof shader. Await new captures and full regression before approval.
+
+### B — correction 4
+R3 CI passed 32/32; measured 12,420 / 13,448 / 17,186 triangles. All eight kit views inspected: tank closed, rust visible, but bare perimeter and rectangular silhouettes still below approved house. Add low deterministic terrain-conforming weed clusters only at safe side/rear points; cosmetic yard geometry excluded from building triangle metric. No collision or navigation changes. Pending R4 captures.

@@ -129,6 +129,41 @@ static func contact_skirt(home:Node3D,shell:Node3D,lot:Dictionary,all:Array,fiel
  if strips==0:return 0
  var n:=MeshInstance3D.new();n.name="TerrainContact";n.mesh=st.commit();n.material_override=Lib.mat("soil","cream");shell.add_child(n)
  return count_triangles(n.mesh)
+# Small clusters of low weeds and leaf litter, cosmetic and terrain conforming.
+# Keep all points outside the shell and existing reserved access.
+static func yard_edges(home:Node3D,shell:Node3D,lot:Dictionary,all:Array,field,roads,p:Dictionary)->void:
+ var g:Dictionary={}
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=hash([lot.id,194,41])
+ for side in range(4):
+  var basis:=Basis(Vector3.UP,side*PI*.5)
+  var span:float=p.width if side%2==0 else p.depth
+  var edge:float=(p.depth if side%2==0 else p.width)*.5
+  for i in range(7):
+   var x:float=lerpf(-span*.44,span*.44,float(i)/6.0)
+   if side==0:continue
+   var center:Vector3=basis*Vector3(x,0,edge+.46)
+   if not safe(lot,all,roads,home.get_parent(),world_rect(lot,Vector2(center.x,center.z),Vector2(.38,.38))):continue
+   for j in range(8):
+    var v:Vector3=center+Vector3(rng.randf_range(-.13,.13),0,rng.randf_range(-.13,.13))
+    v.y=HouseModel.ground(home,lot,field,v)+.015
+    var angle:float=rng.randf_range(0,TAU)
+    var axis:=Vector3(cos(angle),0,sin(angle))
+    var height:float=rng.randf_range(.12,.38)
+    var tip:Vector3=v+Vector3.UP*height+axis*.09
+    var st:=Lib.batch(g,"weed_dark" if j%3==0 else "weed")
+    Lib.tri(st,v-axis*.026,v+axis*.026,tip,Vector3.UP)
+ if g.is_empty():return
+ for role in g:
+  var n:=MeshInstance3D.new()
+  n.name="Yard_"+role
+  n.mesh=g[role].commit()
+  var mat:=StandardMaterial3D.new()
+  mat.albedo_color=Color("#4d5935") if role=="weed_dark" else Color("#788052")
+  mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+  mat.roughness=1.0
+  n.material_override=mat
+  shell.add_child(n)
 static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
  if not active() or field.world_seed!=194 or not Catalog.PREVIEW.has(lot.id) or home.has_node("HouseKitB"):return false
  if not Catalog.eligible(lot):return false
@@ -165,6 +200,7 @@ static func mount(home:Node3D,lot:Dictionary,all:Array,field,roads)->bool:
  if recipe.front=="gallery":
   for s in [-1.0,1.0]:total+=add_post(home,shell,lot,field,p,depth,s)
  total+=contact_skirt(home,shell,lot,all,field,roads,p)
+ yard_edges(home,shell,lot,all,field,roads,p)
  shell.set_meta("recipe",recipe)
  shell.set_meta("triangles",total)
  shell.set_meta("gallery_depth",depth)
