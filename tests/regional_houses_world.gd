@@ -21,8 +21,8 @@ func run():
  var counts:Dictionary={}
  var zones:Dictionary={}
  var examples:Dictionary={}
- var zinc_examples:Dictionary={}
- var urban_examples:Dictionary={}
+ var used_ids:Dictionary={}
+ var candidates:Dictionary={}
  var sample_scores:Dictionary={}
  var ids:Dictionary={}
  var houses:int=0
@@ -50,23 +50,32 @@ func run():
     # Prefer lived-in, interior-map lots facing the canonical game camera.
     var score:float=-float(maxi(absi(x),absi(y)))+float(lot.has("court_rect"))*4.0+float(lot.facing.x+lot.facing.y)*3.0
     if lot.get("zone_id","") in ["barrio","pueblo","periferia","colmados"]:score+=7.0
-    if not examples.has(name) or score>float(sample_scores.get(name,-INF)):
-     examples[name]=lot
-     sample_scores[name]=score
+    var key:String
     if lot.get("regional_upper",false):
-     var urban:String="urban-"+str(lot.urban_design)
-     if not urban_examples.has(urban) or score>float(sample_scores.get(urban,-INF)):
-      urban_examples[urban]=lot
-      sample_scores[urban]=score
-    if design.form in [1,2,3,5] and not lot.get("regional_upper",false):
-     var subtype:String="zinc-subtype-"+str(design.design)
-     if not zinc_examples.has(subtype) or score>float(sample_scores.get(subtype,-INF)):
-      zinc_examples[subtype]=lot
-      sample_scores[subtype]=score
- check(zinc_examples.size()==4,"four distinct zinc construction subtypes")
- check(urban_examples.size()==3,"three urban upper-storey styles")
- examples.merge(zinc_examples)
- examples.merge(urban_examples)
+     key="urban-"+str(lot.urban_design)
+    elif design.form in [1,2,3,5]:
+     key="zinc-"+str(design.design)+"-form-"+str(design.form)
+    else:
+     key=name+"-"+str(design.design)
+    if not candidates.has(key) or score>float(sample_scores.get(key,-INF)):
+     candidates[key]=lot
+     sample_scores[key]=score
+ # The four zinc construction subtypes share their roof across form labels.
+ # Select one per actual subtype, plus four clay and four concrete designs.
+ for key in candidates:
+  var lot:Dictionary=candidates[key]
+  var design:Dictionary=Kit.describe(lot)
+  var actual:String=key
+  if key.begins_with("zinc-"):
+   actual="zinc-subtype-"+str(design.design)
+  if not examples.has(actual) or float(sample_scores[key])>float(sample_scores.get("selected-"+actual,-INF)):
+   examples[actual]=lot
+   sample_scores["selected-"+actual]=sample_scores[key]
+ for key in examples:
+  var id:String=examples[key].id
+  check(not used_ids.has(id),"unique review parcel "+key)
+  used_ids[id]=true
+ check(examples.size()==15,"15 distinct review recipes")
  check(counts.size()==6,"all six architectural families generated")
  check(houses>1000,"world-wide housing stock")
  check(courts>100,"regional courtyard coverage")
@@ -106,7 +115,7 @@ func run():
   scene.presenter.prediction.enabled=false
   for name in examples:
    var lot:Dictionary=examples[name]
-   var p:Vector2=lot.position+lot.facing*(maxf(lot.footprint.x,lot.footprint.y)*.5+2.0)
+   var p:Vector2=lot.position+Vector2(lot.footprint.x*.5+1.2,lot.footprint.y*.5+1.2)
    for i in range(30):
     scene.presenter.sync_at(p,25)
     if scene.presenter.presented.size()==scene.world.expected_chunks(p):break
@@ -121,7 +130,12 @@ func run():
    scene.camera.position=scene.player.position+Vector3(13,15.5,13)
    scene.camera.look_at(scene.player.position+Vector3.UP*.5)
    scene.camera.size=18.5
+   var focus:Node3D
+   for child in scene.presenter.presented[lot.cell].get_children():
+    if child.get_meta("building_id","")==lot.id:focus=child;break
    for i in range(3):await process_frame
+   check(is_instance_valid(focus) and focus.is_visible_in_tree(),"visible target "+name)
+   print("REGIONAL_REVIEW ",JSON.stringify({"recipe":name,"id":lot.id,"profile":Kit.describe(lot),"upper":lot.get("regional_upper",false),"gallery":lot.get("gallery_depth",.36),"court":lot.has("court_rect")}))
    await RenderingServer.frame_post_draw
    check(root.get_texture().get_image().save_png(output.path_join(name+".png"))==OK,"real viewport "+name)
   scene.queue_free()

@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           timeout 900s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/regional_houses_world.gd -- --output="$PWD/build/regional/captures" 2>&1 | tee build/regional/render.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/regional/render.log
-          test "$(find build/regional/captures -name '*.png' | wc -l)" -eq 13
+          test "$(find build/regional/captures -name '*.png' | wc -l)" -eq 15
           timeout 600s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/continuous_regional_play.gd -- --output="$PWD/build/regional/interiors" 2>&1 | tee build/regional/interior.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/regional/interior.log
           test -s build/regional/interiors/01-regional-interior.png

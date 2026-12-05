@@ -135,6 +135,22 @@ static func build(parent:Node3D,lot:Dictionary)->void:
    3:
     wall=wood;side_wall=wood # timber with cross-gable
   parent.set_meta("regional_zinc_subtype",ZincKit.NAMES[design])
+ # Masonry recipes use distinct architectural trim rather than paint alone.
+ if not is_zinc and not is_upper:
+  for side in [-1.0,1.0]:
+   var o:=Basis(Vector3.UP,side*PI*.5)
+   if design==0:
+    for y in [.48,.61]:face(groups,trim,o,w*.5+.025,0,y,d,.055,.075)
+   elif design==1:
+    for end in [-1.0,1.0]:
+     for y in [.65,1.35,2.05]:
+      face(groups,base,o,w*.5+.035,end*(d*.5-.20),y,.34,.12,.08)
+   elif design==2:
+    for i in range(5):
+     face(groups,trim,o,w*.5+.025,-d*.38+float(i)*d*.19,h-.36,.15,.23,.09)
+   else:
+    for end in [-1.0,1.0]:
+     face(groups,concrete,o,w*.5+.045,end*(d*.5-.28),.38,.42,.76,.12)
  var doorspan:float=1.35
  var side_span:float=(w-doorspan)*.5
  opening(groups,Basis.IDENTITY,d*.5-.10,0,doorspan,h,Vector2(1.05,2.0),0,wall,trim,wood,iron,wood,0,front_rib)
@@ -204,6 +220,18 @@ static func build(parent:Node3D,lot:Dictionary)->void:
   for side in [-1.0,1.0]:
    box(groups,trim,Vector3(side*(w*.5-.08),h+.56,0),Vector3(.23,.08,d+.08))
    box(groups,trim,Vector3(0,h+.56,side*(d*.5-.08)),Vector3(w,.08,.23))
+  # Different parapet rhythms and utility details, no new occupied floor.
+  if design==1:
+   for side in [-1.0,1.0]:
+    for i in range(5):
+     box(groups,trim,Vector3(-w*.40+float(i)*w*.20,h+.42,side*(d*.5-.08)),Vector3(.20,.25,.20))
+  elif design==2:
+   box(groups,concrete,Vector3(-w*.25,h+.30,0),Vector3(.60,.20,d*.60))
+   for i in range(4):
+    box(groups,iron,Vector3(-w*.25,h+.43,-d*.24+float(i)*d*.16),Vector3(.12,.08,.12))
+  elif design==3:
+   for side in [-1.0,1.0]:
+    box(groups,base,Vector3(side*(w*.5-.08),h+.37,0),Vector3(.18,.14,d-.30))
   box(groups,concrete,Vector3(w*.20,h+.205,d*.20),Vector3(w*.42,.018,d*.33))
   box(groups,iron,Vector3(w*.30,h+.34,d*.25),Vector3(.065,.30,.065))
   if profile.decay%2==0:
