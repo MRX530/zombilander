@@ -2,6 +2,8 @@ extends SceneTree
 const World=preload("res://scripts/open_world/chunk_world.gd")
 const Probe=preload("res://tools/external_site_probe.gd")
 const Grid=preload("res://scripts/open_world/core/chunk_coordinates.gd")
+const Metrics=preload("res://scripts/open_world/generation/architectural_scale.gd")
+const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 var output:String="/tmp/c1-integration"
 func _initialize()->void:
 	for arg in OS.get_cmdline_user_args():
@@ -36,7 +38,9 @@ func gameplay_camera(scene:Node3D,p:Vector2)->void:
 	scene.camera_visibility.step(scene.camera,scene.player.position,scene.presenter.presented,1.0)
 
 func choose_campus_view(scene:Node3D,chosen:Dictionary,house:Node3D)->Dictionary:
-	var candidates:Array[Vector2]=[chosen.campus_hub]
+	var front:Vector2=chosen.facing
+	var entry:Vector2=chosen.position+front*(chosen.footprint.dot(front.abs())*0.5+1.4)
+	var candidates:Array[Vector2]=[chosen.get("campus_hub",entry),chosen.position+chosen.footprint*0.5+Vector2(1.2,1.2)]
 	var half:Vector2=chosen.footprint*0.5
 	# Positive X/Z is the camera-facing side. Test multiple perimeter
 	# positions, including corners, so adjacent lots cannot force a cutaway.
@@ -90,11 +94,10 @@ func run()->void:
 	for child in chunk.get_children():
 		if child.get_meta("building_id","")==chosen.id:house=child;break
 	if not is_instance_valid(house) or not house.has_node("ExternalHouse"):fail("natural asset absent");return
-	if campus:
-		var selected:Dictionary=choose_campus_view(scene,chosen,house)
-		if selected.is_empty():fail("no clear gameplay camera viewpoint for "+target);return
-		view=selected.position
-		print("C5_VIEW ",target," actor=",view," facade=",chosen.facing)
+	var selected:Dictionary=choose_campus_view(scene,chosen,house)
+	if selected.is_empty():fail("no clear gameplay camera viewpoint for "+target);return
+	view=selected.position
+	print("C7_VIEW ",target," actor=",view," facade=",chosen.facing)
 	var local:Vector2=scene.presenter.origin.to_local(view)
 	scene.player.position=Vector3(local.x,scene.presenter.surface_height_at(view)+0.15,local.y)
 	for phase in ["day","night"]:
@@ -110,6 +113,44 @@ func run()->void:
 		var save_error:int=img.save_png(output.path_join(phase+".png"))
 		if save_error!=OK:fail("capture "+phase+" PNG write error "+str(save_error));return
 		print("C1_NATURAL_CAPTURE ",phase," ",chosen.id," ",chosen.position)
+		if phase=="day":
+			# Additional facade reference, rendered in the real scene with
+			# the unchanged player. Camera is inspection-only, not gameplay.
+			var front:Vector2=chosen.facing
+			var side:=Vector2(front.y,-front.x)
+			var wall:Rect2=Foot.world_rect(chosen)
+			var door:Vector2=wall.get_center()+front*wall.size.dot(front.abs())*0.5
+			var measured:bool=Metrics.DOORS.has(target)
+			if measured:
+				var row:Array=Metrics.DOORS[target]
+				var source:Array=Foot.WALLS[target]
+				door=chosen.position+(side*(float(row[2])-float(source[4]))+front*(float(row[3])-float(source[5])))*float(chosen.external_scale)
+			var approach:Vector2=door+front*(chosen.footprint.dot(front.abs())*0.5-(door-chosen.position).dot(front)+0.9)
+			var actor:Vector2=view
+			var front_clear:bool=false
+			for offset in [0.0,0.65,-0.65,1.3,-1.3]:
+				var at:Vector2=approach+side*offset
+				if clear_viewpoint(scene,at):actor=at;front_clear=true;break
+			if not front_clear:actor=view
+			var actor_local:Vector2=scene.presenter.origin.to_local(actor)
+			var door_local:Vector2=scene.presenter.origin.to_local(door)
+			scene.player.position=Vector3(actor_local.x,scene.presenter.surface_height_at(actor)+0.15,actor_local.y)
+			var actor_height:float=0.0
+			for child in scene.player.get_children():
+				if child is CollisionShape3D and child.shape is CapsuleShape3D:actor_height=child.shape.height;break
+			if not is_equal_approx(actor_height,Metrics.ACTOR_HEIGHT):fail("actor height changed");return
+			var focus:Vector3=(scene.player.position+Vector3(door_local.x,Foot.contact_y(chosen),door_local.y))*0.5+Vector3.UP*1.05
+			scene.camera_visibility.clear()
+			var direction:Vector2=front if front_clear else (actor-chosen.position).normalized()
+			scene.camera.position=focus+Vector3(direction.x*16.0,6.0,direction.y*16.0)+Vector3(side.x*2.5,0,side.y*2.5)
+			scene.camera.look_at(focus)
+			scene.camera.size=maxf(7.5,actor.distance_to(door)*1.6+4.5)
+			for frame in range(5):await process_frame
+			await RenderingServer.frame_post_draw
+			var reference:Image=root.get_texture().get_image()
+			if reference==null or reference.is_empty() or reference.save_png(output.path_join("scale-reference.png"))!=OK:fail("scale reference capture");return
+			print("C7_REFERENCE ",JSON.stringify({"asset":target,"site":chosen.id,"measured_door":measured,"door_height":Metrics.door_height(target),"actor_height":actor_height,"actor_to_door_m":actor.distance_to(door),"front_clear":front_clear,"scale":chosen.external_scale}))
+			gameplay_camera(scene,view)
 		if campus:
 			var center:Vector2=scene.presenter.origin.to_local(chosen.campus_bounds.get_center())
 			var focus:=Vector3(center.x,chosen.floor_y,center.y)

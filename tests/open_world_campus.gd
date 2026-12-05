@@ -2,6 +2,8 @@ extends SceneTree
 const World=preload("res://scripts/open_world/chunk_world.gd")
 const Layout=preload("res://scripts/open_world/generation/settlement_layout.gd")
 const Campus=preload("res://scripts/open_world/generation/campus_layout.gd")
+const Parcels=preload("res://scripts/open_world/generation/variable_parcels.gd")
+const Metrics=preload("res://scripts/open_world/generation/architectural_scale.gd")
 const Presenter=preload("res://scripts/open_world/terrain/chunk_presenter.gd")
 const Supplies=preload("res://scripts/open_world/survivors/supply_sites.gd")
 const Zombies=preload("res://scripts/open_world/population/zombie_presenter.gd")
@@ -66,9 +68,19 @@ func run()->void:
 			check(lot in data.buildings,"actual generator contains module")
 			var removed:int=0
 			for old in layout.describe_base(lot.cell):
-				var protected:bool=old.has("external_asset") or old.get("scale_v3",false)
-				if protected or not Campus.conflicts(old,lot):
-					check(old in data.buildings,"protected or non-conflicting prior lot unchanged")
+				if old.has("external_asset"):
+					# C7 single-shell proposals may move or be omitted rather
+					# than shrink. Campus placement is still derived from
+					# the exact original C5 reservation.
+					for current in data.buildings:
+						if current.id==old.id:
+							check(current.external_asset==old.external_asset and is_equal_approx(float(current.external_scale),Metrics.factor(current.external_asset)),"retained single-shell identity and normalized scale")
+					continue
+				var conflict:bool=Campus.conflicts(old,lot)
+				for current in data.buildings:
+					if current.has("parcel_rect") and Parcels.conflicts_generic(old,current):conflict=true
+				if not conflict or old.get("scale_v3",false):
+					check(old in data.buildings,"protected or non-conflicting generic lot unchanged")
 				else:
 					check(not old in data.buildings,"conflicting generic lot excluded from reservation")
 					removed+=1

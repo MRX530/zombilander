@@ -1,4 +1,4 @@
-name: M8 C6 R2 wall-aligned foundation geometry
+name: M8 C7.1-2a normalized architectural scale and variable parcels
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -59,6 +59,12 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Architectural dimensions and variable parcel contract
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 360s godot --headless --path . --script res://tests/open_world_architectural_scale.gd 2>&1 | tee build/house-review/scale-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/scale-test.log
       - name: Foundation grading physical and visual surface contract
         if: ${{ !cancelled() }}
         run: |
@@ -135,18 +141,14 @@ jobs:
             timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
           done
-      - name: Retrieve verified C6 baseline captures
-        if: ${{ !cancelled() }}
-        uses: actions/download-artifact@v4
-        with:
-          name: m8-c1-external-evidence
-          run-id: 47569485512
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: build/c6-before
-      - name: Pair before and after original game screenshots
+      - name: Verify in-engine scale references
         if: ${{ !cancelled() }}
         run: |
-          python3 tools/pair_foundation_captures.py build/c6-before build/house-review
+          set -euo pipefail
+          for asset in integration vinish_fuel vinish_diner vinish_storefront vinish_warehouse vinish_school vinish_hospital vinish_motel vinish_factory vinish_apartments vinish_shack vinish_modern vinish_bungalow vinish_cottage vinish_container campus-vinish_hospital campus-vinish_school campus-vinish_factory campus-vinish_warehouse campus-vinish_apartments; do
+            test -s "build/house-review/$asset/scale-reference.png"
+          done
+          echo "C7_SCALE_REFERENCES 20"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

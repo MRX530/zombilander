@@ -153,11 +153,11 @@ static func reserve(base:Array[Dictionary],wing:Dictionary)->Array[Dictionary]:
 	return result
 
 static func path_contains(building:Dictionary,p:Vector2,margin:float=0.0)->bool:
-	for path in building.get("campus_paths",[]):
+	for path in building.get("campus_paths",[])+building.get("parcel_access",[]):
 		if path.grow(margin).has_point(p):return true
 	return false
 
 static func path_intersects(building:Dictionary,rect:Rect2,margin:float=0.0)->bool:
-	for path in building.get("campus_paths",[]):
+	for path in building.get("campus_paths",[])+building.get("parcel_access",[]):
 		if path.grow(margin).intersects(rect):return true
 	return false
