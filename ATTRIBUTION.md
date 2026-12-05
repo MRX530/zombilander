@@ -41,3 +41,6 @@ https://kenney.nl/assets/furniture-kit ; https://creativecommons.org/publicdomai
 - License: https://polyhaven.com/license. Download manifest: assets/models/house_domestic_cc0/manifest.json.
 
 - Tile house candidate: Roof 09, Poly Haven (CC0), https://polyhaven.com/a/roof_09 — individual tile surface crops; source hashes in assets/models/house_tile_variant/source-lock.json.
+
+## Phase C external architecture
+- **Boarded-Up House**, vinish.dev — https://vinish.dev/free-3d-models/abandoned-buildings — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original GLB retained; runtime changes: uniform scale, rotation, roof/wall weathering. Source SHA-256: `c04a10a5b1f8874353ce0d781a5c82ea9990568545e5f942c3e51f61b9977e8b`.

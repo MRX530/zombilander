@@ -6,6 +6,7 @@ const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
 const Photo = preload("res://scripts/open_world/terrain/photographic_surfaces.gd")
 const RegionalHouses = preload("res://scripts/open_world/terrain/regional_houses.gd")
+const ExternalHouse = preload("res://scripts/open_world/terrain/external_house.gd")
 static var materials: Dictionary = {}
 static var walls: Dictionary = {}
 static var unit_box: BoxMesh
@@ -117,6 +118,8 @@ func setup(data: Dictionary) -> void:
 	var base_wall = block(Vector3(0,-foundation*0.5,0),Vector3(size.x,foundation,size.y),Color("#565a54"))
 	var brick = Photo.architecture("brick",Color("#827b70"),2.0)
 	if brick!=null: base_wall.material_override = brick
+	if data.get("external_asset","")=="vinish_boarded_house" and ExternalHouse.attach(self,data):
+		return
 	if data.kind=="house":
 		RegionalHouses.build(self,data)
 		add_yard_story(size,front,style)

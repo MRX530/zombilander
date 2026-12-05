@@ -24,7 +24,7 @@ static func regional_lot(site:String,seed_value:int)->Dictionary:
 	if not profile.contains(cell):return {}
 	var layout:=Layout.new(seed_value,profile)
 	for lot in layout.describe(cell):
-		if lot.id==site and lot.kind=="house" and not lot.get("scale_v3",false):return lot
+		if lot.id==site and lot.kind=="house" and not lot.get("scale_v3",false) and not lot.has("external_asset"):return lot
 	return {}
 
 static func regional_site(site:String,seed_value:int)->bool:

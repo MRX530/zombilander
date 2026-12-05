@@ -19,3 +19,6 @@ R2 run 47530151040 passed 10/10 existing suites and generated 8/8 captures. Impo
 - https://opengameart.org/content/unfinished-buildings — advertised CC0 unfinished buildings, interiors; verify original file and terms.
 - https://kitpile.com/en/c/buildings — CC0/CC BY directory, verify original author and per-file license.
 Reject noncommercial, editorial-only, incompatible redistribution or uncertain provenance. No automatic bulk imports. Keep regional Dominican architecture for later dedicated city; all new assets must be compared to the green reference at 7/10.
+
+## C1 functional integration (pending CI)
+Owner accepted R3 at 6.8/10, new minimum 6/10. Outside the pilot, generation allocates at most one additional closed-shell house with reserved slot 8, deterministic scale 0.60–0.72, road/lot/approach/terrain checks, and stable seed-derived ID. Existing parcels and the pilot remain unchanged. Chunk-owned shell, existing box collision and foundation, finite loot and separate instanced interior; no continuous doorway or physical interior in this source mesh. Fetch the exact pinned GLB before importing; missing source falls back to existing procedural shell. No claim of a validated integration until CI passes. C2 remains pending.

@@ -34,7 +34,7 @@ func sync(cells: Dictionary,available: Dictionary,seed_value: int) -> void:
 				History.initial_stock(stores[id],history,building.kind)
 				ExplorationSites.stock(stores[id],landmark,history)
 			var point: Vector2 = entrance(building)
-			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"regional_house":building.kind=="house" and not building.get("scale_v3",false),"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history,"landmark":landmark}
+			active[id] = {"position":point,"work_position":point+building.facing*2.6,"cell":cell,"kind":building.kind,"interior_kind":interior_kind,"regional_house":building.kind=="house" and not building.get("scale_v3",false) and not building.has("external_asset"),"architecture":Architecture.describe(building),"front":building.facing,"threshold":point-building.facing*1.25,"floor_y":building.floor_y,"history":history,"landmark":landmark}
 
 static func entrance(building: Dictionary) -> Vector2:
 	var front: Vector2 = building.facing
