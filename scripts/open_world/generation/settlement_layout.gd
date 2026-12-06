@@ -13,6 +13,8 @@ const Campus = preload("res://scripts/open_world/generation/campus_layout.gd")
 const Parcels = preload("res://scripts/open_world/generation/variable_parcels.gd")
 const Shared = preload("res://scripts/open_world/generation/shared_parcels.gd")
 const Urban = preload("res://scripts/open_world/generation/urban_blocks.gd")
+const District = preload("res://scripts/open_world/generation/district_blocks.gd")
+var district_cache:Dictionary={}
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -43,6 +45,16 @@ func neighborhood_at(p: Vector2) -> float:
 	return proximity*(0.50+0.50*regional)
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
+	var prior:Array[Dictionary]=describe_frontage(cell)
+	if profile==null or profile.layout_id!=Profile.TOWN_ID:return prior
+	return District.apply(cell,prior,District.for_cell(self,cell,district_cache))
+
+func secondary_streets(cell:Vector2i)->Array[Dictionary]:
+	var empty:Array[Dictionary]=[]
+	if profile==null or profile.layout_id!=Profile.TOWN_ID:return empty
+	return District.streets_for(cell,District.for_cell(self,cell,district_cache))
+
+func describe_frontage(cell: Vector2i) -> Array[Dictionary]:
 	var result:Array[Dictionary]=describe_approved(cell)
 	if profile!=null and profile.layout_id==Profile.TOWN_ID:
 		result.append_array(Urban.for_cell(self,cell))

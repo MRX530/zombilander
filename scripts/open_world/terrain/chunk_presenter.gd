@@ -18,6 +18,7 @@ const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual
 const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
 const CampusPaths=preload("res://scripts/open_world/terrain/campus_paths.gd")
 const UrbanAccess=preload("res://scripts/open_world/terrain/urban_access.gd")
+const District=preload("res://scripts/open_world/generation/district_blocks.gd")
 const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
@@ -316,7 +317,9 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
+	var streets:Array=data.get("secondary_streets",[])
 	UrbanAccess.add(chunk,cell,buildings,field)
+	UrbanAccess.add_streets(chunk,cell,streets,field)
 	for descriptor in buildings: add_building(chunk,descriptor)
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
@@ -324,18 +327,19 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 		add_yard_dressing(chunk,cell,buildings,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]))
 		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 		return
-	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,buildings)
+	var environment:Array=District.environment(buildings,streets)
+	var trees: Array[Dictionary] = prepared.trees if prepared.has("trees") else vegetation.describe(cell,environment)
 	trees=adjusted_records(chunk,trees)
 	chunk.set_meta("trees",trees)
 	for tree in trees: make_tree(chunk,cell,tree)
 	build_tree_batches(chunk,cell,trees)
-	var props: Array[Dictionary] = prepared.props if prepared.has("props") else roadside.describe(cell,buildings,trees)
+	var props: Array[Dictionary] = prepared.props if prepared.has("props") else roadside.describe(cell,environment,trees)
 	props=adjusted_records(chunk,props)
 	chunk.set_meta("roadside_props",props)
 	for descriptor in props: add_prop(chunk,cell,descriptor)
-	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,buildings,trees,props)
+	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,environment,trees,props)
 	add_cover(chunk,cell,cover_data)
-	add_yard_dressing(chunk,cell,buildings,trees,props)
+	add_yard_dressing(chunk,cell,environment,trees,props)
 	BuildingCluster.prepare(chunk)
 	apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 
@@ -616,8 +620,10 @@ func advance_stage() -> bool:
 		prepared.props=adjusted_records(chunk,prepared.props)
 		chunk.set_meta("trees",prepared.trees)
 		chunk.set_meta("roadside_props",prepared.props)
+		var streets:Array=world.active[cell].get("secondary_streets",[])
 		UrbanAccess.add(chunk,cell,world.active[cell].buildings,field)
-		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}
+		UrbanAccess.add_streets(chunk,cell,streets,field)
+		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"environment":District.environment(world.active[cell].buildings,streets),"phase":0,"index":0}
 		return true
 	var chunk: Node3D = staged.node
 	var cell: Vector2i = staged.cell
@@ -653,7 +659,7 @@ func advance_stage() -> bool:
 		if world.active[cell].town:
 			TownDressing.decorate(chunk,cell,world.active[cell],field,roads)
 		else:
-			add_yard_dressing(chunk,cell,staged.buildings,staged.data.trees,staged.data.props)
+			add_yard_dressing(chunk,cell,staged.environment,staged.data.trees,staged.data.props)
 		staged.phase = 6
 		return true
 	elif staged.phase==6:

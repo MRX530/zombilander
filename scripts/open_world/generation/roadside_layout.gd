@@ -74,6 +74,7 @@ func describe(cell: Vector2i,buildings: Array,trees: Array) -> Array[Dictionary]
 			if (distances.y if axis==0 else distances.x)<8.5: continue
 			add_candidate(result,cell,kind,p,axis,buildings,trees)
 	for building in buildings:
+		if building.kind=="street_mask":continue
 		var front: Vector2 = building.facing
 		var side: Vector2 = Vector2(-front.y,front.x)
 		var half: float = building.footprint.y*0.5 if absf(side.y)>0.5 else building.footprint.x*0.5

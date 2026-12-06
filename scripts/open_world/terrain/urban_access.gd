@@ -5,7 +5,7 @@ const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 const Grid=preload("res://scripts/open_world/core/chunk_coordinates.gd")
 static var material:StandardMaterial3D
 
-static func add(chunk:Node3D,cell:Vector2i,buildings:Array,field)->void:
+static func add(chunk:Node3D,cell:Vector2i,buildings:Array,field,node_name:String="UrbanRoadAccess",meta_key:String="urban_access_pieces")->void:
 	var origin:Vector2=Vector2(cell)*Grid.CHUNK_SIZE
 	var tile:=Rect2(origin,Vector2.ONE*Grid.CHUNK_SIZE)
 	var st:=SurfaceTool.new()
@@ -35,9 +35,14 @@ static func add(chunk:Node3D,cell:Vector2i,buildings:Array,field)->void:
 		material.roughness=1.0
 		material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var node:=MeshInstance3D.new()
-	node.name="UrbanRoadAccess"
+	node.name=node_name
 	node.mesh=st.commit()
 	node.material_override=material
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chunk.add_child(node)
-	chunk.set_meta("urban_access_pieces",records)
+	chunk.set_meta(meta_key,records)
+
+static func add_streets(chunk:Node3D,cell:Vector2i,streets:Array,field)->void:
+	var strips:Array[Dictionary]=[]
+	for street in streets:strips.append({"id":street.id,"urban_access":street.rect})
+	add(chunk,cell,strips,field,"SecondaryStreet","secondary_street_pieces")

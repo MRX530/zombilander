@@ -29,6 +29,8 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 	var count: int = rng.randi_range(0,5) if road else rng.randi_range(0,2)
 	var layout = SettlementLayout.new(world_seed,profile)
 	var buildings: Array[Dictionary] = layout.describe(cell)
+	var secondary:Array[Dictionary]=layout.secondary_streets(cell)
+	if not secondary.is_empty():road_data["secondary_routes"]=secondary
 	if profile!=null:
 		var zone = profile.zone_at(center)
 		var building_risk := 0
@@ -66,4 +68,4 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 	var settlements = SettlementCatalog.new(world_seed,layout)
 	var town: bool = layout.pilot!=null and Pilot.AREA.has_point(cell)
 	var plaza: Dictionary = layout.pilot.public_space(cell) if town else {}
-	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"town":town,"plaza":plaza,"zombies":zombies}
+	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"secondary_streets":secondary,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"town":town,"plaza":plaza,"zombies":zombies}

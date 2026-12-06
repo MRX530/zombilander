@@ -9,6 +9,7 @@ const Vegetation = preload("res://scripts/open_world/generation/vegetation_layou
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const Cover = preload("res://scripts/open_world/generation/ground_cover_layout.gd")
 const Town = preload("res://scripts/open_world/terrain/town_dressing.gd")
+const District=preload("res://scripts/open_world/generation/district_blocks.gd")
 const LIMIT: int = 4
 var ready: Dictionary = {}
 var worker: Thread
@@ -23,7 +24,7 @@ static func prepare(seed_value: int,cell: Vector2i,profile: Profile = null) -> D
 	var trees: Array[Dictionary] = []
 	var props: Array[Dictionary] = []
 	if data.town: return {"mesh":mesh,"trees":trees,"props":props,"cover":Town.cover_layout(cell,data,Height.new(seed_value),Roads.new(seed_value),seed_value)}
-	var buildings: Array = data.buildings
+	var buildings: Array = District.environment(data.buildings,data.get("secondary_streets",[]))
 	trees = Vegetation.new(seed_value).describe(cell,buildings)
 	props = Roadside.new(seed_value).describe(cell,buildings,trees)
 	return {"mesh":mesh,"trees":trees,"props":props,"cover":Cover.new(seed_value).describe(cell,buildings,trees,props)}

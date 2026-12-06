@@ -56,6 +56,7 @@ func describe(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees:
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash([seed_value,cell,0x7b3d9])
 	for building in buildings:
+		if building.kind=="street_mask":continue
 		var front: Vector2 = building.facing
 		var side = Vector2(-front.y,front.x)
 		var half: Vector2 = building.footprint*0.5
@@ -128,6 +129,7 @@ func setup(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Ar
 	# Shares the existing flat detail mesh; no extra draw batch per chunk.
 	var contact_marks: Array[Dictionary] = []
 	for building in buildings:
+		if building.kind=="street_mask":continue
 		if contact_marks.size()>=MAX_CONTACT_MARKS: break
 		var half: Vector2 = building.footprint*0.5
 		var front: Vector2 = building.facing
@@ -234,6 +236,7 @@ func build_residential_courts(cell:Vector2i,origin:Vector2,field,roads,buildings
 	edges.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count:int=0
 	for lot in buildings:
+		if lot.kind=="street_mask":continue
 		if lot.kind!="house" or lot.get("scale_v3",false) or not lot.has("court_rect"):continue
 		var rect:Rect2=lot.court_rect
 		if not court_clear(rect,roads,trees,props):continue
