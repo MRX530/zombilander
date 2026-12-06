@@ -1,4 +1,4 @@
-name: M8 C7.7.4e resumable tile dwelling
+name: M8 C7.7.4e tile regression equivalence
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -58,95 +58,26 @@ jobs:
           set -euo pipefail
           timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74e/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74e/import.log
-      - name: Profile CPU streaming stages with deterministic traversal
+      - name: Compare enabled tile dwelling against pre-split source
         run: |
           set -euo pipefail
-          cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
-          extends SceneTree
-          func _initialize()->void:
-          	call_deferred("run")
-          func fail(message:String)->void:
-          	push_error("FAIL: "+message)
-          	quit(1)
-          func settle(p:Node3D,at:Vector2)->bool:
-          	var start:int=Time.get_ticks_msec()
-          	while Time.get_ticks_msec()-start<90000:
-          		p.sync_at(at,2,4000)
-          		if not p.staged.is_empty() and (p.staged.node.visible or p.presented.has(p.staged.cell)):return false
-          		if p.presented.size()==p.world.expected_chunks(at) and p.queue.pending.is_empty() and p.staged.is_empty():return true
-          		await create_timer(0.002).timeout
-          	return false
-          func run()->void:
-          	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
-          	scene.world_seed=194
-          	root.add_child(scene)
-          	var start:int=Time.get_ticks_msec()
-          	while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
-          	if scene.preparing:fail("warmup");return
-          	scene.set_process(false)
-          	scene.set_physics_process(false)
-          	var p:Node3D=scene.presenter
-          	p.enable_prediction(true)
-          	p.cache.capacity=0
-          	p.cache.trim(0)
-          	p.stream_profile_enabled=true
-          	var origin:Vector2=p.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
-          	var start_built:int=p.queue.total_built
-          	var start_hits:int=p.prediction.hits
-          	for offset in [32.0,64.0,96.0,64.0,32.0,0.0]:
-          		var at:Vector2=origin+Vector2(offset,0)
-          		if not await settle(p,at):fail("stream settle timeout "+str(offset));return
-          		print("C7_STREAM_PROFILE_STOP ",JSON.stringify({"offset":offset,"presented":p.presented.size(),"pending":p.queue.pending.size(),"prepared":p.prediction.ready.size()}))
-          	var report:Dictionary=p.stream_profile_report()
-          	print("C7_STREAM_PROFILE ",JSON.stringify(report))
-          	var built:int=p.queue.total_built-start_built
-          	var hits:int=p.prediction.hits-start_hits
-          	print("C7_STREAM_PROFILE_RESULT ",JSON.stringify({"built":built,"hits":hits,"cache":p.cache.entries.size(),"prepared":p.prediction.ready.size(),"stage_peak_phase":p.stage_peak_phase,"stage_peak_ms":p.stage_peak_usec/1000.0}))
-          	if built!=30 or hits!=30 or not report.has("stage_0") or not report.has("stage_7") or not report.has("town_10"):fail("insufficient stage coverage");return
-          	if report.stage_5.count<=built:fail("town decoration was not split");return
-          	for chunk in p.presented.values():
-          		if chunk.has_meta("c7_town_stage") or not chunk.visible:fail("incomplete chunk promoted");return
-          	print("C7_TOWN_SPLIT ",JSON.stringify({"stage5_previous_peak_ms":343.779,"stage5_peak_ms":report.stage_5.max_ms,"stage5_p95_ms":report.stage_5.p95_ms,"stage5_calls":report.stage_5.count,"town_building_steps":report.town_10.count}))
-          	if not report.has("model_reference") or not report.has("model_tile_1") or not report.has("model_house_begin") or not report.has("model_house_phase_4_decay_3"):fail("model timing coverage");return
-          	var models:Dictionary={}
-          	for key in report:
-          		if str(key).begins_with("model_"):models[key]=report[key]
-          	print("C7_MODEL_PROFILE ",JSON.stringify(models))
-          	var peak:float=0.0
-          	for key in models:
-          		if str(key).begins_with("model_house_"):peak=maxf(peak,float(models[key].max_ms))
-          	var checked:int=0
-          	for chunk in p.presented.values():
-          		for node in chunk.get_children():
-          			if node.get_meta("building_id","")!="building:-1:0:3":continue
-          			var model:Node3D=node.get_node_or_null("CasaModelo")
-          			if model==null or not model.has_node("GalleryNightLamp") or not model.has_node("PropertyAbandonment") or not model.has_meta("kit_triangles"):fail("authored house incomplete");return
-          			if not model.get_node("ChairAnchor").has_meta("fallen_chair_bounds") or not model.get_node("PackingTable").has_node("PackingTableBody"):fail("missing authored colliders");return
-          			checked+=1
-          	if checked!=1:fail("missing rebuilt house coverage");return
-          	print("C7_HOUSE_REUSE_RESULT ",JSON.stringify({"previous_peak_ms":306.274,"house_job_peak_ms":peak,"checked_houses":checked,"stage5_peak_ms":report.stage_5.max_ms}))
-          	var tile_peak:float=0.0
-          	for phase in range(20):
-          		var key:String="model_tile_%d"%phase
-          		if not report.has(key):fail("missing tile phase "+key);return
-          		tile_peak=maxf(tile_peak,float(report[key].max_ms))
-          	print("C7_TILE_SPLIT_RESULT ",JSON.stringify({"previous_wall_peak_ms":46.236,"previous_yard_peak_ms":33.759,"previous_roof_peak_ms":27.177,"tile_job_peak_ms":tile_peak,"phase_count":20}))
-          	print("C7_STREAM_PROFILE_DONE")
-          	quit(0)
-          GDSCRIPT
-          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74e/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/audit.log
-          grep '^C7_STREAM_PROFILE_DONE' build/c7-74e/audit.log
-      - name: Verify tile geometry and collision contract
-        run: |
-          set -euo pipefail
-          timeout 300s godot --headless --path . --audio-driver Dummy --script res://tests/house_tile_variant_contract.gd 2>&1 | tee build/c7-74e/tile-contract.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL ' build/c7-74e/tile-contract.log
-          grep '^TILE_CONTRACT ' build/c7-74e/tile-contract.log
+          source_file=scripts/open_world/terrain/house_tile_variant.gd
+          git fetch --no-tags --depth=1 origin 8877de4494f450374c4661df2dd181cae5ee0a9d
+          cp "$source_file" /tmp/c7-tile-current.gd
+          trap 'cp /tmp/c7-tile-current.gd "$source_file"' EXIT
+          git show 8877de4494f450374c4661df2dd181cae5ee0a9d:"$source_file" > "$source_file"
+          timeout 120s godot --headless --path . --audio-driver Dummy --script res://tests/c7_tile_stream_equivalence.gd 2>&1 | tee build/c7-74e/tile-before.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/tile-before.log
+          cp /tmp/c7-tile-current.gd "$source_file"
+          timeout 120s godot --headless --path . --audio-driver Dummy --script res://tests/c7_tile_stream_equivalence.gd 2>&1 | tee build/c7-74e/tile-after.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/tile-after.log
+          grep '^C7_TILE_SIGNATURE ' build/c7-74e/tile-before.log > build/c7-74e/signature-before.txt
+          grep '^C7_TILE_SIGNATURE ' build/c7-74e/tile-after.log > build/c7-74e/signature-after.txt
+          diff -u build/c7-74e/signature-before.txt build/c7-74e/signature-after.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-74e-tile-evidence
+          name: m8-c7-74e-equivalence-evidence
           path: build/c7-74e
           if-no-files-found: error
           retention-days: 7
