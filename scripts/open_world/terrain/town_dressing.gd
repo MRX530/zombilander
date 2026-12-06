@@ -86,10 +86,26 @@ static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: H
 							state["last_building_usec"]=Time.get_ticks_usec()-mark
 							return false
 					3:
-						label="house_model"
-						var court_material:ShaderMaterial=state.get("court_material")
-						if HouseModel.replace(child,lot,field) and court_material!=null:
-							HouseModel.apply_court_contacts(court_material,child,lot)
+						if not state.has("house_state"):
+							label="house_begin"
+							state["house_state"]=HouseModel.begin_replace(child,lot,field)
+							if not state.house_state.is_empty():
+								state["last_building_job"]=label
+								state["last_building_usec"]=Time.get_ticks_usec()-mark
+								return false
+						var house_state:Dictionary=state.house_state
+						if not house_state.is_empty():
+							label="house_phase_%d"%int(house_state.get("phase",-1))
+							if int(house_state.get("phase",-1))==4:
+								label+="_decay_%d"%int(house_state.decay.decay_phase)
+							if not HouseModel.replace_step(child,lot,field,house_state):
+								state["last_building_job"]=label
+								state["last_building_usec"]=Time.get_ticks_usec()-mark
+								return false
+							var court_material:ShaderMaterial=state.get("court_material")
+							if court_material!=null:HouseModel.apply_court_contacts(court_material,child,lot)
+						else:label="house_skip"
+						state.erase("house_state")
 					4:
 						label="two_storey"
 						if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
