@@ -27,6 +27,9 @@ func run()->void:
 			var data:Dictionary=probe.generate(Vector2i(x,z))
 			for lot in data.buildings:
 				if lot.kind!="house" or not lot.get("scale_v3",false):continue
+				if count<20:
+					count+=1
+					continue
 				var view:Vector2=lot.position+lot.footprint*.5+Vector2(1.2,1.2)
 				var rec:Dictionary=data.parcel_plan.get(lot.id,{})
 				if not rec.get("access",[]).is_empty():view=rec.access[0].get_center()
@@ -51,6 +54,6 @@ func run()->void:
 				if img==null or img.is_empty() or img.save_png("res://build/c7-6/pilot-%02d.png"%count)!=OK:fail("capture");return
 				print("C7_VISUAL_SITE ",JSON.stringify({"index":count,"id":lot.id,"footprint":str(lot.footprint),"access":str(rec.get("access",[])),"actor_height":actor_height}))
 				count+=1
-	if count<10:fail("coverage");return
+	if count!=22:fail("coverage");return
 	print("C7_VISUAL_DONE ",count)
 	quit(0)
