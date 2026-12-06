@@ -85,12 +85,6 @@ func run()->void:
 		inventory[key]=counts
 	print("C7_INTERNAL_INVENTORY ",JSON.stringify(inventory))
 	var baseline:Dictionary=await sample("internal_before")
-	# Isolate the remaining expensive subtrees; restore immediately.
-	for key in subgroups:
-		if int(inventory[key].surfaces)<15:continue
-		for child in subgroups[key]:child.hide()
-		await sample("without_"+key)
-		for child in subgroups[key]:child.show()
 	var originals:Array[MeshInstance3D]=[]
 	var trials:Array[MeshInstance3D]=[]
 	var triangles:int=0
@@ -104,7 +98,10 @@ func run()->void:
 			for node in parent.get_children():
 				if not node is MeshInstance3D or not node.is_visible_in_tree() or node.mesh==null:continue
 				if node.get_script()!=null or node.get_child_count()!=0 or node.skin!=null or node.material_overlay!=null or node.transparency!=0.0:continue
-				if node.mesh.get_surface_count()!=1 or node.mesh.surface_get_primitive_type(0)!=Mesh.PRIMITIVE_TRIANGLES:continue
+				if node.mesh.get_surface_count()!=1:continue
+				if node.mesh is ArrayMesh:
+					if node.mesh.surface_get_primitive_type(0)!=Mesh.PRIMITIVE_TRIANGLES:continue
+				elif not (node.mesh is BoxMesh or node.mesh is CylinderMesh):continue
 				if node.transform.basis.determinant()<=0.0:continue
 				if node.has_meta("roof_style") or node.has_meta("public_roof") or node.has_meta("flat_slab") or node.has_meta("wall_support") or node.has_meta("scene09_wall_panel"):continue
 				var label:String=String(node.name).to_lower()
@@ -116,7 +113,7 @@ func run()->void:
 				# Small fixed relief only; no structural walls or roof slabs.
 				if maxf(extent.x,maxf(extent.y,extent.z))>1.4:continue
 				var mat:=node.get_active_material(0) as StandardMaterial3D
-				if mat==null or mat.uv1_triplanar or mat.uv2_triplanar or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:continue
+				if mat==null or (mat.uv1_triplanar and not mat.uv1_world_triplanar) or mat.uv2_triplanar or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:continue
 				var key:Array=[mat,node.cast_shadow,node.layers]
 				if not groups.has(key):groups[key]=[]
 				groups[key].append(node)
@@ -150,6 +147,63 @@ func run()->void:
 	for trial in trials:trial.free()
 	for part in originals:part.show()
 	var restored:Dictionary=await sample("internal_restored")
+	# The measured 236 calls in CasaDosPlantas are mostly repeated boxes.
+	# Merge only fixed facade pieces within their exact floor/side container.
+	# Keep door leaf, roof, other independent elements and collisions untouched.
+	var facade_sources:Array[MeshInstance3D]=[]
+	var facade_batches:Array[MultiMeshInstance3D]=[]
+	var source_count:int=0
+	for home in homes:
+		var shell:Node3D=home.get_node_or_null("CasaDosPlantas")
+		if shell==null or not shell.is_visible_in_tree():continue
+		for facade in shell.get_children():
+			if not facade.has_meta("c06_floor") or not facade.has_meta("c06_normal") or not facade.is_visible_in_tree():continue
+			var groups:Dictionary={}
+			for part in facade.get_children():
+				if not part is MeshInstance3D or not part.visible or not part.mesh is BoxMesh:continue
+				if part.has_meta("c06_door_leaf") or part.get_script()!=null or part.get_child_count()!=0:continue
+				var name_value:String=String(part.name)
+				# Only the known fixed window relief and noninteractive wall segments.
+				if name_value.begins_with("Central") and int(facade.get_meta("c06_floor"))==0:continue
+				var semantic:String=""
+				for token in ["Jamb","Below","Lintel","Frame","Head","Sill","Recess","Grille","Crossbar","Board"]:
+					if token in name_value:semantic=token;break
+				if semantic.is_empty():continue
+				var mat:=part.material_override as StandardMaterial3D
+				if mat==null or (mat.uv1_triplanar and not mat.uv1_world_triplanar) or mat.uv2_triplanar or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:continue
+				var key:Array=[mat,part.cast_shadow,part.layers,part.mesh.size,semantic]
+				if not groups.has(key):groups[key]=[]
+				groups[key].append(part)
+			for key in groups:
+				var parts:Array=groups[key]
+				if parts.size()<2:continue
+				var mm:=MultiMesh.new()
+				mm.transform_format=MultiMesh.TRANSFORM_3D
+				mm.mesh=parts[0].mesh
+				mm.instance_count=parts.size()
+				var bounds:=AABB()
+				for i in range(parts.size()):
+					var part:MeshInstance3D=parts[i]
+					mm.set_instance_transform(i,part.transform)
+					var box:AABB=part.transform*part.get_aabb()
+					bounds=box if i==0 else bounds.merge(box)
+				mm.custom_aabb=bounds
+				var trial:=MultiMeshInstance3D.new()
+				trial.multimesh=mm
+				trial.material_override=key[0]
+				trial.cast_shadow=key[1]
+				trial.layers=key[2]
+				facade.add_child(trial)
+				facade_batches.append(trial)
+				source_count+=parts.size()
+				for part in parts:
+					facade_sources.append(part)
+					part.hide()
+	print("C7_FACADE_INVENTORY ",JSON.stringify({"sources":source_count,"batches":facade_batches.size()}))
+	await sample("two_storey_facade_batch")
+	for trial in facade_batches:trial.free()
+	for part in facade_sources:part.show()
+	await sample("two_storey_restored")
 	print("C7_INTERNAL_RESULT ",JSON.stringify({"before":baseline.draw_calls_mean,"candidate":candidate.draw_calls_mean,"restored":restored.draw_calls_mean,"target_met":candidate.draw_calls_mean<1200,"reduction":baseline.draw_calls_mean-candidate.draw_calls_mean}))
 	if absf(restored.draw_calls_mean-baseline.draw_calls_mean)>2.0:
 		push_error("FAIL: restored draw calls differ")
