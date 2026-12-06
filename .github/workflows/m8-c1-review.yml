@@ -1,4 +1,4 @@
-name: M8 C7.7.11 production roadside batches and LOD
+name: M8 C7.7.12 static town surface batching
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,27 +48,27 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-711
+          mkdir -p assets/models/external_trial build/c7-712
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-711/commit.txt
-          godot --version > build/c7-711/engine.txt
+          git rev-parse HEAD > build/c7-712/commit.txt
+          godot --version > build/c7-712/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-711/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-711/import.log
-      - name: Verify production static roadside batches and LOD transitions
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-712/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-712/import.log
+      - name: Verify static town surface equivalence and measure remaining geometry
         run: |
           set -euo pipefail
-          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_roadside_production.gd 2>&1 | tee build/c7-711/roadside.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-711/roadside.log
-          grep '^C7_ROADSIDE_RESULT ' build/c7-711/roadside.log
-          grep '^C7_ROADSIDE_DONE' build/c7-711/roadside.log
+          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_town_surface_production.gd 2>&1 | tee build/c7-712/town.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-712/town.log
+          grep '^C7_TOWN_RESULT ' build/c7-712/town.log
+          grep '^C7_TOWN_DONE' build/c7-712/town.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-711-roadside-production-evidence
-          path: build/c7-711
+          name: m8-c7-712-town-surface-evidence
+          path: build/c7-712
           if-no-files-found: error
           retention-days: 7

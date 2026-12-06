@@ -1,5 +1,6 @@
 extends RefCounted
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
+const SurfaceBatch = preload("res://scripts/open_world/terrain/town_surface_batch.gd")
 const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
 const Scenery = preload("res://scripts/open_world/terrain/scenery_assets.gd")
@@ -127,6 +128,7 @@ static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: H
 			chunk.set_meta("scene15_walls",state.walls)
 		12:
 			Stories.decorate(chunk,cell,data,field,roads)
+			SurfaceBatch.prepare(chunk)
 			return true
 	state["phase"]=phase+1
 	return false
@@ -660,6 +662,27 @@ static func path(chunk: Node3D,field: Heights,origin: Vector2,x: float,start: fl
 	surface(chunk,field,origin,Rect2(Vector2(x-width*0.5,start),Vector2(width,end-start)),PAVING)
 
 static func surface(chunk: Node3D,field: Heights,origin: Vector2,area: Rect2,tint: Color,lift: float = 0.055,finish: Material = null) -> void:
+	# Only anonymous, immutable public ground surfaces; authored private
+	# courts keep their original ImmediateMesh, contact uniforms and edges.
+	if finish==null:
+		var mat:Material=MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)])
+		var vertices:=PackedVector3Array()
+		var uv:=PackedVector2Array()
+		var columns:=maxi(1,ceili(area.size.x/2.0))
+		var rows:=maxi(1,ceili(area.size.y/2.0))
+		var stride:=area.size/Vector2(columns,rows)
+		for x in range(columns):
+			for z in range(rows):
+				var at:=area.position+Vector2(x,z)*stride
+				var a:=paving_at(at,field,origin,lift)
+				var b:=paving_at(at+Vector2(stride.x,0),field,origin,lift)
+				var c:=paving_at(at+Vector2(0,stride.y),field,origin,lift)
+				var d:=paving_at(at+stride,field,origin,lift)
+				for point in [a,b,c,b,d,c]:
+					vertices.append(point)
+					uv.append(Vector2(point.x,point.z)+origin)
+		SurfaceBatch.add_source(chunk,mat,vertices,uv)
+		return
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,finish if finish!=null else (MaterialLibrary.material_for(tint) if tint==Color("#d0be91") else paving_material(tint,Vector2i(origin/32.0) in [Vector2i(-1,0),Vector2i(0,0)])))
 	var private_court:bool=finish is ShaderMaterial and bool(finish.get_shader_parameter("private_court"))

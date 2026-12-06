@@ -41,3 +41,6 @@ En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas 
 
 - C7.7.10 run 47665961511: normalización de fachadas descartada (1484→1482). Accesorios estáticos de carretera: 19 mallas→6 lotes, 1484→1456, restauración 1484; llvmpipe, no GTX1070.
 - C7.7.11: agrupación local por chunk después de LOD, sin vehículos; restaura fuentes antes de cambiar nivel y reconstruye lotes con materiales/sombras actuales. Validación de equivalencia y rendimiento pendiente.
+
+- C7.7.11 run 47666926315, 149/0 checks: 1484→1456 llamadas; FPS 1.2934→1.2806, p95 791.996→819.042 ms, memoria 121.401→121.442 MiB; mejora de llamadas, no de tiempo de cuadro en llvmpipe.
+- C7.7.12: agrupar únicamente superficies públicas estáticas por material y chunk, conservar vértices, normales, UV de mundo, sombras desactivadas y patios privados independientes; mide costo de construcción y atribución residual. Pendiente CI.
