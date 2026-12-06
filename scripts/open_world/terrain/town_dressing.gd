@@ -59,7 +59,7 @@ static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: H
 				state["index"]=0
 			var index:int=state.index
 			if index<state.buildings.size():
-				decorate_building(state.buildings[index],data,field,roads,state.get("court_material"))
+				decorate_building(state.buildings[index],cell,data,field,roads,state.get("court_material"))
 				state["index"]=index+1
 				return false
 		11:
@@ -165,7 +165,7 @@ static func decorate_walls(chunk: Node3D,cell: Vector2i,data: Dictionary,field: 
 	for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE,TileModel.enabled and field.world_seed==194 and record.site==TileModel.SITE)
 	state["walls"]=walls
 
-static func decorate_building(child:Node3D,data:Dictionary,field:Heights,roads:Roads,court_material:ShaderMaterial)->void:
+static func decorate_building(child:Node3D,cell:Vector2i,data:Dictionary,field:Heights,roads:Roads,court_material:ShaderMaterial)->void:
 	for lot in data.buildings:
 		if lot.id==child.get_meta("building_id"):
 			ReferenceBlock.architecture(child,lot)
