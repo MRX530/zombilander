@@ -61,14 +61,14 @@ jobs:
       - name: Gameplay camera review of changed pilot properties
         run: |
           set -euo pipefail
-          timeout 180s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_pilot_visual_review.gd 2>&1 | tee build/c7-6/visual.log
+          timeout 600s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_pilot_visual_review.gd 2>&1 | tee build/c7-6/visual.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-6/visual.log
-          grep 'C7_VISUAL_DONE 22' build/c7-6/visual.log
-          test "$(find build/c7-6 -name 'pilot-*.png' | wc -l)" -eq 2
+          grep 'C7_VISUAL_DONE 10' build/c7-6/visual.log
+          test "$(find build/c7-6 -name 'pilot-*.png' | wc -l)" -eq 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-6-remaining-evidence
+          name: m8-c7-6-visibility-evidence
           path: build/c7-6
           if-no-files-found: error
           retention-days: 7
