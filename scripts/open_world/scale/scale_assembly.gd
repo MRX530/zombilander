@@ -119,6 +119,34 @@ func apply_world_finish() -> void:
 var static_batch_originals:Array[MeshInstance3D]=[]
 var static_batches:Array[MultiMeshInstance3D]=[]
 
+# Experimental shadow policy: only small, non-structural box meshes.
+# No geometry, material, collision or visibility changes. Reversible for A/B.
+var secondary_shadow_originals:Dictionary={}
+
+func set_secondary_shadows(enabled:bool,limit:float=0.8)->int:
+	for part in secondary_shadow_originals:
+		if is_instance_valid(part):
+			part.cast_shadow=secondary_shadow_originals[part]
+	secondary_shadow_originals.clear()
+	if enabled:return 0
+	for child in find_children("*","MeshInstance3D",true,false):
+		var part:=child as MeshInstance3D
+		if not part.mesh is BoxMesh or part.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:continue
+		if part.has_meta("roof_style") or part.has_meta("public_roof") or part.has_meta("wall_support") or part.has_meta("scene09_wall_panel"):continue
+		var label:String=String(part.name).to_lower()
+		var protected:bool=false
+		for token in ["roof","techo","ceiling","wall","pared","door","puerta","floor","foundation","column","stair","escalera","beam"]:
+			if token in label:protected=true;break
+		if protected:continue
+		var extent:Vector3=part.get_aabb().size*part.global_transform.basis.get_scale().abs()
+		var axes:Array[float]=[extent.x,extent.y,extent.z]
+		axes.sort()
+		# Exclude slabs, broad panels and every full-height structural piece.
+		if axes[2]>limit or axes[1]>0.45 or axes[0]>0.18:continue
+		secondary_shadow_originals[part]=part.cast_shadow
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return secondary_shadow_originals.size()
+
 func prepare_static_batches()->void:
 	if not static_batches.is_empty():return
 	var groups:Dictionary={}
