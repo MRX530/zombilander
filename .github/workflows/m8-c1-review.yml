@@ -1,4 +1,4 @@
-name: M8 C7.6 gameplay visual review
+name: M8 C7.7 performance baseline
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,27 +48,74 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-6
+          mkdir -p assets/models/external_trial build/c7-7
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-6/commit.txt
-          godot --version > build/c7-6/engine.txt
+          git rev-parse HEAD > build/c7-7/commit.txt
+          godot --version > build/c7-7/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-6/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-6/import.log
-      - name: Gameplay camera review of changed pilot properties
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7/import.log
+      - name: Measure real gameplay frames at 1080p
         run: |
           set -euo pipefail
-          timeout 600s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_pilot_visual_review.gd 2>&1 | tee build/c7-6/visual.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-6/visual.log
-          grep 'C7_VISUAL_DONE 10' build/c7-6/visual.log
-          test "$(find build/c7-6 -name 'pilot-*.png' | wc -l)" -eq 10
+          cat > tools/c7_perf_baseline.gd <<'GDSCRIPT'
+          extends SceneTree
+          func _initialize()->void:
+          	call_deferred("run")
+          func run()->void:
+          	root.size=Vector2i(1920,1080)
+          	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
+          	scene.world_seed=194
+          	root.add_child(scene)
+          	var start:int=Time.get_ticks_msec()
+          	while scene.preparing and Time.get_ticks_msec()-start<120000:
+          		await process_frame
+          	if scene.preparing:
+          		push_error("FAIL: warmup")
+          		quit(1)
+          		return
+          	scene.select_quality(2)
+          	print("C7_HARDWARE ",JSON.stringify({"cpu":OS.get_processor_name(),"threads":OS.get_processor_count(),"adapter":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_video_adapter_api_version(),"viewport":str(root.size)}))
+          	for phase in ["stationary","urban_traversal","settled"]:
+          		var samples:Array[float]=[]
+          		var peak_mem:float=0.0
+          		var peak_nodes:float=0.0
+          		var peak_draws:float=0.0
+          		var peak_cpu:float=0.0
+          		var origin:Vector3=scene.player.position
+          		var last:int=Time.get_ticks_usec()
+          		for i in range(180):
+          			if phase=="urban_traversal":
+          				scene.player.position=origin+Vector3(float(i)*0.5,0,0)
+          			await process_frame
+          			var now:int=Time.get_ticks_usec()
+          			samples.append(float(now-last)/1000.0)
+          			last=now
+          			peak_mem=maxf(peak_mem,Performance.get_monitor(Performance.MEMORY_STATIC))
+          			peak_nodes=maxf(peak_nodes,Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+          			peak_draws=maxf(peak_draws,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+          			peak_cpu=maxf(peak_cpu,Performance.get_monitor(Performance.TIME_PROCESS)*1000.0)
+          		samples.sort()
+          		var total:float=0.0
+          		for sample in samples:
+          			total+=sample
+          		print("C7_PERF ",JSON.stringify({"phase":phase,"frames":samples.size(),"fps":1000.0*samples.size()/total,"p95_ms":samples[170],"max_ms":samples.back(),"static_memory_mb":peak_mem/1048576.0,"nodes":peak_nodes,"draw_calls":peak_draws,"peak_process_ms":peak_cpu,"presented_chunks":scene.presenter.presented.size()}))
+          	print("C7_PERF_DONE")
+          	quit(0)
+          GDSCRIPT
+          lscpu > build/c7-7/hardware.txt
+          free -m >> build/c7-7/hardware.txt
+          timeout 900s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_perf_baseline.gd 2>&1 | tee build/c7-7/performance.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7/performance.log
+          test "$(grep -c '^C7_PERF ' build/c7-7/performance.log)" -eq 3
+          grep '^C7_PERF_DONE' build/c7-7/performance.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-6-visibility-evidence
-          path: build/c7-6
+          name: m8-c7-7-performance-evidence
+          path: build/c7-7
           if-no-files-found: error
           retention-days: 7
