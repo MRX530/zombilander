@@ -1,4 +1,4 @@
-name: M8 C7.7.6 functional regressions
+name: M8 C7.7.7 residual render attribution and cross-batch experiment
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -48,34 +48,30 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-76
+          mkdir -p assets/models/external_trial build/c7-77
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-76/commit.txt
-          godot --version > build/c7-76/engine.txt
-      - name: Import optimized project
+          git rev-parse HEAD > build/c7-77/commit.txt
+          godot --version > build/c7-77/engine.txt
+      - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-76/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-76/import.log
-      - name: Targeted streaming, visibility and cross-chunk regressions
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-77/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-77/import.log
+      - name: Attribute remaining draw calls and measure reversible cross-building batching
         run: |
-          set -uo pipefail
-          result=0
-          for test in open_world_optimization scene19_visibility open_world_shared_parcels; do
-            echo "::group::$test"
-            if timeout 300s godot --headless --path . --audio-driver Dummy --script "res://tests/$test.gd" 2>&1 | tee "build/c7-76/$test.log"; then
-              if grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:|FAIL ' "build/c7-76/$test.log"; then result=1; fi
-            else
-              result=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "$result"
+          set -euo pipefail
+          lscpu > build/c7-77/hardware.txt
+          timeout 900s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_residual_render_audit.gd 2>&1 | tee build/c7-77/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-77/audit.log
+          grep '^C7_RENDER_INVENTORY ' build/c7-77/audit.log
+          grep '^C7_CROSS_BATCH_INVENTORY ' build/c7-77/audit.log
+          grep '^C7_RENDER_CASE ' build/c7-77/audit.log
+          grep '^C7_RENDER_DONE ' build/c7-77/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-76-regression-evidence
-          path: build/c7-76
+          name: m8-c7-77-residual-render-evidence
+          path: build/c7-77
           if-no-files-found: error
           retention-days: 7
