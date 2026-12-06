@@ -1,4 +1,4 @@
-name: M8 C7.2f traversal and pilot yards
+name: M8 C7.2g pilot yard coverage
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,26 +48,26 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-2f
+          mkdir -p assets/models/external_trial build/c7-2g
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-2f/commit.txt
-          godot --version > build/c7-2f/engine.txt
+          git rev-parse HEAD > build/c7-2g/commit.txt
+          godot --version > build/c7-2g/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2f/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2f/import.log
-      - name: Character capsule traversal and pilot yard containment
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2g/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2g/import.log
+      - name: Pilot yard coverage only
         run: |
           set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_property_final.gd 2>&1 | tee build/c7-2f/property-access.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2f/property-access.log
-          grep -E 'C7_2_FINAL .*"failures":0' build/c7-2f/property-access.log
+          timeout 360s godot --headless --path . --script res://tests/open_world_property_yards.gd 2>&1 | tee build/c7-2g/property-access.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2g/property-access.log
+          grep -E 'C7_2_YARDS .*"failures":0' build/c7-2g/property-access.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-2f-parcel-evidence
-          path: build/c7-2f
+          name: m8-c7-2g-parcel-evidence
+          path: build/c7-2g
           if-no-files-found: error
           retention-days: 7

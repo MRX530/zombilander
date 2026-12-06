@@ -69,6 +69,14 @@ static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: 
 			for sign in [sign_value,-sign_value]:
 				for along in [-0.30,0.24,-0.05,0.42]:
 					candidates.append(lot.position+side*float(sign)*(size.x*0.5+1.85)+front*size.z*float(along))
+			# Compact fallback positions inside the actual reserved margin.
+			var property:Dictionary=data.get("parcel_plan",{}).get(lot.id,{})
+			if not property.is_empty():
+				var bounds:Rect2=property.rect
+				for ix in range(9):
+					for iz in range(9):
+						var at:Vector2=bounds.position+extent*.5+(bounds.size-extent)*Vector2(float(ix)/8.0,float(iz)/8.0)
+						candidates.append(at)
 			for p in candidates:
 				var rect := Rect2(p-extent*0.5,extent)
 				if not property_clear(rect,lot.id,data) or not safe(rect,cell,data.buildings,roads,result): continue
