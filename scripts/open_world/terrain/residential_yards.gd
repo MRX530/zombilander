@@ -18,6 +18,15 @@ static func safe(rect: Rect2,cell: Vector2i,buildings: Array,roads,prior: Array)
 		if rect.grow(0.45).intersects(record.rect): return false
 	return true
 
+static func property_clear(rect:Rect2,id:String,data:Dictionary)->bool:
+	var plans:Dictionary=data.get("parcel_plan",{})
+	if plans.is_empty():return true
+	if not plans.has(id) or not plans[id].rect.encloses(rect):return false
+	for rec in plans.values():
+		for path in rec.access:
+			if rect.grow(.25).intersects(path):return false
+	return true
+
 static func patios(cell: Vector2i,data: Dictionary,roads) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for lot in data.buildings:
@@ -25,7 +34,7 @@ static func patios(cell: Vector2i,data: Dictionary,roads) -> Array[Rect2]:
 		var size: Vector3 = Spec.dimensions("house",lot.variant)
 		var center: Vector2 = lot.position-lot.facing*(size.z*0.5+2.2)
 		var rect := Rect2(center-Vector2(1.75,1.05),Vector2(3.5,2.1))
-		if safe(rect,cell,data.buildings,roads,[]): result.append(rect)
+		if property_clear(rect,lot.id,data) and safe(rect,cell,data.buildings,roads,[]): result.append(rect)
 	return result
 
 static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: Array = [],props: Array = []) -> Array[Dictionary]:
@@ -62,7 +71,7 @@ static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: 
 					candidates.append(lot.position+side*float(sign)*(size.x*0.5+1.85)+front*size.z*float(along))
 			for p in candidates:
 				var rect := Rect2(p-extent*0.5,extent)
-				if not safe(rect,cell,data.buildings,roads,result): continue
+				if not property_clear(rect,lot.id,data) or not safe(rect,cell,data.buildings,roads,result): continue
 				result.append({"site":lot.id,"history":history,"kind":kind,"rect":rect})
 				break
 	return result
