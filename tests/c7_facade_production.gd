@@ -97,7 +97,18 @@ func run()->void:
 					errors+=1
 					continue
 				sources+=1
-				if part.visible or part.has_meta("c06_door_leaf") or part.material_override!=batch.material_override or part.cast_shadow!=batch.cast_shadow or part.layers!=batch.layers or not part.transform.is_equal_approx(transforms[i]) or not part.transform.is_equal_approx(batch.multimesh.get_instance_transform(i)) or not part.mesh.size.is_equal_approx(batch.multimesh.mesh.size):errors+=1
+				var mismatches:Array[String]=[]
+				if part.visible:mismatches.append("source_visible")
+				if part.has_meta("c06_door_leaf"):mismatches.append("door")
+				if part.material_override!=batch.material_override:mismatches.append("material")
+				if part.cast_shadow!=batch.cast_shadow:mismatches.append("shadow")
+				if part.layers!=batch.layers:mismatches.append("layers")
+				if not part.transform.is_equal_approx(transforms[i]):mismatches.append("cpu_transform")
+				if not part.transform.is_equal_approx(batch.multimesh.get_instance_transform(i)):mismatches.append("gpu_transform")
+				if not part.mesh.size.is_equal_approx(batch.multimesh.mesh.size):mismatches.append("mesh_size")
+				if not mismatches.is_empty():
+					errors+=1
+					print("C7_FACADE_MISMATCH ",facade.name,"/",part.name," ",mismatches)
 	var candidate:Dictionary=await sample("production_batched")
 	Candidate.set_facade_batching(shell,false)
 	var baseline:Dictionary=await sample("production_unbatched")
@@ -124,7 +135,9 @@ func run()->void:
 			if not part.get_meta("c7_facade_source",false) and not part.get_meta("c7_facade_batch",false):continue
 			var source:Node3D=original.get_node_or_null(NodePath(String(part.name)))
 			checks+=1
-			if source==null or source.visible!=part.visible:errors+=1
+			if source==null or source.visible!=part.visible:
+				errors+=1
+				print("C7_CLONE_MISMATCH ",group.name,"/",part.name)
 	for floor_id in [0,1]:
 		Cutaway.select_floor(context,floor_id)
 		for group in clones.get_children():

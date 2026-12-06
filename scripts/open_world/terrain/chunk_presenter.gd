@@ -11,6 +11,7 @@ const TerrainChunk = preload("res://scripts/open_world/terrain/terrain_chunk.gd"
 const Surfaces = preload("res://scripts/open_world/terrain/surface_library.gd")
 const FireScar = preload("res://scripts/open_world/terrain/fire_scar.gd")
 const TownDressing = preload("res://scripts/open_world/terrain/town_dressing.gd")
+const TwoStoreyFacadeBatch = preload("res://scripts/open_world/terrain/house_two_storey_preview.gd")
 const ScaleAssembly = preload("res://scripts/open_world/scale/scale_assembly.gd")
 const SCALE = preload("res://resources/open_world/scale_v3.tres")
 const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectural_detail.gd")
@@ -388,6 +389,9 @@ func finalize_architecture_shadows(chunk:Node3D)->void:
 	for child in chunk.get_children():
 		if child is ScaleAssembly:
 			child.set_secondary_shadows(false,1.4)
+			var shell:Node3D=child.get_node_or_null("CasaDosPlantas")
+			if shell!=null:
+				TwoStoreyFacadeBatch.prepare_facade_batches(shell)
 
 func surface_height_at(p:Vector2)->float:
 	var cell:Vector2i=Grid.cell_at(p)

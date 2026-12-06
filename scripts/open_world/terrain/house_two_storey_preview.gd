@@ -160,7 +160,7 @@ static func mount(home: Node3D) -> void:
 		add_solid(body,Vector3(0,lower+height*.5,side*(d-.12)),Vector3(size.x,height,.24))
 	add_solid(body,Vector3(0,WALL_TOP+.11,0),Vector3(size.x+.18,.22,size.z+.18))
 	p.set_meta("visual_preview_only",false)
-	prepare_facade_batches(p)
+	# Batching is finalized by the presenter after the shadow policy.
 
 # Only same-size, same-material fixed relief within one independent elevation.
 # Keep original nodes for the reversible benchmark and the authored contracts.
