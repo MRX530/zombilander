@@ -1,4 +1,4 @@
-name: M8 C7.7.2 render attribution
+name: M8 C7.7.3 static batching A-B
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,127 +48,84 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7b
+          mkdir -p assets/models/external_trial build/c7-7c
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7b/commit.txt
-          godot --version > build/c7-7b/engine.txt
+          git rev-parse HEAD > build/c7-7c/commit.txt
+          godot --version > build/c7-7c/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7b/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7b/import.log
-      - name: Attribute draw calls by scene category
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7c/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7c/import.log
+      - name: Compare static assembly original and batched rendering
         run: |
           set -euo pipefail
-          cat > tools/c7_render_audit.gd <<'GDSCRIPT'
+          cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
           extends SceneTree
           func _initialize()->void:
           	call_deferred("run")
-          
-          func category(node:Node3D)->String:
-          	if node.has_meta("building_id"):
-          		return "buildings_scale" if node.has_method("set_world_detail") else "buildings_other"
-          	for key in ["ground_cover","yard_dressing","roadside_prop","authored_tree_batch","tree_trunks_batch","tree_crowns_batch","tree_lobes_batch"]:
-          		if node.has_meta(key):
-          			return "vegetation" if "tree" in key else key
-          	if node is MultiMeshInstance3D:
-          		return "other_batches"
-          	return "other"
-          
-          func count_meshes(node:Node,counts:Dictionary)->void:
-          	if node is GeometryInstance3D and node.is_visible_in_tree():
-          		if node is MeshInstance3D and node.mesh!=null:
-          			counts.meshes+=1
-          			counts.surfaces+=node.mesh.get_surface_count()
-          		elif node is MultiMeshInstance3D and node.multimesh!=null and node.multimesh.mesh!=null:
-          			counts.batches+=1
-          			counts.surfaces+=node.multimesh.mesh.get_surface_count()
-          		if node.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-          			counts.shadow_casters+=1
-          	for child in node.get_children():
-          		count_meshes(child,counts)
-          
           func sample(label:String)->Dictionary:
-          	for i in range(3):
-          		await process_frame
-          	var times:Array[float]=[]
+          	for i in range(5):await process_frame
+          	var samples:Array[float]=[]
           	var draws:float=0.0
           	var last:int=Time.get_ticks_usec()
-          	for i in range(12):
+          	for i in range(24):
           		await process_frame
           		var now:int=Time.get_ticks_usec()
-          		times.append(float(now-last)/1000.0)
+          		samples.append(float(now-last)/1000.0)
           		last=now
           		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-          	times.sort()
-          	var result:Dictionary={"case":label,"median_ms":(times[5]+times[6])*0.5,"draw_calls_mean":draws/12.0,"frames":times.size()}
-          	print("C7_RENDER_CASE ",JSON.stringify(result))
+          	samples.sort()
+          	var result:Dictionary={"case":label,"draw_calls_mean":draws/24.0,"median_ms":(samples[11]+samples[12])*0.5,"p95_ms":samples[22],"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),"static_mb":Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0}
+          	print("C7_BATCH_CASE ",JSON.stringify(result))
           	return result
-          
           func run()->void:
           	root.size=Vector2i(1920,1080)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
           	scene.world_seed=194
           	root.add_child(scene)
           	var start:int=Time.get_ticks_msec()
-          	while scene.preparing and Time.get_ticks_msec()-start<120000:
-          		await process_frame
+          	while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
           	if scene.preparing:
           		push_error("FAIL: warmup")
           		quit(1)
           		return
           	scene.select_quality(2)
-          	for i in range(12):
-          		await process_frame
-          	# Freeze gameplay only during controlled A/B tests; preserve camera and geometry.
+          	for i in range(12):await process_frame
           	scene.set_process(false)
           	scene.set_physics_process(false)
-          	var groups:Dictionary={}
-          	var inventory:Dictionary={}
+          	var assemblies:Array[Node3D]=[]
+          	var originals:int=0
+          	var batches:int=0
+          	var instances:int=0
           	for chunk in scene.presenter.presented.values():
-          		if not is_instance_valid(chunk):
-          			continue
-          		for child in chunk.get_children():
-          			if not child is Node3D or not child.is_visible_in_tree():
-          				continue
-          			var key:String=category(child)
-          			if not groups.has(key):
-          				groups[key]=[]
-          				inventory[key]={"roots":0,"meshes":0,"batches":0,"surfaces":0,"shadow_casters":0}
-          			groups[key].append(child)
-          			inventory[key].roots+=1
-          			count_meshes(child,inventory[key])
-          	print("C7_RENDER_INVENTORY ",JSON.stringify(inventory))
-          	print("C7_RENDER_HARDWARE ",JSON.stringify({"adapter":RenderingServer.get_video_adapter_name(),"viewport":str(root.size),"chunks":scene.presenter.presented.size()}))
-          	await sample("baseline_frozen")
-          	var measured:int=0
-          	for key in ["buildings_scale","buildings_other","vegetation","ground_cover","yard_dressing","roadside_prop","other_batches"]:
-          		if not groups.has(key):
-          			continue
-          		for node in groups[key]:
-          			node.hide()
-          		await sample("without_"+key)
-          		for node in groups[key]:
-          			node.show()
-          		measured+=1
-          	await sample("baseline_restored")
-          	if measured<2:
-          		push_error("FAIL: insufficient categories")
+          		for node in chunk.get_children():
+          			if not node.has_method("set_static_batching"):continue
+          			assemblies.append(node)
+          			originals+=node.static_batch_originals.size()
+          			batches+=node.static_batches.size()
+          			for batch in node.static_batches:instances+=batch.multimesh.instance_count
+          			node.set_static_batching(false)
+          	var before:Dictionary=await sample("original")
+          	for node in assemblies:node.set_static_batching(true)
+          	var after:Dictionary=await sample("batched")
+          	var reduction:float=1.0-float(after.draw_calls_mean)/maxf(1.0,float(before.draw_calls_mean))
+          	print("C7_BATCH_RESULT ",JSON.stringify({"assemblies":assemblies.size(),"originals":originals,"batches":batches,"instances":instances,"reduction":reduction,"adapter":RenderingServer.get_video_adapter_name()}))
+          	if originals!=instances or originals<=batches or reduction<=0.0:
+          		push_error("FAIL: batching contract or no measured improvement")
           		quit(1)
           		return
-          	print("C7_RENDER_DONE ",measured)
+          	print("C7_BATCH_DONE")
           	quit(0)
           GDSCRIPT
-          lscpu > build/c7-7b/hardware.txt
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_render_audit.gd 2>&1 | tee build/c7-7b/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7b/audit.log
-          grep '^C7_RENDER_INVENTORY ' build/c7-7b/audit.log
-          grep '^C7_RENDER_DONE ' build/c7-7b/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7c/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7c/audit.log
+          grep '^C7_BATCH_DONE' build/c7-7c/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7b-render-audit
-          path: build/c7-7b
+          name: m8-c7-7c-batching-evidence
+          path: build/c7-7c
           if-no-files-found: error
           retention-days: 7
