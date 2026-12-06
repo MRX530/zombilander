@@ -7,6 +7,7 @@ const Pilot = preload("res://scripts/open_world/generation/pilot_town.gd")
 const SettlementLayout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const SettlementCatalog = preload("res://scripts/open_world/generation/settlement_catalog.gd")
 const CHUNK_SIZE: float = Grid.CHUNK_SIZE
+const PropertyParcels = preload("res://scripts/open_world/generation/property_parcels.gd")
 
 static func blocked_spawn(at: Vector2,buildings: Array[Dictionary]) -> bool:
 	for building in buildings:
@@ -65,7 +66,10 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 				break
 			if not found: continue
 		zombies[id] = {"position":p,"target":p,"memory":0.0,"hp":60.0}
+	var parcel_plan:Dictionary={}
+	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+		parcel_plan=PropertyParcels.plan(cell,buildings,secondary,layout.roads)
 	var settlements = SettlementCatalog.new(world_seed,layout)
 	var town: bool = layout.pilot!=null and Pilot.AREA.has_point(cell)
 	var plaza: Dictionary = layout.pilot.public_space(cell) if town else {}
-	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"secondary_streets":secondary,"buildings":buildings,"settlement_membership":settlements.memberships(buildings),"town":town,"plaza":plaza,"zombies":zombies}
+	return {"cell":cell,"biome":region.biome,"region":region,"road":road,"road_data":road_data,"secondary_streets":secondary,"buildings":buildings,"parcel_plan":parcel_plan,"settlement_membership":settlements.memberships(buildings),"town":town,"plaza":plaza,"zombies":zombies}

@@ -33,7 +33,14 @@ static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: 
 	for lot in data.buildings:
 		if lot.kind!="house": continue
 		if not lot.get("scale_v3",false):
-			if lot.has("court_rect"): regional_layout(result,lot,cell,data.buildings,roads,seed_value,trees,props)
+			if lot.has("court_rect"):
+				var property:Dictionary=data.get("parcel_plan",{}).get(lot.id,{})
+				if property.is_empty() or property.get("court_reserved",false):
+					var start:int=result.size()
+					regional_layout(result,lot,cell,data.buildings,roads,seed_value,trees,props)
+					if not property.is_empty():
+						for index in range(result.size()-1,start-1,-1):
+							if not property.rect.encloses(result[index].rect):result.remove_at(index)
 			continue
 		var history: String = History.describe(seed_value,lot.id,lot.kind)
 		var size: Vector3 = Spec.dimensions("house",lot.variant)

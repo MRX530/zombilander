@@ -539,7 +539,7 @@ func add_yard_dressing(chunk: Node3D,cell: Vector2i,buildings: Array,trees: Arra
 	var sampler:Callable=func(p:Vector2)->float:return Grade.chunk_height(chunk,field,p)
 	dressing.setup(cell,world.world_seed,field,roads,buildings,trees,props,sampler)
 	if world.active.has(cell) and not world.active[cell].town:
-		RegionalYards.decorate(chunk,cell,{"buildings":buildings},field,roads,trees,props,sampler)
+		RegionalYards.decorate(chunk,cell,{"buildings":buildings,"parcel_plan":world.active[cell].get("parcel_plan",{})},field,roads,trees,props,sampler)
 
 func add_cover(chunk: Node3D,cell: Vector2i,data: Dictionary) -> void:
 	if not chunk.get_meta("grade_tiles",{}).is_empty():
