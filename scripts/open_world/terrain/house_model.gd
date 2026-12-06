@@ -8,6 +8,7 @@ const Yard = preload("res://scripts/open_world/terrain/yard_dressing.gd")
 const SITE: String = "building:-1:0:3"
 const SCENE: String = "res://scenes/art/casa_modelo.tscn"
 static var preview_enabled: bool = true
+static var packed_model:PackedScene
 
 static func ground(house: Node3D,lot: Dictionary,field,local: Vector3) -> float:
 	var rotated: Vector3 = house.basis*Vector3(local.x,0,local.z)
@@ -49,9 +50,15 @@ static func apply_court_contacts(mat:ShaderMaterial,house:Node3D,lot:Dictionary)
 			var p:Vector2=record.rect.get_center()
 			mat.set_shader_parameter("contact_wash",Vector4(p.x,p.y,record.rect.size.x*.62,record.rect.size.y*.62))
 
-static func replace(house: Node3D,lot: Dictionary,field) -> bool:
-	if not preview_enabled or field.world_seed!=194 or lot.id!=SITE or house.dimensions!=Vector3(6,3.6,8): return false
-	if house.has_node("CasaModelo"): return true
+static func replace(house:Node3D,lot:Dictionary,field)->bool:
+	var state:Dictionary=begin_replace(house,lot,field)
+	if state.is_empty():return false
+	while not replace_step(house,lot,field,state):pass
+	return true
+
+static func begin_replace(house:Node3D,lot:Dictionary,field)->Dictionary:
+	if not preview_enabled or field.world_seed!=194 or lot.id!=SITE or house.dimensions!=Vector3(6,3.6,8): return {}
+	if house.has_node("CasaModelo"): return {"done":true,"model":house.get_node("CasaModelo")}
 	if not ResourceLoader.exists(SCENE): return false
 	var packed: PackedScene = load(SCENE)
 	if packed==null: return false
@@ -69,8 +76,30 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		child.hide()
 	house.set_meta("authored_house_model",true)
 	house.add_child(model)
-	Finish.architecture(model)
-	Finish.yard(model)
+	return {"model":model,"phase":0}
+
+static func replace_step(house:Node3D,lot:Dictionary,field,state:Dictionary)->bool:
+	if state.get("done",false):return true
+	var model:Node3D=state.model
+	var phase:int=state.phase
+	match phase:
+		0: Finish.architecture(model)
+		1: Finish.yard(model)
+		2: ground_and_collide(house,lot,field,model)
+		3:
+			var decay:=Decay.new()
+			decay.name="PropertyAbandonment"
+			model.add_child(decay)
+			decay.begin_build(house,lot,field,ground,register_solid)
+			state["decay"]=decay
+		4:
+			if not state.decay.build_step():return false
+		5: add_lamps(model)
+	state["phase"]=phase+1
+	state["done"]=phase>=5
+	return state.done
+
+static func ground_and_collide(house:Node3D,lot:Dictionary,field,model:Node3D)->void:
 	for node in model.get_children():
 		if node.get_meta("grounded",false): node.position.y=ground(house,lot,field,node.position)+0.015
 	for name in ["PostLeft","PostRight"]:
@@ -103,10 +132,8 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 		mesh.set_meta("house_model_tree",true)
 		mesh.set_meta("near_mesh",mesh.mesh)
 		mesh.set_meta("far_mesh",mesh.mesh)
-	var decay := Decay.new()
-	decay.name = "PropertyAbandonment"
-	model.add_child(decay)
-	decay.build(house,lot,field,ground,register_solid)
+
+static func add_lamps(model:Node3D)->void:
 	var lens: MeshInstance3D = model.get_node("RearLens")
 	var lamp: OmniLight3D = model.get_node("RearLamp")
 	lamp.add_to_group("tropical_pilot_lamps")
@@ -124,4 +151,4 @@ static func replace(house: Node3D,lot: Dictionary,field) -> bool:
 	var porch:=SpotLight3D.new();porch.name="GalleryNightLamp";porch.position=Vector3(-4.38,1.75,-1.65);porch.light_color=Color("#e0bc8d");porch.spot_range=3.8;porch.spot_angle=55.0;porch.spot_attenuation=.65;porch.spot_angle_attenuation=.8;porch.shadow_enabled=false;porch.visible=false;model.add_child(porch)
 	porch.look_at(model.to_global(Vector3(-5.38,.24,-.25)),Vector3.UP)
 	porch.add_to_group("tropical_pilot_lamps");porch.set_meta("lens",bulb_mat);porch.set_meta("lamp_energy",2.45)
-	return true
+	return
