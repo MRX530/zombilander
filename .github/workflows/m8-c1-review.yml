@@ -1,4 +1,4 @@
-name: M8 C7.7.3 static batching A-B
+name: M8 C7.7.3b cross-building batching A-B
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,21 +48,22 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7c
+          mkdir -p assets/models/external_trial build/c7-7d
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7c/commit.txt
-          godot --version > build/c7-7c/engine.txt
+          git rev-parse HEAD > build/c7-7d/commit.txt
+          godot --version > build/c7-7d/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7c/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7c/import.log
-      - name: Compare static assembly original and batched rendering
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7d/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7d/import.log
+      - name: Compare per-building and per-chunk instancing
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
           extends SceneTree
+          const Cluster=preload("res://scripts/open_world/terrain/building_cluster.gd")
           func _initialize()->void:
           	call_deferred("run")
           func sample(label:String)->Dictionary:
@@ -78,8 +79,11 @@ jobs:
           		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
           	samples.sort()
           	var result:Dictionary={"case":label,"draw_calls_mean":draws/24.0,"median_ms":(samples[11]+samples[12])*0.5,"p95_ms":samples[22],"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),"static_mb":Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0}
-          	print("C7_BATCH_CASE ",JSON.stringify(result))
+          	print("C7_CLUSTER_CASE ",JSON.stringify(result))
           	return result
+          func fail(message:String)->void:
+          	push_error("FAIL: "+message)
+          	quit(1)
           func run()->void:
           	root.size=Vector2i(1920,1080)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
@@ -87,45 +91,59 @@ jobs:
           	root.add_child(scene)
           	var start:int=Time.get_ticks_msec()
           	while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
-          	if scene.preparing:
-          		push_error("FAIL: warmup")
-          		quit(1)
-          		return
+          	if scene.preparing:fail("warmup");return
           	scene.select_quality(2)
           	for i in range(12):await process_frame
           	scene.set_process(false)
           	scene.set_physics_process(false)
-          	var assemblies:Array[Node3D]=[]
-          	var originals:int=0
+          	var eligible:Array[Node3D]=[]
+          	var sources:int=0
           	var batches:int=0
           	var instances:int=0
+          	var split_chunks:int=0
           	for chunk in scene.presenter.presented.values():
-          		for node in chunk.get_children():
-          			if not node.has_method("set_static_batching"):continue
-          			assemblies.append(node)
-          			originals+=node.static_batch_originals.size()
-          			batches+=node.static_batches.size()
-          			for batch in node.static_batches:instances+=batch.multimesh.instance_count
-          			node.set_static_batching(false)
-          	var before:Dictionary=await sample("original")
-          	for node in assemblies:node.set_static_batching(true)
-          	var after:Dictionary=await sample("batched")
+          		var local_sources:Array=chunk.get_meta("c7_scale_cluster_sources",[])
+          		var local_batches:Array=chunk.get_meta("c7_scale_cluster_batches",[])
+          		if local_batches.is_empty():continue
+          		var expected:int=0
+          		for part in local_sources:
+          			expected+=part.multimesh.instance_count if part is MultiMeshInstance3D else 1
+          		var actual:int=0
+          		for batch in local_batches:actual+=batch.multimesh.instance_count
+          		if actual!=expected:fail("instance conservation");return
+          		Cluster.set_scale_cluster(chunk,false)
+          		for part in local_sources:
+          			if not part.visible:fail("cutaway source restore");return
+          		for batch in local_batches:
+          			if batch.visible:fail("cutaway batch hidden");return
+          		if chunk.get_meta("camera_cluster_split",false):
+          			split_chunks+=1
+          			continue
+          		eligible.append(chunk)
+          		sources+=local_sources.size()
+          		batches+=local_batches.size()
+          		instances+=actual
+          	var before:Dictionary=await sample("per_building")
+          	for chunk in eligible:
+          		Cluster.set_scale_cluster(chunk,true)
+          		for part in chunk.get_meta("c7_scale_cluster_sources",[]):
+          			if part.visible:fail("duplicate source");return
+          		for batch in chunk.get_meta("c7_scale_cluster_batches",[]):
+          			if not batch.visible:fail("batch inactive");return
+          	var after:Dictionary=await sample("per_chunk")
           	var reduction:float=1.0-float(after.draw_calls_mean)/maxf(1.0,float(before.draw_calls_mean))
-          	print("C7_BATCH_RESULT ",JSON.stringify({"assemblies":assemblies.size(),"originals":originals,"batches":batches,"instances":instances,"reduction":reduction,"adapter":RenderingServer.get_video_adapter_name()}))
-          	if originals!=instances or originals<=batches or reduction<=0.0:
-          		push_error("FAIL: batching contract or no measured improvement")
-          		quit(1)
-          		return
-          	print("C7_BATCH_DONE")
+          	print("C7_CLUSTER_RESULT ",JSON.stringify({"eligible_chunks":eligible.size(),"split_chunks":split_chunks,"sources":sources,"batches":batches,"instances":instances,"reduction":reduction,"adapter":RenderingServer.get_video_adapter_name()}))
+          	if sources<=batches or reduction<=0.0:fail("no measured improvement");return
+          	print("C7_CLUSTER_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7c/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7c/audit.log
-          grep '^C7_BATCH_DONE' build/c7-7c/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7d/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7d/audit.log
+          grep '^C7_CLUSTER_DONE' build/c7-7d/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7c-batching-evidence
-          path: build/c7-7c
+          name: m8-c7-7d-cluster-evidence
+          path: build/c7-7d
           if-no-files-found: error
           retention-days: 7
