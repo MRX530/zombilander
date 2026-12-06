@@ -1,0 +1,31 @@
+# M8 C7.7 — rendimiento y streaming de arquitectura
+
+Estado: C7.7.5 medida; C7.7.6 regresiones pendientes. No constituye aprobación visual C7.6 ni cierre de rendimiento en GPU física.
+
+## Evidencia
+
+- Baseline original: [47627630285](https://github.com/MRX530/zombilander/actions/runs/47627630285).
+- Auditoría inicial: [47628977885](https://github.com/MRX530/zombilander/actions/runs/47628977885), 1921 llamadas, 1104 atribuibles a 17 ScaleAssembly.
+- Streaming de casa modelo: [47639862882](https://github.com/MRX530/zombilander/actions/runs/47639862882), pico de trabajo 306.274 a 29.569 ms.
+- Casa de tejas: [47641715094](https://github.com/MRX530/zombilander/actions/runs/47641715094), perfil aprobado; contrato antiguo falló. Pico 46.236 a 32.705 ms; [47642516179](https://github.com/MRX530/zombilander/actions/runs/47642516179) verifica equivalencia de geometría, colisiones y navegación contra la versión anterior con la vivienda habilitada.
+- Comparación integral: [47642852732](https://github.com/MRX530/zombilander/actions/runs/47642852732). Baseline 8577ac20ebf0d8508923ece9cb790fc074ba03e1 frente a 62c7768f2254474eaab4bee654d20b46aadda84b.
+
+## Comparación controlada
+
+Mismo runner AMD EPYC 9V74 (4 hilos), Mesa llvmpipe LLVM 22.1.2, OpenGL 4.6, Godot 4.7.2, GL Compatibility, 1920×1080, calidad 2, semilla 194, 180 frames por fase. No hubo capturas ni evaluación visual. No equivale a una GTX 1070.
+
+| Fase | FPS antes → después | p95 ms | Draw calls | Nodos pico | Memoria estática MiB |
+|---|---:|---:|---:|---:|---:|
+| Estacionaria | 0.925 → 1.033 | 1095.136 → 997.925 | 1923 → 1540 | 3063 → 3096 | 120.270 → 120.784 |
+| Recorrido urbano | 1.174 → 1.335 | 1479.093 → 1286.854 | 2021 → 1611 | 3063 → 3096 | 129.505 → 130.019 |
+| Estabilizada | 9.780 → 10.731 | 115.772 → 100.452 | 679 → 536 | 2434 → 2455 | 121.240 → 121.807 |
+
+Las seis fases terminaron con 25 chunks presentados. El pico de frame estabilizado empeoró de 135.170 a 158.208 ms (+17.0%); la memoria estática creció menos de 0.5% y los nodos hasta 1.08%. Los FPS aumentaron entre 9.7% y 13.7%. Las llamadas disminuyeron aproximadamente 20%, pero el objetivo inicial de menos de 1200 no se alcanzó en las dos fases urbanas. No afirmar cumplimiento del objetivo ni estabilidad absoluta.
+
+## Regresiones y límites
+
+C7.7.6 ejecuta contratos específicos de streaming/LOD, ocultación de cámara y parcelas multichunk. Los resultados de esta nueva ejecución quedan pendientes; no se repiten los perfiles previamente aprobados. No se reducen edificios ni se cambia el catálogo de modelos para cumplir una cifra. La evaluación C7.6 visual es responsabilidad del usuario y permanece pendiente. No se modifica main ni la rama regional.
+
+## Validación local pendiente
+
+En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas revisiones, mismos recursos, resolución 1080p y calidad 2; registrar adaptador real, driver, FPS, p95, máximo, draw calls, nodos, memoria y chunks. Repetir si existe variación por carga externa. Revisar ocultación de cámara, entradas y techos personalmente. La meta <1200 sigue abierta; cualquier optimización adicional debe preservar materiales, transformaciones, sombras y colisiones y partir de evidencia.
