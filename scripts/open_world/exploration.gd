@@ -357,6 +357,7 @@ func _ready() -> void:
 		loading_overlay.queue_free()
 		loading_overlay = null
 	presenter.enable_prediction(graphical)
+	global_sim.threaded_seeding = graphical
 	preparing = false
 	touch.set_active(mobile_controls and health>0.0)
 	if health<=0.0: enter_death()
@@ -397,6 +398,7 @@ func warm_stream_assets(graphical: bool) -> void:
 		anchor.free()
 
 func _exit_tree() -> void:
+	global_sim.stop_preparation()
 	for context in continuous_parked.values(): context.portal.clear_bindings()
 	continuous_parked.clear()
 	if continuous_portal!=null:
@@ -509,7 +511,7 @@ func sample_diagnostic() -> void:
 			"memory_pressure":memory_pressure,"cached_chunks":presenter.cache.entries.size(),"cache_capacity":presenter.cache.capacity,
 			"pooled_zombies":zombies.pool.size(),"pooled_survivors":human_visuals.pool.size(),"pooled_animals":wildlife.pool.size(),
 			"animals":wildlife.animals.size(),"animal_models":wildlife.visuals.size(),
-			"remote_known":world.state.known_cells.size(),"remote_processed":global_sim.remote.processed,"remote_sampled_backlog_s":global_sim.remote.last_backlog,
+			"remote_known":world.state.known_cells.size(),"remote_seed_pending":maxi(0,GlobalSimulation.due_seeds(global_sim.clock.seconds)-global_sim.seed_cursor),"remote_seed_commits":global_sim.seed_commits,"remote_seed_commit_peak_ms":float(global_sim.seed_commit_peak_usec)/1000.0,"remote_processed":global_sim.remote.processed,"remote_sampled_backlog_s":global_sim.remote.last_backlog,
 			"chunks":presenter.presented.size(),"chunks_built":presenter.queue.total_built,"chunk_peak_ms":presenter.queue.peak_usec/1000.0,
 			"zombies":zombie_count,"survivors":humans.active.size(),"zombie_models":zombies.actors.size(),"survivor_models":human_visuals.actors.size(),
 			"quality":quality.level,"scale_3d":view.scaling_3d_scale,"shadows":sun.shadow_enabled,

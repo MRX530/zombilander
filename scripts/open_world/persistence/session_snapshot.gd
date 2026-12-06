@@ -71,6 +71,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	var p: Dictionary = payload.survival
 	if w.get("seed")!=payload.seed or h.get("seed")!=payload.seed or h.get("version")!=1 or s.get("version")!=1 or p.get("version")!=1: return {}
 	if not nonnegative_int(s.get("seconds")) or not nonnegative_int(s.get("cursor")) or not number(s.get("debt"),0.0,1.0e12): return {}
+	if not nonnegative_int(s.get("seed_cursor",GlobalSim.due_seeds(s.seconds))) or int(s.get("seed_cursor",GlobalSim.due_seeds(s.seconds)))>GlobalSim.due_seeds(s.seconds): return {}
 	if not s.get("events") is Array or s.events.size()>64 or not nonnegative_int(s.get("event_total")): return {}
 	for event in s.events:
 		if not event is Dictionary or not event.get("kind") is String or not event.get("cell") is Vector2i or not nonnegative_int(event.get("tick")) or not nonnegative_int(event.get("sequence")) or not event.get("details") is Dictionary: return {}
@@ -180,6 +181,7 @@ static func stage(payload: Dictionary,radius: int = 2) -> Dictionary:
 	simulation.clock.seconds = s.seconds
 	simulation.clock.debt = s.debt
 	simulation.remote.cursor = s.cursor
+	simulation.seed_cursor = int(s.get("seed_cursor",GlobalSim.due_seeds(s.seconds)))
 	simulation.journal.events.assign(s.events.duplicate(true))
 	simulation.journal.total = s.event_total
 	if not simulation.expeditions.restore(s.get("expeditions",{}),world,humans.supplies): return {}

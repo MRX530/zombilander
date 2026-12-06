@@ -104,10 +104,17 @@ func plan(id: String) -> Dictionary:
 		if b.kind=="shop": job = "merchant"
 		elif b.kind=="warehouse": job = "guard" if posmod(hash([seed_value,actor,0x5e04]),2)==0 else "worker"
 		result[actor] = {"id":actor,"settlement":id,"building":b.id,"home":home,"job":job,"bounds":descriptor.bounds,"cell":cell,"legacy":legacy_id,"spawn":home+Vector2(-b.facing.y,b.facing.x)*float(slot.slot)*0.40}
-	if order.size()>=CACHE_LIMIT: plans.erase(order.pop_front())
+	install_plan(id,result)
+	return result
+
+## Import a deterministic result prepared off the main thread.
+func install_plan(id: String,result: Dictionary) -> void:
+	if plans.has(id):
+		order.erase(id)
+	elif order.size()>=CACHE_LIMIT:
+		plans.erase(order.pop_front())
 	plans[id] = result.duplicate(true)
 	order.append(id)
-	return result
 
 ## At most one chunk's lot list, then one bounded plan; no global scan.
 func settlement_candidate(id: String,buildings: Array[Dictionary]) -> String:

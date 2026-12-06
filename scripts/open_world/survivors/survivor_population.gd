@@ -301,11 +301,16 @@ func enter_shelter(actor: Dictionary,hour: float,excluded_site: String) -> bool:
 
 ## Pre-initialize one real, unseen sector, then hand it to the existing
 ## data-only remote simulator. No scene instantiation or player-relative spawn.
-func seed_remote(world: WorldModel,cell: Vector2i) -> bool:
+func seed_remote(world: WorldModel,cell: Vector2i,prepared: Dictionary = {}) -> bool:
 	if not shelter_enabled() or not world.permits(cell) or world.state.known.has(cell) or visited.has(cell): return false
 	
 	# No presenter observes this temporary cell. Streaming still builds the full parcel plan.
-	world.load_cell(cell,false,roster.catalog.layout)
+	if prepared.is_empty():
+		world.load_cell(cell,false,roster.catalog.layout)
+	else:
+		world.state.install_generated(cell,prepared.data)
+		for sid in prepared.plans:
+			roster.install_plan(sid,prepared.plans[sid])
 	if not world.active.has(cell): return false
 	var buildings: Array[Dictionary] = []
 	buildings.assign(world.active[cell].buildings)

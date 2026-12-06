@@ -19,11 +19,15 @@ func _init(seed_value: int = 1) -> void:
 
 func load_cell(cell: Vector2i,include_parcels: bool = true,shared_layout: Layout = null) -> void:
 	if active.has(cell) or (profile!=null and not profile.contains(cell)): return
+	install_generated(cell,Generator.generate(world_seed,cell,profile,include_parcels,shared_layout))
+
+## The worker supplies fresh deterministic data; only the main thread mutates state.
+func install_generated(cell: Vector2i,data: Dictionary) -> void:
+	if active.has(cell) or data.is_empty() or (profile!=null and not profile.contains(cell)): return
 	if not known.has(cell):
 		known[cell] = true
 		known_cells.append(cell)
 	remote_since.erase(cell)
-	var data: Dictionary = Generator.generate(world_seed,cell,profile,include_parcels,shared_layout)
 	if changed.has(cell):
 		data.zombies = changed[cell].duplicate(true)
 	active[cell] = data
