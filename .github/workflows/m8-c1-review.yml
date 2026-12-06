@@ -1,4 +1,4 @@
-name: M8 C7.7.4a streaming CPU profile
+name: M8 C7.7.4b resumable town decoration
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,16 +48,16 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-74a
+          mkdir -p assets/models/external_trial build/c7-74b
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-74a/commit.txt
-          godot --version > build/c7-74a/engine.txt
+          git rev-parse HEAD > build/c7-74b/commit.txt
+          godot --version > build/c7-74b/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74a/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74a/import.log
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74b/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74b/import.log
       - name: Profile CPU streaming stages with deterministic traversal
         run: |
           set -euo pipefail
@@ -72,6 +72,7 @@ jobs:
           	var start:int=Time.get_ticks_msec()
           	while Time.get_ticks_msec()-start<90000:
           		p.sync_at(at,2,4000)
+          		if not p.staged.is_empty() and (p.staged.node.visible or p.presented.has(p.staged.cell)):return false
           		if p.presented.size()==p.world.expected_chunks(at) and p.queue.pending.is_empty() and p.staged.is_empty():return true
           		await create_timer(0.002).timeout
           	return false
@@ -101,17 +102,21 @@ jobs:
           	var built:int=p.queue.total_built-start_built
           	var hits:int=p.prediction.hits-start_hits
           	print("C7_STREAM_PROFILE_RESULT ",JSON.stringify({"built":built,"hits":hits,"cache":p.cache.entries.size(),"prepared":p.prediction.ready.size(),"stage_peak_phase":p.stage_peak_phase,"stage_peak_ms":p.stage_peak_usec/1000.0}))
-          	if built<=0 or hits<=0 or not report.has("stage_0") or not report.has("stage_7"):fail("insufficient stage coverage");return
+          	if built!=30 or hits!=30 or not report.has("stage_0") or not report.has("stage_7") or not report.has("town_10"):fail("insufficient stage coverage");return
+          	if report.stage_5.count<=built:fail("town decoration was not split");return
+          	for chunk in p.presented.values():
+          		if chunk.has_meta("c7_town_stage") or not chunk.visible:fail("incomplete chunk promoted");return
+          	print("C7_TOWN_SPLIT ",JSON.stringify({"stage5_previous_peak_ms":343.779,"stage5_peak_ms":report.stage_5.max_ms,"stage5_p95_ms":report.stage_5.p95_ms,"stage5_calls":report.stage_5.count,"town_building_steps":report.town_10.count}))
           	print("C7_STREAM_PROFILE_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74a/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74a/audit.log
-          grep '^C7_STREAM_PROFILE_DONE' build/c7-74a/audit.log
+          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74b/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74b/audit.log
+          grep '^C7_STREAM_PROFILE_DONE' build/c7-74b/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-74a-profile-evidence
-          path: build/c7-74a
+          name: m8-c7-74b-staged-town-evidence
+          path: build/c7-74b
           if-no-files-found: error
           retention-days: 7
