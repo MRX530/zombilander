@@ -1,4 +1,4 @@
-name: M8 C7.7.9 production two-storey facades and cutaway
+name: M8 C7.7.10 normalized facade and roadside experiments
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,32 +48,27 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-79
+          mkdir -p assets/models/external_trial build/c7-710
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-79/commit.txt
-          godot --version > build/c7-79/engine.txt
+          git rev-parse HEAD > build/c7-710/commit.txt
+          godot --version > build/c7-710/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-79/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-79/import.log
-      - name: Measure production facade batches and verify cutaway equivalence
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-710/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-710/import.log
+      - name: Measure normalized facade and static roadside fixture candidates
         run: |
           set -euo pipefail
-          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_facade_production.gd 2>&1 | tee build/c7-79/facade.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-79/facade.log
-          grep '^C7_FACADE_PRODUCTION ' build/c7-79/facade.log
-          grep '^C7_FACADE_DONE' build/c7-79/facade.log
-      - name: Verify physical two-storey entry, stairs and exit without captures
-        run: |
-          set -euo pipefail
-          timeout 300s godot --headless --path . --audio-driver Dummy --script res://tests/continuous_two_storey_play.gd 2>&1 | tee build/c7-79/play.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:|FAIL ' build/c7-79/play.log
+          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_next_render_audit.gd 2>&1 | tee build/c7-710/next.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-710/next.log
+          grep '^C7_NEXT_RESULT ' build/c7-710/next.log
+          grep '^C7_NEXT_DONE' build/c7-710/next.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-79-production-facade-evidence
-          path: build/c7-79
+          name: m8-c7-710-next-render-evidence
+          path: build/c7-710
           if-no-files-found: error
           retention-days: 7

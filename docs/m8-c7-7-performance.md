@@ -35,3 +35,6 @@ En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas 
 - C7.7.7: agrupación entre edificios descartada (1538 → 1536, restauración 1538, run 47645010360).
 - C7.7.8b: fachadas de dos plantas, 144 fuentes agrupadas en 47 lotes, 1538 → 1484 llamadas en llvmpipe (run 47648804818); mezcla general descartada por reducción nula.
 - C7.7.9: integración por piso, orientación, material, tamaño y semántica; puerta y techo independientes. Validación de producción y de entrada/escaleras/salida en curso. No se declara alcanzada la meta de 1200.
+
+- C7.7.9b aprobada: run 47665189933, commit 5bce721. 265 comprobaciones de equivalencia y 24 de tránsito físico, cero fallos. Misma escena llvmpipe: 1538→1484 draw calls, p95 871.857→870.210 ms, FPS 1.15258→1.15363, memoria 121.310→121.300 MiB. Meta <1200 y GPU física pendientes.
+- C7.7.10: experimentos reversibles para normalizar cajas de fachadas y agrupar accesorios estáticos de carretera; no se cambia producción hasta verificar beneficio y equivalencia.
