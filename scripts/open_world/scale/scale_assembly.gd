@@ -112,6 +112,61 @@ func apply_world_finish() -> void:
 
 	if kind=="house" and has_meta("building_id"):
 		recess_house_windows()
+	prepare_static_batches()
+
+# Only generated, static unit boxes are eligible. Authored roofs, child
+# hierarchies, scripts, per-surface overrides and interaction stay independent.
+var static_batch_originals:Array[MeshInstance3D]=[]
+var static_batches:Array[MultiMeshInstance3D]=[]
+
+func prepare_static_batches()->void:
+	if not static_batches.is_empty():return
+	var groups:Dictionary={}
+	for child in get_children():
+		var part:=child as MeshInstance3D
+		if part==null or part.mesh!=cube or not part.visible or part.get_child_count()!=0 or part.get_script()!=null:continue
+		if part.material_override==null or part.material_overlay!=null or part.transparency!=0.0:continue
+		if part.get_surface_override_material(0)!=null:continue
+		var material:Material=part.material_override
+		if material is ShaderMaterial and material.shader not in [preload("res://shaders/residential_paint.gdshader"),preload("res://shaders/weathered_clapboard.gdshader")]:continue
+		if not material is StandardMaterial3D and not material is ShaderMaterial:continue
+		# Keep roof/ceiling pieces separately addressable.
+		if part.scale.y<0.35 and part.position.y>2.0:continue
+		var key:Array=[material,part.cast_shadow,part.layers]
+		if not groups.has(key):groups[key]=[]
+		groups[key].append(part)
+	for key in groups:
+		var parts:Array=groups[key]
+		if parts.size()<2:continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=cube
+		mm.instance_count=parts.size()
+		var bounds:=AABB()
+		for i in range(parts.size()):
+			var part:MeshInstance3D=parts[i]
+			mm.set_instance_transform(i,part.transform)
+			var box:AABB=part.transform*part.get_aabb()
+			bounds=box if i==0 else bounds.merge(box)
+			part.set_meta("c7_static_batched",true)
+			static_batch_originals.append(part)
+		mm.custom_aabb=bounds
+		var batch:=MultiMeshInstance3D.new()
+		batch.name="StaticArchitectureBatch"
+		batch.multimesh=mm
+		batch.material_override=key[0]
+		batch.cast_shadow=key[1]
+		batch.layers=key[2]
+		add_child(batch)
+		static_batches.append(batch)
+	set_static_batching(true)
+
+func set_static_batching(enabled:bool)->void:
+	for original in static_batch_originals:
+		original.visible=not enabled
+	for batch in static_batches:
+		batch.visible=enabled
+
 
 ## Rebuild each visual front wing around its windows. Keep the original wall
 ## collider and rear layer: these are recesses, not new navigable openings.
@@ -374,7 +429,7 @@ func visual_bounds() -> AABB:
 	var inverse := global_transform.affine_inverse()
 	for child in find_children("*","MeshInstance3D",true,false):
 		var part := child as MeshInstance3D
-		if part.mesh==null or not part.is_visible_in_tree(): continue
+		if part.mesh==null or (not part.is_visible_in_tree() and not (is_visible_in_tree() and part.get_meta("c7_static_batched",false))): continue
 		var box := inverse*part.global_transform*part.get_aabb()
 		result = result.merge(box) if found else box
 		found = true
