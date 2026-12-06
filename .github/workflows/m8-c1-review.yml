@@ -1,4 +1,4 @@
-name: M8 C7.7.3g streamed caster coverage
+name: M8 C7.7.3h stable caster geometry regression
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -78,7 +78,15 @@ jobs:
           			for part in node.secondary_shadow_originals:
           				if not is_instance_valid(part) or part.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
           					return {"error":"invalid shadow state "+id}
-          				paths.append(str(node.get_path_to(part)))
+          				# Generated @MeshInstance3D@ names are process-global, not stable IDs.
+          				# Compare a multiset of building-local geometric signatures instead.
+          				var relative:Transform3D=node.global_transform.affine_inverse()*part.global_transform
+          				var values:Array[float]=[]
+          				for v in [relative.origin,relative.basis.x,relative.basis.y,relative.basis.z,part.get_aabb().position,part.get_aabb().size]:
+          					values.append(snappedf(v.x,0.001))
+          					values.append(snappedf(v.y,0.001))
+          					values.append(snappedf(v.z,0.001))
+          				paths.append(JSON.stringify([part.mesh.get_class(),values,int(node.secondary_shadow_originals[part])]))
           			paths.sort()
           			result[id]={"cell":cell,"paths":paths,"instance":node.get_instance_id()}
           	return result
@@ -140,7 +148,9 @@ jobs:
           		if remote.has(id):continue
           		if not restored.has(id):fail("missing rebuilt "+id);return
           		if restored[id].instance==targets[id].instance:fail("not rebuilt "+id);return
-          		if restored[id].paths!=targets[id].paths:fail("caster identities changed "+id);return
+          		if restored[id].paths!=targets[id].paths:
+          			print("C7_STREAM_SHADOW_MISMATCH ",JSON.stringify({"id":id,"before":targets[id].paths,"after":restored[id].paths}))
+          			fail("caster geometry changed "+id);return
           		rebuilt+=1
           		rebuilt_casters+=restored[id].paths.size()
           	var restored_count:int=verify(p)
