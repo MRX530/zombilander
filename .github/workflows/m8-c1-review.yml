@@ -1,4 +1,4 @@
-name: M8 C7.2g pilot yard coverage
+name: M8 C7.2h legacy save and rendered evidence
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dri
+          sudo apt-get install -y libgl1-mesa-dri xvfb xauth
           base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
           curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
@@ -48,26 +48,28 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-2g
+          mkdir -p assets/models/external_trial build/c7-2h
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-2g/commit.txt
-          godot --version > build/c7-2g/engine.txt
+          git rev-parse HEAD > build/c7-2h/commit.txt
+          godot --version > build/c7-2h/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2g/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2g/import.log
-      - name: Pilot yard coverage only
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2h/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2h/import.log
+      - name: Legacy save and rendered evidence
         run: |
           set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_property_yards.gd 2>&1 | tee build/c7-2g/property-access.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2g/property-access.log
-          grep -E 'C7_2_YARDS .*"failures":0' build/c7-2g/property-access.log
+          timeout 360s xvfb-run -a godot --rendering-method gl_compatibility --path . --resolution 1280x720 --script res://tests/open_world_property_evidence.gd 2>&1 | tee build/c7-2h/property-access.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2h/property-access.log
+          grep -E 'C7_2_EVIDENCE .*"failures":0' build/c7-2h/property-access.log
+          test -s build/c7-2h/pilot.png
+          test -s build/c7-2h/access.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-2g-parcel-evidence
-          path: build/c7-2g
+          name: m8-c7-2h-parcel-evidence
+          path: build/c7-2h
           if-no-files-found: error
           retention-days: 7
