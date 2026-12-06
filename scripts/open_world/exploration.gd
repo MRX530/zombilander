@@ -435,7 +435,9 @@ func apply_quality() -> void:
 	player_visual.set_illustrated_player(presenter.geometry_quality>Quality.Level.LOW)
 	sun.shadow_enabled = quality.level>Quality.Level.LOW
 	sun.directional_shadow_max_distance = quality.shadow_distance(mobile)
-	Conditions.configure_shadows(sun,quality.level==Quality.Level.HIGH)
+	# Two cascades retain directional shadows with lower measured render cost.
+	# Keep a project-setting override for visual or hardware comparison.
+	Conditions.configure_shadows(sun,quality.level==Quality.Level.HIGH and bool(ProjectSettings.get_setting("zombilander/rendering/four_shadow_cascades",false)))
 	if is_instance_valid(interior): interior.atmosphere.set_quality(quality.level)
 	survival_hud.set_quality_status(quality.level,quality.automatic)
 
