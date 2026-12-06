@@ -59,8 +59,51 @@ static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: H
 				state["index"]=0
 			var index:int=state.index
 			if index<state.buildings.size():
-				decorate_building(state.buildings[index],cell,data,field,roads,state.get("court_material"))
-				state["index"]=index+1
+				var child:Node3D=state.buildings[index]
+				var lot:Dictionary={}
+				for record in data.buildings:
+					if record.id==child.get_meta("building_id"):
+						lot=record
+						break
+				if lot.is_empty():
+					state["index"]=index+1
+					return false
+				var step:int=int(state.get("building_step",0))
+				var mark:int=Time.get_ticks_usec()
+				var label:String=""
+				match step:
+					0:
+						label="reference"
+						ReferenceBlock.architecture(child,lot)
+					1:
+						label="tile_begin"
+						state["tile_model"]=TileModel.begin_tile(child,lot,field)
+					2:
+						var model:Node3D=state.get("tile_model")
+						label="tile_%d"%int(model.construct_phase) if is_instance_valid(model) else "tile_skip"
+						if is_instance_valid(model) and not model.construct_step():
+							state["last_building_job"]=label
+							state["last_building_usec"]=Time.get_ticks_usec()-mark
+							return false
+					3:
+						label="house_model"
+						var court_material:ShaderMaterial=state.get("court_material")
+						if HouseModel.replace(child,lot,field) and court_material!=null:
+							HouseModel.apply_court_contacts(court_material,child,lot)
+					4:
+						label="two_storey"
+						if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
+							TwoStorey.mount(child)
+					5:
+						label="house_kit"
+						HouseKitB.mount(child,lot,data.buildings,field,roads)
+				state["last_building_job"]=label
+				state["last_building_usec"]=Time.get_ticks_usec()-mark
+				if step>=5:
+					state["index"]=index+1
+					state["building_step"]=0
+					state.erase("tile_model")
+				else:state["building_step"]=step+1
 				return false
 		11:
 			if cell in [Vector2i(-1,0),Vector2i(0,0)]:ReferenceBlock.wire_service(chunk)
@@ -164,18 +207,6 @@ static func decorate_walls(chunk: Node3D,cell: Vector2i,data: Dictionary,field: 
 	var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
 	for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE,TileModel.enabled and field.world_seed==194 and record.site==TileModel.SITE)
 	state["walls"]=walls
-
-static func decorate_building(child:Node3D,cell:Vector2i,data:Dictionary,field:Heights,roads:Roads,court_material:ShaderMaterial)->void:
-	for lot in data.buildings:
-		if lot.id==child.get_meta("building_id"):
-			ReferenceBlock.architecture(child,lot)
-			TileModel.replace_tile(child,lot,field)
-			if HouseModel.replace(child,lot,field) and court_material!=null:
-				HouseModel.apply_court_contacts(court_material,child,lot)
-			if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
-				TwoStorey.mount(child)
-			HouseKitB.mount(child,lot,data.buildings,field,roads)
-			break
 
 ## Irregular exposed soil, anchored to existing tree and doorway locations.
 ## One shared batch per town cell; no additional collision or gameplay state.
