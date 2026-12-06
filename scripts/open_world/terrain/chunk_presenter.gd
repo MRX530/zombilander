@@ -623,7 +623,7 @@ func advance_stage() -> bool:
 		var streets:Array=world.active[cell].get("secondary_streets",[])
 		UrbanAccess.add(chunk,cell,world.active[cell].buildings,field)
 		UrbanAccess.add_streets(chunk,cell,streets,field)
-		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"environment":District.environment(world.active[cell].buildings,streets),"phase":0,"index":0}
+		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}
 		return true
 	var chunk: Node3D = staged.node
 	var cell: Vector2i = staged.cell
@@ -659,7 +659,8 @@ func advance_stage() -> bool:
 		if world.active[cell].town:
 			TownDressing.decorate(chunk,cell,world.active[cell],field,roads)
 		else:
-			add_yard_dressing(chunk,cell,staged.environment,staged.data.trees,staged.data.props)
+			var environment:Array=District.environment(staged.buildings,world.active[cell].get("secondary_streets",[]))
+			add_yard_dressing(chunk,cell,environment,staged.data.trees,staged.data.props)
 		staged.phase = 6
 		return true
 	elif staged.phase==6:

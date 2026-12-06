@@ -1,4 +1,4 @@
-name: M8 C7.4b street-first districts and secondary roads
+name: M8 C7.4b R2 bounded staged streaming
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -59,6 +59,12 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Early incremental streaming resource regression
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 180s godot --headless --path . --script res://tests/open_world_optimization.gd 2>&1 | tee build/house-review/early-streaming.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/early-streaming.log
       - name: Street-first district generation and physical secondary roads
         if: ${{ !cancelled() }}
         run: |

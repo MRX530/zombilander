@@ -235,8 +235,10 @@ func run() -> void:
 			presenter.sync_at(at,1,2000)
 			await process_frame
 		if presenter.presented.size()>9 or presenter.cache.entries.size()>presenter.cache.capacity or presenter.prediction.ready.size()>4 or presenter.staged.size()>6:
+			print("STREAM_BOUNDS_FAIL ",JSON.stringify({"presented":presenter.presented.size(),"cached":presenter.cache.entries.size(),"capacity":presenter.cache.capacity,"prepared":presenter.prediction.ready.size(),"staged_fields":presenter.staged.size(),"staged_keys":presenter.staged.keys()}))
 			bounded_stages = false
 			break
+	print("STREAM_BOUNDS ",JSON.stringify({"presented":presenter.presented.size(),"cached":presenter.cache.entries.size(),"capacity":presenter.cache.capacity,"prepared":presenter.prediction.ready.size(),"staged_fields":presenter.staged.size()}))
 	check(bounded_stages,"incremental streaming resource counts stay bounded")
 	presenter.prediction.stop()
 	presenter.queue_free()
