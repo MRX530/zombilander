@@ -1,4 +1,4 @@
-name: M8 C7.7 performance baseline
+name: M8 C7.7.2 render attribution
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,23 +48,64 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7
+          mkdir -p assets/models/external_trial build/c7-7b
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7/commit.txt
-          godot --version > build/c7-7/engine.txt
+          git rev-parse HEAD > build/c7-7b/commit.txt
+          godot --version > build/c7-7b/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7/import.log
-      - name: Measure real gameplay frames at 1080p
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7b/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7b/import.log
+      - name: Attribute draw calls by scene category
         run: |
           set -euo pipefail
-          cat > tools/c7_perf_baseline.gd <<'GDSCRIPT'
+          cat > tools/c7_render_audit.gd <<'GDSCRIPT'
           extends SceneTree
           func _initialize()->void:
           	call_deferred("run")
+          
+          func category(node:Node3D)->String:
+          	if node.has_meta("building_id"):
+          		return "buildings_scale" if node.has_method("set_world_detail") else "buildings_other"
+          	for key in ["ground_cover","yard_dressing","roadside_prop","authored_tree_batch","tree_trunks_batch","tree_crowns_batch","tree_lobes_batch"]:
+          		if node.has_meta(key):
+          			return "vegetation" if "tree" in key else key
+          	if node is MultiMeshInstance3D:
+          		return "other_batches"
+          	return "other"
+          
+          func count_meshes(node:Node,counts:Dictionary)->void:
+          	if node is GeometryInstance3D and node.is_visible_in_tree():
+          		if node is MeshInstance3D and node.mesh!=null:
+          			counts.meshes+=1
+          			counts.surfaces+=node.mesh.get_surface_count()
+          		elif node is MultiMeshInstance3D and node.multimesh!=null and node.multimesh.mesh!=null:
+          			counts.batches+=1
+          			counts.surfaces+=node.multimesh.mesh.get_surface_count()
+          		if node.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+          			counts.shadow_casters+=1
+          	for child in node.get_children():
+          		count_meshes(child,counts)
+          
+          func sample(label:String)->Dictionary:
+          	for i in range(3):
+          		await process_frame
+          	var times:Array[float]=[]
+          	var draws:float=0.0
+          	var last:int=Time.get_ticks_usec()
+          	for i in range(12):
+          		await process_frame
+          		var now:int=Time.get_ticks_usec()
+          		times.append(float(now-last)/1000.0)
+          		last=now
+          		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+          	times.sort()
+          	var result:Dictionary={"case":label,"median_ms":(times[5]+times[6])*0.5,"draw_calls_mean":draws/12.0,"frames":times.size()}
+          	print("C7_RENDER_CASE ",JSON.stringify(result))
+          	return result
+          
           func run()->void:
           	root.size=Vector2i(1920,1080)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
@@ -78,44 +119,56 @@ jobs:
           		quit(1)
           		return
           	scene.select_quality(2)
-          	print("C7_HARDWARE ",JSON.stringify({"cpu":OS.get_processor_name(),"threads":OS.get_processor_count(),"adapter":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_video_adapter_api_version(),"viewport":str(root.size)}))
-          	for phase in ["stationary","urban_traversal","settled"]:
-          		var samples:Array[float]=[]
-          		var peak_mem:float=0.0
-          		var peak_nodes:float=0.0
-          		var peak_draws:float=0.0
-          		var peak_cpu:float=0.0
-          		var origin:Vector3=scene.player.position
-          		var last:int=Time.get_ticks_usec()
-          		for i in range(180):
-          			if phase=="urban_traversal":
-          				scene.player.position=origin+Vector3(float(i)*0.5,0,0)
-          			await process_frame
-          			var now:int=Time.get_ticks_usec()
-          			samples.append(float(now-last)/1000.0)
-          			last=now
-          			peak_mem=maxf(peak_mem,Performance.get_monitor(Performance.MEMORY_STATIC))
-          			peak_nodes=maxf(peak_nodes,Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-          			peak_draws=maxf(peak_draws,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-          			peak_cpu=maxf(peak_cpu,Performance.get_monitor(Performance.TIME_PROCESS)*1000.0)
-          		samples.sort()
-          		var total:float=0.0
-          		for sample in samples:
-          			total+=sample
-          		print("C7_PERF ",JSON.stringify({"phase":phase,"frames":samples.size(),"fps":1000.0*samples.size()/total,"p95_ms":samples[170],"max_ms":samples.back(),"static_memory_mb":peak_mem/1048576.0,"nodes":peak_nodes,"draw_calls":peak_draws,"peak_process_ms":peak_cpu,"presented_chunks":scene.presenter.presented.size()}))
-          	print("C7_PERF_DONE")
+          	for i in range(12):
+          		await process_frame
+          	# Freeze gameplay only during controlled A/B tests; preserve camera and geometry.
+          	scene.set_process(false)
+          	scene.set_physics_process(false)
+          	var groups:Dictionary={}
+          	var inventory:Dictionary={}
+          	for chunk in scene.presenter.presented.values():
+          		if not is_instance_valid(chunk):
+          			continue
+          		for child in chunk.get_children():
+          			if not child is Node3D or not child.is_visible_in_tree():
+          				continue
+          			var key:String=category(child)
+          			if not groups.has(key):
+          				groups[key]=[]
+          				inventory[key]={"roots":0,"meshes":0,"batches":0,"surfaces":0,"shadow_casters":0}
+          			groups[key].append(child)
+          			inventory[key].roots+=1
+          			count_meshes(child,inventory[key])
+          	print("C7_RENDER_INVENTORY ",JSON.stringify(inventory))
+          	print("C7_RENDER_HARDWARE ",JSON.stringify({"adapter":RenderingServer.get_video_adapter_name(),"viewport":str(root.size),"chunks":scene.presenter.presented.size()}))
+          	await sample("baseline_frozen")
+          	var measured:int=0
+          	for key in ["buildings_scale","buildings_other","vegetation","ground_cover","yard_dressing","roadside_prop","other_batches"]:
+          		if not groups.has(key):
+          			continue
+          		for node in groups[key]:
+          			node.hide()
+          		await sample("without_"+key)
+          		for node in groups[key]:
+          			node.show()
+          		measured+=1
+          	await sample("baseline_restored")
+          	if measured<2:
+          		push_error("FAIL: insufficient categories")
+          		quit(1)
+          		return
+          	print("C7_RENDER_DONE ",measured)
           	quit(0)
           GDSCRIPT
-          lscpu > build/c7-7/hardware.txt
-          free -m >> build/c7-7/hardware.txt
-          timeout 900s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_perf_baseline.gd 2>&1 | tee build/c7-7/performance.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7/performance.log
-          test "$(grep -c '^C7_PERF ' build/c7-7/performance.log)" -eq 3
-          grep '^C7_PERF_DONE' build/c7-7/performance.log
+          lscpu > build/c7-7b/hardware.txt
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_render_audit.gd 2>&1 | tee build/c7-7b/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7b/audit.log
+          grep '^C7_RENDER_INVENTORY ' build/c7-7b/audit.log
+          grep '^C7_RENDER_DONE ' build/c7-7b/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7-performance-evidence
-          path: build/c7-7
+          name: m8-c7-7b-render-audit
+          path: build/c7-7b
           if-no-files-found: error
           retention-days: 7
