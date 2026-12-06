@@ -57,18 +57,18 @@ jobs:
         run: |
           set -euo pipefail
           timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/remote-review/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/remote-review/import.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/remote-review/import.log; then exit 1; fi
       - name: Verify reported GDScript warnings and menu load
         run: |
           set -euo pipefail
           timeout 120s godot --headless --path . --debug --verbose --quit-after 1 2>&1 | tee build/remote-review/warnings.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script|WARNING: (Integer division|The (local |variable |parameter |"for")|Values of the ternary|Integer used when an enum)' build/remote-review/warnings.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script|WARNING: (Integer division|The (local |variable |parameter |"for")|Values of the ternary|Integer used when an enum)' build/remote-review/warnings.log; then exit 1; fi
       - name: Test remote generation equivalence and settlement regressions
         run: |
           set -euo pipefail
           for test in open_world_remote_generation open_world_remote_thread open_world_settlement_catalog open_world_settlement_residents open_world_global; do
             timeout 300s godot --headless --path . --script "res://tests/$test.gd" 2>&1 | tee "build/remote-review/$test.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/remote-review/$test.log"
+            if grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/remote-review/$test.log"; then exit 1; fi
           done
           grep '^REMOTE_GENERATION ' build/remote-review/open_world_remote_generation.log
           grep '^REMOTE_THREAD ' build/remote-review/open_world_remote_thread.log

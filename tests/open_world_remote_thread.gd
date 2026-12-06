@@ -31,24 +31,41 @@ func run() -> void:
 	check(not staged.is_empty(),"pending seed snapshot stages")
 	if not staged.is_empty(): check(staged.simulation.seed_cursor==sim.seed_cursor,"pending seed cursor roundtrip")
 	check(world.state.known_cells.size()==initial_known,"first step did not synchronously generate a cell")
+	# Compare the same logical instant in both implementations. Evolution
+	# is tested separately: migrating infected are not generation failures.
 	while sim.seed_cursor<12 and Time.get_ticks_msec()<deadline:
+		if sim.seed_cursor>=Sim.due_seeds(sim.clock.seconds):
+			sim.clock.advance(1.0)
+			world.state.simulation_time = float(sim.clock.seconds)
+		var previous: int = sim.seed_cursor
 		var started: int = Time.get_ticks_usec()
-		# Advance by one logical second only when no work is overdue.
-		if sim.seed_cursor>=Sim.due_seeds(sim.clock.seconds): sim.step(world,humans,1.0)
-		else: sim.service_seed(world,humans)
+		sim.service_seed(world,humans)
 		max_service = maxi(max_service,Time.get_ticks_usec()-started)
+		if sim.seed_cursor>previous:
+			var cell: Vector2i = Sim.autonomous_cell(world.profile.bounds,194,previous)
+			baseline_world.state.simulation_time = world.state.simulation_time
+			check(baseline_humans.seed_remote(baseline_world,cell),"synchronous reference seeded")
+			check(world.changed==baseline_world.changed,"identical infected state at commit "+str(cell))
+			check(humans.dormant==baseline_humans.dormant,"identical resident state at commit "+str(cell))
+			check(humans.supplies.stores==baseline_humans.supplies.stores,"identical stocks at commit "+str(cell))
 		OS.delay_msec(2)
 	sim.stop_preparation()
 	check(sim.seed_cursor==12 and sim.seed_commits==12,"all twelve scheduled sectors committed")
 	check(world.state.known_cells.size()==12 and world.active.is_empty(),"remote sectors not presented")
-	for i in range(12):
-		var cell: Vector2i = Sim.autonomous_cell(world.profile.bounds,194,i)
-		baseline_world.state.simulation_time = float(i*3+1)
-		baseline_humans.seed_remote(baseline_world,cell)
-		check(world.state.known.has(cell),"scheduled cell preserved "+str(cell))
-		if world.changed.has(cell):
-			check(world.changed[cell].keys()==baseline_world.changed[cell].keys(),"infected identities unchanged "+str(cell))
-		check(humans.dormant.get(cell,{}).keys()==baseline_humans.dormant.get(cell,{}).keys(),"resident identities unchanged "+str(cell))
+	check(world.state.known_cells==baseline_world.state.known_cells,"sector order preserved")
+	# Run equivalent remote evolution on both fully initialized worlds,
+	# including migration, combat and supply missions.
+	var reference = Sim.new()
+	for offset in range(1,17):
+		var now: int = sim.clock.seconds+offset
+		world.state.simulation_time = float(now)
+		baseline_world.state.simulation_time = float(now)
+		sim.remote.schedule(world,humans,now,1.0,sim.journal)
+		reference.remote.schedule(baseline_world,baseline_humans,now,1.0,reference.journal)
+		check(world.changed==baseline_world.changed,"infected evolution equivalent at "+str(now))
+		check(humans.dormant==baseline_humans.dormant,"resident evolution equivalent at "+str(now))
+		check(humans.supplies.stores==baseline_humans.supplies.stores,"stock evolution equivalent at "+str(now))
+	check(sim.journal.events==reference.journal.events,"remote events identical")
 	# No artificial wall-clock gate determines simulation identity or logical cadence.
 	print("REMOTE_THREAD ",JSON.stringify({"commits":sim.seed_commits,"commit_peak_ms":float(sim.seed_commit_peak_usec)/1000.0,"service_peak_ms":float(max_service)/1000.0,"failures":failures}))
 	quit(0 if failures==0 else 1)
