@@ -1,4 +1,4 @@
-name: M8 C7.3 R2 full-scale fuel with continuous terrain
+name: M8 C7.4a road-defined urban blocks and frontage access
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -59,6 +59,16 @@ jobs:
           godot --version > build/house-review/engine.txt
           godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
+      - name: Road-defined blocks and cross-chunk frontage contract
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          timeout 360s godot --headless --path . --script res://tests/open_world_urban_blocks.gd 2>&1 | tee build/house-review/urban-test.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/urban-test.log
+          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/urban_block_capture.gd -- --output="$PWD/build/house-review/urban" 2>&1 | tee build/house-review/urban-capture.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/urban-capture.log
+          test -s build/house-review/urban/road-front-gameplay.png
+          test -s build/house-review/urban/road-front-overview.png
       - name: Architectural dimensions and variable parcel contract
         if: ${{ !cancelled() }}
         run: |

@@ -12,6 +12,7 @@ const ExternalCatalog = preload("res://scripts/open_world/generation/external_bu
 const Campus = preload("res://scripts/open_world/generation/campus_layout.gd")
 const Parcels = preload("res://scripts/open_world/generation/variable_parcels.gd")
 const Shared = preload("res://scripts/open_world/generation/shared_parcels.gd")
+const Urban = preload("res://scripts/open_world/generation/urban_blocks.gd")
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -42,6 +43,13 @@ func neighborhood_at(p: Vector2) -> float:
 	return proximity*(0.50+0.50*regional)
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
+	var result:Array[Dictionary]=describe_approved(cell)
+	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+		result.append_array(Urban.for_cell(self,cell))
+	return result
+
+## Frozen C7.3 reservation source for the additive road-block planner.
+func describe_approved(cell: Vector2i) -> Array[Dictionary]:
 	var result:Array[Dictionary]=describe_base(cell)
 	if profile!=null and profile.layout_id==Profile.TOWN_ID and not Pilot.AREA.has_point(cell):
 		var module:Dictionary=Campus.module_for(self,cell,result)

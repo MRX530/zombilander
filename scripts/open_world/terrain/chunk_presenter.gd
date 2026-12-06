@@ -17,6 +17,7 @@ const ArchitectureDetail = preload("res://scripts/open_world/terrain/architectur
 const BuildingVisual = preload("res://scripts/open_world/terrain/building_visual.gd")
 const OpenForecourt = preload("res://scripts/open_world/terrain/open_forecourt.gd")
 const CampusPaths=preload("res://scripts/open_world/terrain/campus_paths.gd")
+const UrbanAccess=preload("res://scripts/open_world/terrain/urban_access.gd")
 const Grade=preload("res://scripts/open_world/terrain/foundation_grade.gd")
 const Foot=preload("res://scripts/open_world/terrain/foundation_footprint.gd")
 const Vegetation = preload("res://scripts/open_world/generation/vegetation_layout.gd")
@@ -315,6 +316,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
 	presented[cell] = chunk
 	var buildings: Array = data.buildings
+	UrbanAccess.add(chunk,cell,buildings,field)
 	for descriptor in buildings: add_building(chunk,descriptor)
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
@@ -614,6 +616,7 @@ func advance_stage() -> bool:
 		prepared.props=adjusted_records(chunk,prepared.props)
 		chunk.set_meta("trees",prepared.trees)
 		chunk.set_meta("roadside_props",prepared.props)
+		UrbanAccess.add(chunk,cell,world.active[cell].buildings,field)
 		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}
 		return true
 	var chunk: Node3D = staged.node
