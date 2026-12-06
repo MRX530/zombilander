@@ -504,6 +504,8 @@ func add_building(chunk: Node3D,descriptor: Dictionary,shared_instance:bool=fals
 			assembly.add_child(detail)
 			detail.setup(descriptor,true)
 			assembly.world_detail = detail
+		# Apply the measured reversible policy to every newly streamed assembly.
+		assembly.set_secondary_shadows(false,1.4)
 		return
 	var building = BuildingVisual.new()
 	chunk.add_child(building)
