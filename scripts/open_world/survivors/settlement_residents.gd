@@ -18,6 +18,7 @@ var last_cells_scanned: int = 0
 func _init(seed_number: int = 1,world_profile: Profile = null) -> void:
 	seed_value = seed_number
 	catalog = Catalog.new(seed_number,Layout.new(seed_number,world_profile))
+	catalog.layout.cache_descriptions = true
 
 static func origin_of(id: String) -> Dictionary:
 	var parts: PackedStringArray = id.split(":")

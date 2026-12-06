@@ -53,9 +53,9 @@ func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},o
 	for i in range(count):
 		var tick: int = clock.seconds-count+i+1
 		world.state.simulation_time = float(tick)
-		if proportional and not threaded_seeding and tick%3==1:
+		if proportional and not threaded_seeding and seed_cursor<due_seeds(tick):
 			var bounds: Rect2i = world.profile.bounds
-			var index: int = int(float(tick)/3.0)
+			var index: int = seed_cursor
 			var cell: Vector2i = autonomous_cell(bounds,world.world_seed,index)
 			humans.seed_remote(world,cell)
 			seed_cursor = index+1

@@ -15,6 +15,10 @@ const Shared = preload("res://scripts/open_world/generation/shared_parcels.gd")
 const Urban = preload("res://scripts/open_world/generation/urban_blocks.gd")
 const District = preload("res://scripts/open_world/generation/district_blocks.gd")
 var district_cache:Dictionary={}
+const DESCRIPTION_CACHE_LIMIT: int = 128
+var cache_descriptions: bool = false
+var description_cache: Dictionary = {}
+var description_order: Array[Vector2i] = []
 const MAX_BUILDINGS: int = 8
 const LOTS: Array[Vector2] = [Vector2(7,7),Vector2(25,7),Vector2(7,25),Vector2(25,25),Vector2(7,16),Vector2(25,16),Vector2(16,7),Vector2(16,25)]
 const TYPES: Array[String] = ["house","shop","warehouse"]
@@ -45,9 +49,17 @@ func neighborhood_at(p: Vector2) -> float:
 	return proximity*(0.50+0.50*regional)
 
 func describe(cell: Vector2i) -> Array[Dictionary]:
-	var prior:Array[Dictionary]=describe_frontage(cell)
-	if profile==null or profile.layout_id!=Profile.TOWN_ID:return prior
-	return District.apply(cell,prior,District.for_cell(self,cell,district_cache))
+	if cache_descriptions and description_cache.has(cell):
+		return description_cache[cell].duplicate(true)
+	var result: Array[Dictionary] = describe_frontage(cell)
+	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+		result = District.apply(cell,result,District.for_cell(self,cell,district_cache))
+	if cache_descriptions:
+		if description_order.size()>=DESCRIPTION_CACHE_LIMIT: description_cache.erase(description_order.pop_front())
+		description_order.append(cell)
+		description_cache[cell] = result.duplicate(true)
+		if district_cache.size()>DESCRIPTION_CACHE_LIMIT: district_cache.clear()
+	return result
 
 func secondary_streets(cell:Vector2i)->Array[Dictionary]:
 	var empty:Array[Dictionary]=[]

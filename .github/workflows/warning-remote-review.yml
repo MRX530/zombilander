@@ -66,11 +66,12 @@ jobs:
       - name: Test remote generation equivalence and settlement regressions
         run: |
           set -euo pipefail
-          for test in open_world_remote_generation open_world_settlement_catalog open_world_settlement_residents open_world_global; do
+          for test in open_world_remote_generation open_world_remote_thread open_world_settlement_catalog open_world_settlement_residents open_world_global; do
             timeout 300s godot --headless --path . --script "res://tests/$test.gd" 2>&1 | tee "build/remote-review/$test.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/remote-review/$test.log"
           done
           grep '^REMOTE_GENERATION ' build/remote-review/open_world_remote_generation.log
+          grep '^REMOTE_THREAD ' build/remote-review/open_world_remote_thread.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
