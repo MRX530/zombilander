@@ -74,6 +74,26 @@ var stage_peak_usec: int = 0
 var stage_peak_phase: int = -1
 var stage_peak_cell: Vector2i
 var completed_stages: int = 0
+# Opt-in bounded CPU profiler.
+var stream_profile_enabled:bool=false
+var stream_profile:Dictionary={}
+func record_stream_cost(label:String,usec:int)->void:
+	if not stream_profile_enabled:return
+	if not stream_profile.has(label):stream_profile[label]={"count":0,"total_usec":0,"max_usec":0,"samples":[]}
+	var row:Dictionary=stream_profile[label]
+	row.count+=1
+	row.total_usec+=usec
+	row.max_usec=maxi(row.max_usec,usec)
+	if row.samples.size()<4096:row.samples.append(usec)
+func stream_profile_report()->Dictionary:
+	var report:Dictionary={}
+	for label in stream_profile:
+		var row:Dictionary=stream_profile[label]
+		var samples:Array=row.samples.duplicate()
+		samples.sort()
+		report[label]={"count":row.count,"total_ms":row.total_usec/1000.0,"max_ms":row.max_usec/1000.0,"p95_ms":samples[ceili(samples.size()*0.95)-1]/1000.0}
+	return report
+
 var last_center: Vector2i = Vector2i(2147483647,2147483647)
 var last_focus: Vector2 = Vector2.ZERO
 var last_detail_focus: Vector2 = Vector2(INF,INF)
@@ -145,6 +165,8 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 	last_center = center
 	var started: int = Time.get_ticks_usec()
 	world.stream(position_2d,budget)
+	if stream_profile_enabled:record_stream_cost("world_data",Time.get_ticks_usec()-started)
+	var mark:int=Time.get_ticks_usec() if stream_profile_enabled else 0
 	for cell in presented.keys():
 		if not world.active.has(cell):
 			var node: Node3D = presented[cell]
@@ -156,14 +178,29 @@ func sync_at(position_2d: Vector2,budget: int = 2,time_usec: int = 0) -> void:
 			remove_child(node)
 			cache.store(cell,node)
 			presented.erase(cell)
+	if stream_profile_enabled:
+		record_stream_cost("eviction",Time.get_ticks_usec()-mark)
+		mark=Time.get_ticks_usec()
 	queue.refresh(world.active,presented,center)
+	if stream_profile_enabled:
+		record_stream_cost("queue_refresh",Time.get_ticks_usec()-mark)
+		mark=Time.get_ticks_usec()
 	if prediction.enabled:
 		build_staged(started,time_usec,budget)
 	else:
 		queue.run(budget,time_usec,started,func(cell: Vector2i) -> void:
 			present_cell(cell,world.active[cell]))
+	if stream_profile_enabled:
+		record_stream_cost("construction",Time.get_ticks_usec()-mark)
+		mark=Time.get_ticks_usec()
 	sync_shared_buildings()
+	if stream_profile_enabled:
+		record_stream_cost("shared_buildings",Time.get_ticks_usec()-mark)
+		mark=Time.get_ticks_usec()
 	update_distance_lod(position_2d)
+	if stream_profile_enabled:
+		record_stream_cost("lod",Time.get_ticks_usec()-mark)
+		record_stream_cost("sync_total",Time.get_ticks_usec()-started)
 
 func sync_shared_buildings()->void:
 	var wanted:Dictionary={}
@@ -581,6 +618,7 @@ func build_staged(started: int,time_usec: int,budget: int) -> void:
 		var before: int = Time.get_ticks_usec()
 		if not advance_stage(): break
 		var elapsed: int = Time.get_ticks_usec()-before
+		if stream_profile_enabled:record_stream_cost("stage_%d"%phase,elapsed)
 		if elapsed>stage_peak_usec:
 			stage_peak_usec = elapsed
 			stage_peak_phase = phase
