@@ -163,6 +163,7 @@ static func rusted_bin(anchor: Node3D) -> void:
 	pivot.set_meta("rusted_bin",true)
 
 static var domestic_mesh_cache:Dictionary={}
+static var domestic_scene_cache:Dictionary={}
 
 # Reuse importer-generated LOD indices, preserving the original vertices,
 # normals, UVs and texture maps. The capped mesh is cached per source.
@@ -205,7 +206,9 @@ static func compact_domestic(part:MeshInstance3D,max_edge:float,tint:Color,plast
 	return total
 
 static func domestic_prop(model:Node3D,key:String,at:Vector3,yaw:float,scale_value:float) -> Node3D:
-	var source:PackedScene=load("res://assets/models/house_domestic_cc0/"+key+"/model.gltf")
+	if not domestic_scene_cache.has(key):
+		domestic_scene_cache[key]=load("res://assets/models/house_domestic_cc0/"+key+"/model.gltf")
+	var source:PackedScene=domestic_scene_cache[key]
 	var anchor:=Node3D.new()
 	anchor.name=key
 	anchor.position=at
