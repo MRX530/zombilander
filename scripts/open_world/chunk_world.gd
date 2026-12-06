@@ -3,6 +3,7 @@ extends RefCounted
 const Profile = preload("res://scripts/open_world/generation/finite_world.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 const Generator = preload("res://scripts/open_world/generation/chunk_generator.gd")
+const Layout = preload("res://scripts/open_world/generation/settlement_layout.gd")
 const State = preload("res://scripts/open_world/persistence/chunk_state.gd")
 const Streamer = preload("res://scripts/open_world/streaming/chunk_streamer.gd")
 const NoiseField = preload("res://scripts/open_world/perception/noise_field.gd")
@@ -55,8 +56,8 @@ func expected_chunks(at: Vector2) -> int:
 	var window := Rect2i(Grid.cell_at(at)-Vector2i.ONE*radius,Vector2i.ONE*(2*radius+1))
 	return profile.bounds.intersection(window).get_area()
 
-func load_cell(cell: Vector2i,include_parcels: bool = true) -> void:
-	state.load_cell(cell,include_parcels)
+func load_cell(cell: Vector2i,include_parcels: bool = true,shared_layout: Layout = null) -> void:
+	state.load_cell(cell,include_parcels,shared_layout)
 
 func unload_cell(cell: Vector2i) -> void:
 	state.unload_cell(cell)

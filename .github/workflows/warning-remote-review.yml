@@ -1,0 +1,79 @@
+name: Godot warnings and remote simulation
+on:
+  push:
+    branches: [fix/godot-warnings-remote-simulation]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and graphical dependencies
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dri xvfb xauth
+          base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
+          curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          engine="/tmp/godot-bin/Godot_v$GODOT_VERSION-stable_linux.x86_64"
+          chmod +x "$engine"
+          ln -s "$engine" /tmp/godot-bin/godot
+          echo "/tmp/godot-bin" >> "$GITHUB_PATH"
+          "$engine" --version
+      - name: Restore verified project assets
+        run: |
+          set -euxo pipefail
+          for kind in nature infected surface_materials vehicles furniture realistic; do
+            python3 "tools/fetch_$kind.py"
+            python3 "tools/fetch_$kind.py" --verify-only
+          done
+          python3 tools/fetch_apocalypse.py --verify-only
+          python3 tools/fetch_assets.py --verify-only
+      - name: Reuse verified external model evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: m8-c1-external-evidence
+          run-id: 47597461897
+          github-token: ${{ github.token }}
+          path: /tmp/c7-approved-assets
+      - name: Restore external models without fetching original sources
+        run: |
+          set -euo pipefail
+          test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
+          mkdir -p assets/models/external_trial build/remote-review
+          cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
+          test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
+          git rev-parse HEAD > build/remote-review/commit.txt
+          godot --version > build/remote-review/engine.txt
+      - name: Import project for parcel contract
+        run: |
+          set -euo pipefail
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/remote-review/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/remote-review/import.log
+      - name: Verify reported GDScript warnings and menu load
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path . --debug --verbose --quit-after 1 2>&1 | tee build/remote-review/warnings.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script|WARNING: (Integer division|The (local |variable |parameter |"for")|Values of the ternary|Integer used when an enum)' build/remote-review/warnings.log
+      - name: Test remote generation equivalence and settlement regressions
+        run: |
+          set -euo pipefail
+          for test in open_world_remote_generation open_world_settlement_catalog open_world_settlement_residents open_world_global; do
+            timeout 300s godot --headless --path . --script "res://tests/$test.gd" 2>&1 | tee "build/remote-review/$test.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/remote-review/$test.log"
+          done
+          grep '^REMOTE_GENERATION ' build/remote-review/open_world_remote_generation.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: warning-remote-review
+          path: build/remote-review
+          if-no-files-found: warn
