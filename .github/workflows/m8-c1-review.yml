@@ -1,4 +1,4 @@
-name: M8 C7.7.4c granular model streaming
+name: M8 C7.7.4d resumable authored house
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,16 +48,16 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-74c
+          mkdir -p assets/models/external_trial build/c7-74d
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-74c/commit.txt
-          godot --version > build/c7-74c/engine.txt
+          git rev-parse HEAD > build/c7-74d/commit.txt
+          godot --version > build/c7-74d/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74c/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74c/import.log
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74d/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74d/import.log
       - name: Profile CPU streaming stages with deterministic traversal
         run: |
           set -euo pipefail
@@ -107,21 +107,34 @@ jobs:
           	for chunk in p.presented.values():
           		if chunk.has_meta("c7_town_stage") or not chunk.visible:fail("incomplete chunk promoted");return
           	print("C7_TOWN_SPLIT ",JSON.stringify({"stage5_previous_peak_ms":343.779,"stage5_peak_ms":report.stage_5.max_ms,"stage5_p95_ms":report.stage_5.p95_ms,"stage5_calls":report.stage_5.count,"town_building_steps":report.town_10.count}))
-          	if not report.has("model_reference") or not report.has("model_tile_1") or not report.has("model_house_model"):fail("model timing coverage");return
+          	if not report.has("model_reference") or not report.has("model_tile_1") or not report.has("model_house_begin") or not report.has("model_house_phase_4_decay_3"):fail("model timing coverage");return
           	var models:Dictionary={}
           	for key in report:
           		if str(key).begins_with("model_"):models[key]=report[key]
           	print("C7_MODEL_PROFILE ",JSON.stringify(models))
+          	var peak:float=0.0
+          	for key in models:
+          		if str(key).begins_with("model_house_"):peak=maxf(peak,float(models[key].max_ms))
+          	var checked:int=0
+          	for chunk in p.presented.values():
+          		for node in chunk.get_children():
+          			if node.get_meta("building_id","")!="building:-1:0:3":continue
+          			var model:Node3D=node.get_node_or_null("CasaModelo")
+          			if model==null or not model.has_node("GalleryNightLamp") or not model.has_node("PropertyAbandonment") or not model.has_meta("kit_triangles"):fail("authored house incomplete");return
+          			if not model.get_node("ChairAnchor").has_meta("fallen_chair_bounds") or not model.get_node("PackingTable").has_node("PackingTableBody"):fail("missing authored colliders");return
+          			checked+=1
+          	if checked!=1:fail("missing rebuilt house coverage");return
+          	print("C7_HOUSE_REUSE_RESULT ",JSON.stringify({"previous_peak_ms":306.274,"house_job_peak_ms":peak,"checked_houses":checked,"stage5_peak_ms":report.stage_5.max_ms}))
           	print("C7_STREAM_PROFILE_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74c/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74c/audit.log
-          grep '^C7_STREAM_PROFILE_DONE' build/c7-74c/audit.log
+          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74d/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74d/audit.log
+          grep '^C7_STREAM_PROFILE_DONE' build/c7-74d/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-74c-model-evidence
-          path: build/c7-74c
+          name: m8-c7-74d-authored-house-evidence
+          path: build/c7-74d
           if-no-files-found: error
           retention-days: 7
