@@ -13,8 +13,14 @@ var porch_opaque:ShaderMaterial
 var porch_clear:ShaderMaterial
 
 static func replace_tile(home:Node3D,record:Dictionary,height_field) -> bool:
- if not enabled or height_field.world_seed!=194 or record.id!=SITE or home.dimensions!=Vector3(6,3.6,8):return false
- if home.has_node("CasaTejas"):return true
+ var model:Node3D=begin_tile(home,record,height_field)
+ if model==null:return false
+ while not model.construct_step():pass
+ return true
+
+static func begin_tile(home:Node3D,record:Dictionary,height_field) -> Node3D:
+ if not enabled or height_field.world_seed!=194 or record.id!=SITE or home.dimensions!=Vector3(6,3.6,8):return null
+ if home.has_node("CasaTejas"):return home.get_node("CasaTejas")
  for child in home.get_children():
   if not child is Node3D or child is CollisionObject3D:continue
   if child is MeshInstance3D and child.position.y<0.0:
@@ -25,13 +31,30 @@ static func replace_tile(home:Node3D,record:Dictionary,height_field) -> bool:
  home.set_meta("authored_tile_model",true)
  var model:Node3D=load("res://scripts/open_world/terrain/house_tile_variant.gd").new()
  model.name="CasaTejas";home.add_child(model)
- model.construct(home,record,height_field)
- return true
+ model.begin_construct(home,record,height_field)
+ return model
 
-func construct(home:Node3D,record:Dictionary,height_field) -> void:
+var construct_phase:int=0
+func begin_construct(home:Node3D,record:Dictionary,height_field)->void:
  house=home;lot=record;field=height_field;ground_at=BaseModel.ground;register_solid=BaseModel.register_solid
  rng.seed=194490
- build_walls();build_roof();build_yard();finish_batches()
+
+func construct(home:Node3D,record:Dictionary,height_field) -> void:
+ begin_construct(home,record,height_field)
+ while not construct_step():pass
+
+func construct_step()->bool:
+ match construct_phase:
+  0: build_walls()
+  1: build_roof()
+  2: build_yard()
+  3: finish_batches()
+  4: finish_construct()
+  _: return true
+ construct_phase+=1
+ return construct_phase>=5
+
+func finish_construct()->void:
  porch=get_node("EntryCanopy")
  porch_opaque=porch.mesh.surface_get_material(0)
  porch_clear=porch_opaque.duplicate() as ShaderMaterial
