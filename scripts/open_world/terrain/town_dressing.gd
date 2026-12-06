@@ -28,6 +28,51 @@ static var gravel_material: StandardMaterial3D
 static var worn_ground_material: ShaderMaterial
 
 static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
+	# Initial synchronous loading and staged loading use the same ordered work.
+	var state:Dictionary={}
+	while not decorate_step(chunk,cell,data,field,roads,state):pass
+
+static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads,state:Dictionary) -> bool:
+	var phase:int=int(state.get("phase",0))
+	match phase:
+		0: decorate_base(chunk,cell,data,field,roads)
+		1:
+			for area in ResidentialYards.patios(cell,data,roads):
+				surface(chunk,field,Vector2(cell)*Grid.CHUNK_SIZE,area,Color("#928a78"),0.058)
+		2: ResidentialYards.decorate(chunk,cell,data,field,roads)
+		3: StreetWear.decorate(chunk,cell,data,field,roads)
+		4: StreetDecay.decorate(chunk,cell,field,roads)
+		5: plant_trees(chunk,cell,data,field,roads)
+		6: worn_ground(chunk,cell,data,field,roads)
+		7: plant_street_props(chunk,cell,data,field,roads)
+		8:
+			if ReferenceBlock.enabled(cell):
+				decorate_courts(chunk,cell,data,field,roads,state)
+			else:state["phase"]=12;return false
+		9: decorate_walls(chunk,cell,data,field,roads,state)
+		10:
+			if not state.has("buildings"):
+				var children:Array[Node3D]=[]
+				for child in chunk.get_children():
+					if child.has_meta("building_id"):children.append(child)
+				state["buildings"]=children
+				state["index"]=0
+			var index:int=state.index
+			if index<state.buildings.size():
+				decorate_building(state.buildings[index],data,field,roads,state.get("court_material"))
+				state["index"]=index+1
+				return false
+		11:
+			if cell in [Vector2i(-1,0),Vector2i(0,0)]:ReferenceBlock.wire_service(chunk)
+			chunk.set_meta("scene15_courts",state.courts)
+			chunk.set_meta("scene15_walls",state.walls)
+		12:
+			Stories.decorate(chunk,cell,data,field,roads)
+			return true
+	state["phase"]=phase+1
+	return false
+
+static func decorate_base(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads) -> void:
 	var origin := Vector2(cell)*Grid.CHUNK_SIZE
 	var park: Dictionary = data.plaza
 	sidewalk(chunk,field,roads,cell)
@@ -87,56 +132,50 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Height
 			if absf(curb-door.y)>0.35:
 				path(chunk,field,origin,door.x,minf(curb,door.y),maxf(curb,door.y),1.15)
 
+static func decorate_courts(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads,state:Dictionary) -> void:
+	var origin:=Vector2(cell)*Grid.CHUNK_SIZE
+	var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
+	var court_material:ShaderMaterial
+	for court in courts:
+		var finish: Material
+		if HouseModel.preview_enabled and field.world_seed==194 and court.site==HouseModel.SITE:
+			var worn := paving_material(Color("#a59c83"),true).duplicate() as ShaderMaterial
+			worn.set_shader_parameter("private_court",true)
+			worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
+			worn.set_shader_parameter("court_min",court.rect.position)
+			worn.set_shader_parameter("court_max",court.rect.end)
+			worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+			finish=worn
+			court_material=worn
+		if TileModel.enabled and field.world_seed==194 and court.site==TileModel.SITE:
+			var worn := paving_material(Color("#9b907a"),true).duplicate() as ShaderMaterial
+			worn.set_shader_parameter("private_court",true)
+			worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
+			worn.set_shader_parameter("court_min",court.rect.position)
+			worn.set_shader_parameter("court_max",court.rect.end)
+			worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
+			finish=worn
+		surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10,finish)
+	state["courts"]=courts
+	state["court_material"]=court_material
 
-	for area in ResidentialYards.patios(cell,data,roads):
-		surface(chunk,field,origin,area,Color("#928a78"),0.058)
-	ResidentialYards.decorate(chunk,cell,data,field,roads)
-	StreetWear.decorate(chunk,cell,data,field,roads)
-	StreetDecay.decorate(chunk,cell,field,roads)
-	plant_trees(chunk,cell,data,field,roads)
-	worn_ground(chunk,cell,data,field,roads)
-	plant_street_props(chunk,cell,data,field,roads)
-	if ReferenceBlock.enabled(cell):
-		var courts: Array[Dictionary] = ReferenceBlock.layout(cell,data,roads)
-		var court_material:ShaderMaterial
-		for court in courts:
-			var finish: Material
-			if HouseModel.preview_enabled and field.world_seed==194 and court.site==HouseModel.SITE:
-				var worn := paving_material(Color("#a59c83"),true).duplicate() as ShaderMaterial
-				worn.set_shader_parameter("private_court",true)
-				worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
-				worn.set_shader_parameter("court_min",court.rect.position)
-				worn.set_shader_parameter("court_max",court.rect.end)
-				worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
-				finish=worn
-				court_material=worn
-			if TileModel.enabled and field.world_seed==194 and court.site==TileModel.SITE:
-				var worn := paving_material(Color("#9b907a"),true).duplicate() as ShaderMaterial
-				worn.set_shader_parameter("private_court",true)
-				worn.set_shader_parameter("concrete",preload("res://assets/models/house_model/concrete.jpg"))
-				worn.set_shader_parameter("court_min",court.rect.position)
-				worn.set_shader_parameter("court_max",court.rect.end)
-				worn.set_shader_parameter("soil_texture",preload("res://assets/textures/terrain_cc0/ground/albedo.jpg"))
-				finish=worn
-			surface(chunk,field,origin,court.rect,Color("#a9a38d"),0.10,finish)
-		var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
-		for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE,TileModel.enabled and field.world_seed==194 and record.site==TileModel.SITE)
-		for child in chunk.get_children():
-			if not child.has_meta("building_id"): continue
-			for lot in data.buildings:
-				if lot.id==child.get_meta("building_id"):
-					ReferenceBlock.architecture(child,lot)
-					TileModel.replace_tile(child,lot,field)
-					if HouseModel.replace(child,lot,field) and court_material!=null:
-						HouseModel.apply_court_contacts(court_material,child,lot)
-					if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
-						TwoStorey.mount(child)
-					HouseKitB.mount(child,lot,data.buildings,field,roads)
-					break
-		if cell in [Vector2i(-1,0),Vector2i(0,0)]: ReferenceBlock.wire_service(chunk)
-		chunk.set_meta("scene15_courts",courts)
-		chunk.set_meta("scene15_walls",walls)
-	Stories.decorate(chunk,cell,data,field,roads)
+static func decorate_walls(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Heights,roads: Roads,state:Dictionary) -> void:
+	var origin:=Vector2(cell)*Grid.CHUNK_SIZE
+	var walls: Array[Dictionary] = ReferenceBlock.wall_layout(cell,data,roads,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]),chunk.get_meta("residential_yards",[]))
+	for record in walls: ReferenceBlock.wall(chunk,field,origin,record,HouseModel.preview_enabled and field.world_seed==194 and record.site==HouseModel.SITE,TileModel.enabled and field.world_seed==194 and record.site==TileModel.SITE)
+	state["walls"]=walls
+
+static func decorate_building(child:Node3D,data:Dictionary,field:Heights,roads:Roads,court_material:ShaderMaterial)->void:
+	for lot in data.buildings:
+		if lot.id==child.get_meta("building_id"):
+			ReferenceBlock.architecture(child,lot)
+			TileModel.replace_tile(child,lot,field)
+			if HouseModel.replace(child,lot,field) and court_material!=null:
+				HouseModel.apply_court_contacts(court_material,child,lot)
+			if TwoStorey.enabled and field.world_seed==194 and lot.id==TwoStorey.pick_site(cell,data):
+				TwoStorey.mount(child)
+			HouseKitB.mount(child,lot,data.buildings,field,roads)
+			break
 
 ## Irregular exposed soil, anchored to existing tree and doorway locations.
 ## One shared batch per town cell; no additional collision or gameplay state.
