@@ -1,4 +1,4 @@
-name: M8 C7.7.3f final geometry shadow regression
+name: M8 C7.7.3g streamed caster coverage
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,17 +48,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7h
+          mkdir -p assets/models/external_trial build/c7-7i
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7h/commit.txt
-          godot --version > build/c7-7h/engine.txt
+          git rev-parse HEAD > build/c7-7i/commit.txt
+          godot --version > build/c7-7i/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7h/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7h/import.log
-      - name: Verify integrated shadow policy during exploration
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7i/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7i/import.log
+      - name: Verify fresh eligible buildings after unloading and rebuilding
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
@@ -68,107 +68,94 @@ jobs:
           func fail(message:String)->void:
           	push_error("FAIL: "+message)
           	quit(1)
-          func verify(scene:Node3D)->Dictionary:
-          	var assemblies:int=0
-          	var disabled:int=0
-          	var structural:int=0
-          	var bad:int=0
-          	for chunk in scene.presenter.presented.values():
+          func snapshot(presenter:Node3D)->Dictionary:
+          	var result:Dictionary={}
+          	for cell in presenter.presented:
+          		for node in presenter.presented[cell].get_children():
+          			if not node.has_method("set_secondary_shadows"):continue
+          			var id:String=str(node.get_meta("building_id",""))
+          			var paths:Array[String]=[]
+          			for part in node.secondary_shadow_originals:
+          				if not is_instance_valid(part) or part.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+          					return {"error":"invalid shadow state "+id}
+          				paths.append(str(node.get_path_to(part)))
+          			paths.sort()
+          			result[id]={"cell":cell,"paths":paths,"instance":node.get_instance_id()}
+          	return result
+          func verify(presenter:Node3D)->int:
+          	var count:int=0
+          	for chunk in presenter.presented.values():
           		for node in chunk.get_children():
           			if not node.has_method("set_secondary_shadows"):continue
-          			assemblies+=1
-          			for part in node.secondary_shadow_originals:
-          				if not is_instance_valid(part):bad+=1;continue
-          				if part.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:bad+=1
-          				disabled+=1
-          			for part in node.find_children("*","MeshInstance3D",true,false):
-          				if part.has_meta("roof_style") or part.has_meta("public_roof") or part.has_meta("scene09_wall_panel"):
-          					structural+=1
-          					if node.secondary_shadow_originals.has(part):bad+=1
-          	return {"assemblies":assemblies,"disabled":disabled,"protected":structural,"bad":bad}
-          func sample(label:String,scene:Node3D,moving:bool=false)->Dictionary:
-          	var times:Array[float]=[]
-          	var draws:float=0.0
-          	var peak:float=0.0
-          	var origin:Vector2=scene.presenter.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
-          	var count:int=64 if moving else 20
-          	var last:int=Time.get_ticks_usec()
-          	for i in range(count):
-          		if moving:
-          			var world:Vector2=origin+Vector2(float(i)*1.0,0)
-          			var local:Vector2=scene.presenter.origin.to_local(world)
-          			scene.player.position=Vector3(local.x,scene.presenter.surface_height_at(world)+0.15,local.y)
-          		await process_frame
-          		var now:int=Time.get_ticks_usec()
-          		times.append(float(now-last)/1000.0)
-          		last=now
-          		var draw:float=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-          		draws+=draw
-          		peak=maxf(peak,draw)
-          	times.sort()
-          	var sum:float=0.0
-          	for t in times:sum+=t
-          	var result:Dictionary={"case":label,"frames":count,"draw_calls_mean":draws/count,"draw_calls_peak":peak,"fps":1000.0*count/sum,"p95_ms":times[ceili(count*0.95)-1],"max_ms":times.back(),"static_mb":Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,"chunks":scene.presenter.presented.size()}
-          	print("C7_INTEGRATED_CASE ",JSON.stringify(result))
-          	return result
+          			var previous:Dictionary=node.secondary_shadow_originals.duplicate()
+          			node.set_secondary_shadows(false,1.4)
+          			if previous.size()!=node.secondary_shadow_originals.size():return -1
+          			for part in previous:
+          				if not node.secondary_shadow_originals.has(part):return -1
+          			count+=previous.size()
+          	return count
           func run()->void:
-          	root.size=Vector2i(1920,1080)
+          	root.size=Vector2i(1280,720)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
           	scene.world_seed=194
           	root.add_child(scene)
-          	var start:int=Time.get_ticks_msec()
-          	while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
+          	var started:int=Time.get_ticks_msec()
+          	while scene.preparing and Time.get_ticks_msec()-started<120000:await process_frame
           	if scene.preparing:fail("warmup");return
-          	scene.select_quality(2)
-          	for i in range(12):await process_frame
-          	if not scene.sun.shadow_enabled or scene.sun.directional_shadow_mode!=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:fail("high quality shadow policy");return
-          	var initial:Dictionary=verify(scene)
-          	print("C7_INTEGRATED_INITIAL ",JSON.stringify(initial))
-          	if initial.bad!=0 or initial.disabled<90 or initial.protected<=0:fail("initial caster coverage below experimental reference 108");return
-          	var initial_cells:Array=scene.presenter.presented.keys()
-          	var rechecked:int=0
-          	for chunk in scene.presenter.presented.values():
-          		for node in chunk.get_children():
-          			if node.has_method("set_secondary_shadows"):
-          				var prior:int=node.secondary_shadow_originals.size()
-          				var actual:int=node.set_secondary_shadows(false,1.4)
-          				if actual!=prior:fail("policy was not complete at presentation");return
-          				rechecked+=actual
-          	print("C7_INTEGRATED_RECHECK ",rechecked)
-          	scene.select_quality(1)
+          	scene.set_process(false)
+          	scene.set_physics_process(false)
+          	scene.camera_visibility.clear()
+          	var p:Node3D=scene.presenter
+          	p.enable_prediction(false)
+          	var origin:Vector2=p.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
+          	var initial:Dictionary=snapshot(p)
+          	if initial.has("error"):fail(initial.error);return
+          	var targets:Dictionary={}
+          	var total:int=0
+          	for id in initial:
+          		if initial[id].paths.is_empty():continue
+          		targets[id]=initial[id]
+          		total+=initial[id].paths.size()
+          	if total<90:fail("missing known eligible town buildings");return
+          	# Evict all cached chunks so returning exercises fresh construction.
+          	p.cache.capacity=0
+          	p.cache.trim(0)
+          	p.sync_at(origin+Vector2(192,0),64)
           	await process_frame
-          	scene.select_quality(2)
+          	var remote:Dictionary=snapshot(p)
+          	if remote.has("error"):fail(remote.error);return
+          	var remote_count:int=verify(p)
+          	if remote_count<0:fail("remote policy differs after rescan");return
+          	var unloaded:int=0
+          	for id in targets:
+          		if not remote.has(id):unloaded+=1
+          	if unloaded==0:fail("no eligible building unloaded");return
+          	p.sync_at(origin,64)
           	await process_frame
-          	if not scene.sun.shadow_enabled or scene.sun.directional_shadow_mode!=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:fail("quality restoration");return
-          	await sample("stationary",scene)
-          	await sample("traversal_63m",scene,true)
-          	await sample("settled",scene)
-          	var final:Dictionary=verify(scene)
-          	print("C7_INTEGRATED_FINAL ",JSON.stringify(final))
-          	var new_cells:int=0
-          	var new_assemblies:int=0
-          	var new_casters:int=0
-          	for cell in scene.presenter.presented:
-          		if cell in initial_cells:continue
-          		new_cells+=1
-          		for node in scene.presenter.presented[cell].get_children():
-          			if not node.has_method("set_secondary_shadows"):continue
-          			new_assemblies+=1
-          			var prior:int=node.secondary_shadow_originals.size()
-          			if node.set_secondary_shadows(false,1.4)!=prior:fail("new chunk policy incomplete");return
-          			new_casters+=prior
-          	print("C7_INTEGRATED_STREAM ",JSON.stringify({"new_cells":new_cells,"new_assemblies":new_assemblies,"new_casters":new_casters}))
-          	if final.bad!=0 or final.assemblies<=0 or final.disabled<10 or new_cells<=0:fail("streamed caster policy");return
-          	print("C7_INTEGRATED_DONE")
+          	var restored:Dictionary=snapshot(p)
+          	if restored.has("error"):fail(restored.error);return
+          	var rebuilt:int=0
+          	var rebuilt_casters:int=0
+          	for id in targets:
+          		if remote.has(id):continue
+          		if not restored.has(id):fail("missing rebuilt "+id);return
+          		if restored[id].instance==targets[id].instance:fail("not rebuilt "+id);return
+          		if restored[id].paths!=targets[id].paths:fail("caster identities changed "+id);return
+          		rebuilt+=1
+          		rebuilt_casters+=restored[id].paths.size()
+          	var restored_count:int=verify(p)
+          	if restored_count<0 or rebuilt<=0 or rebuilt_casters<=0:fail("rebuilt policy");return
+          	print("C7_STREAM_SHADOW ",JSON.stringify({"initial_casters":total,"remote_casters":remote_count,"unloaded_eligible":unloaded,"rebuilt_eligible":rebuilt,"rebuilt_casters":rebuilt_casters,"restored_casters":restored_count}))
+          	print("C7_STREAM_SHADOW_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7h/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7h/audit.log
-          grep '^C7_INTEGRATED_DONE' build/c7-7h/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7i/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7i/audit.log
+          grep '^C7_STREAM_SHADOW_DONE' build/c7-7i/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7h-final-caster-evidence
-          path: build/c7-7h
+          name: m8-c7-7i-stream-evidence
+          path: build/c7-7i
           if-no-files-found: error
           retention-days: 7
