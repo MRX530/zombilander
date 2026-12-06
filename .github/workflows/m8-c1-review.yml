@@ -1,4 +1,4 @@
-name: M8 C7.7.3c shadow and mesh attribution
+name: M8 C7.7.3d selective shadows A-B
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,17 +48,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7e
+          mkdir -p assets/models/external_trial build/c7-7f
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7e/commit.txt
-          godot --version > build/c7-7e/engine.txt
+          git rev-parse HEAD > build/c7-7f/commit.txt
+          godot --version > build/c7-7f/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7e/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7e/import.log
-      - name: Measure shadow passes and remaining assembly geometry
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7f/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7f/import.log
+      - name: Compare reversible caster selection and shadow splits
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
@@ -70,16 +70,31 @@ jobs:
           	var samples:Array[float]=[]
           	var draws:float=0.0
           	var last:int=Time.get_ticks_usec()
-          	for i in range(24):
+          	for i in range(16):
           		await process_frame
           		var now:int=Time.get_ticks_usec()
           		samples.append(float(now-last)/1000.0)
           		last=now
           		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
           	samples.sort()
-          	var result:Dictionary={"case":label,"draw_calls_mean":draws/24.0,"median_ms":(samples[11]+samples[12])*0.5,"p95_ms":samples[22]}
-          	print("C7_SHADOW_CASE ",JSON.stringify(result))
+          	var result:Dictionary={"case":label,"draw_calls_mean":draws/16.0,"median_ms":(samples[7]+samples[8])*0.5,"p95_ms":samples[15]}
+          	print("C7_SELECTIVE_CASE ",JSON.stringify(result))
           	return result
+          func capture(label:String)->Image:
+          	await process_frame
+          	await RenderingServer.frame_post_draw
+          	var img:Image=root.get_texture().get_image()
+          	img.save_png("res://build/c7-7f/"+label+".png")
+          	img.resize(480,270,Image.INTERPOLATE_BILINEAR)
+          	return img
+          func difference(a:Image,b:Image)->float:
+          	var total:float=0.0
+          	for y in range(a.get_height()):
+          		for x in range(a.get_width()):
+          			var p:Color=a.get_pixel(x,y)
+          			var q:Color=b.get_pixel(x,y)
+          			total+=(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b))/3.0
+          	return total/float(a.get_width()*a.get_height())
           func fail(message:String)->void:
           	push_error("FAIL: "+message)
           	quit(1)
@@ -96,53 +111,41 @@ jobs:
           	scene.set_process(false)
           	scene.set_physics_process(false)
           	var sun:DirectionalLight3D=scene.sun
-          	var old_distance:float=sun.directional_shadow_max_distance
-          	var old_enabled:bool=sun.shadow_enabled
           	var old_mode:int=sun.directional_shadow_mode
-          	var inventory:Dictionary={}
-          	var casters:Array[GeometryInstance3D]=[]
+          	var assemblies:Array[Node3D]=[]
           	for chunk in scene.presenter.presented.values():
           		for node in chunk.get_children():
-          			if not node.has_method("set_static_batching"):continue
-          			for child in node.find_children("*","GeometryInstance3D",true,false):
-          				if not child.is_visible_in_tree():continue
-          				var key:String=str(child.get_class())
-          				if child is MeshInstance3D and child.mesh!=null:
-          					key+=":"+child.mesh.get_class()
-          				if child.get_parent()!=node:key+=":nested"
-          				else:key+=":direct"
-          				if not inventory.has(key):inventory[key]={"nodes":0,"shadow_casters":0,"surfaces":0}
-          				inventory[key].nodes+=1
-          				if child is MeshInstance3D and child.mesh!=null:inventory[key].surfaces+=child.mesh.get_surface_count()
-          				elif child is MultiMeshInstance3D and child.multimesh!=null and child.multimesh.mesh!=null:inventory[key].surfaces+=child.multimesh.mesh.get_surface_count()
-          				if child.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-          					inventory[key].shadow_casters+=1
-          					casters.append(child)
-          	print("C7_SHADOW_INVENTORY ",JSON.stringify({"geometry":inventory,"distance":old_distance,"mode":old_mode,"enabled":old_enabled,"adapter":RenderingServer.get_video_adapter_name()}))
-          	if not old_enabled or casters.is_empty():fail("shadow coverage");return
-          	await sample("baseline")
-          	sun.directional_shadow_max_distance=minf(34.0,old_distance)
-          	await sample("distance_34")
-          	sun.directional_shadow_max_distance=minf(24.0,old_distance)
-          	await sample("distance_24")
-          	sun.directional_shadow_max_distance=old_distance
+          			if node.has_method("set_secondary_shadows"):assemblies.append(node)
+          	if assemblies.is_empty() or not sun.shadow_enabled:fail("coverage");return
+          	var before:Dictionary=await sample("baseline")
+          	var original:Image=await capture("baseline")
+          	var count:int=0
+          	for node in assemblies:count+=node.set_secondary_shadows(false,0.8)
+          	var strict:Dictionary=await sample("small_casters")
+          	var strict_img:Image=await capture("small_casters")
+          	var count2:int=0
+          	for node in assemblies:count2+=node.set_secondary_shadows(false,1.4)
+          	var moderate:Dictionary=await sample("medium_casters")
+          	var moderate_img:Image=await capture("medium_casters")
           	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-          	await sample("two_splits")
+          	var combined:Dictionary=await sample("medium_casters_two_splits")
+          	var combined_img:Image=await capture("medium_casters_two_splits")
+          	for node in assemblies:node.set_secondary_shadows(true)
           	sun.directional_shadow_mode=old_mode
-          	sun.shadow_enabled=false
-          	await sample("no_shadows_diagnostic")
-          	sun.shadow_enabled=old_enabled
-          	await sample("restored")
-          	print("C7_SHADOW_DONE")
+          	var restored:Dictionary=await sample("restored")
+          	print("C7_SELECTIVE_RESULT ",JSON.stringify({"assemblies":assemblies.size(),"small_candidates":count,"medium_candidates":count2,"small_image_mae":difference(original,strict_img),"medium_image_mae":difference(original,moderate_img),"combined_image_mae":difference(original,combined_img),"restored_draws":restored.draw_calls_mean,"baseline_draws":before.draw_calls_mean,"adapter":RenderingServer.get_video_adapter_name()}))
+          	if count2<=0 or count2<count:fail("candidate coverage");return
+          	if absf(float(restored.draw_calls_mean)-float(before.draw_calls_mean))>maxf(2.0,float(before.draw_calls_mean)*0.02):fail("restoration");return
+          	print("C7_SELECTIVE_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7e/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7e/audit.log
-          grep '^C7_SHADOW_DONE' build/c7-7e/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7f/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7f/audit.log
+          grep '^C7_SELECTIVE_DONE' build/c7-7f/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7e-shadow-evidence
-          path: build/c7-7e
+          name: m8-c7-7f-selective-shadow-evidence
+          path: build/c7-7f
           if-no-files-found: error
           retention-days: 7
