@@ -5,6 +5,8 @@ const Catalog=preload("res://scripts/open_world/terrain/house_kit_catalog.gd")
 const Architecture=preload("res://scripts/open_world/generation/building_architecture.gd")
 static var enabled:bool=true
 static var cache:Dictionary={}
+# The fixed recipe uses immutable mesh resources; reuse the exact assembly.
+static var assembled_cache:Dictionary={}
 static func find_root(parents:Array[int],i:int)->int:
  var r:int=i
  while parents[r]!=r:r=parents[r]
@@ -152,8 +154,12 @@ static func install(model:Node3D,lot:Dictionary)->bool:
  for node in model.get_node("Architecture").find_children("*","MeshInstance3D",true,false):
   if node.mesh==null:continue
   var data:Dictionary=partition(node.mesh,str(node.name),profile)
-  var assembled:ArrayMesh=assemble(data,recipe)
-  if assembled==null:return false
+  var key:Array=[node.mesh,recipe.pieces.duplicate()]
+  var assembled:ArrayMesh=assembled_cache.get(key)
+  if assembled==null:
+   assembled=assemble(data,recipe)
+   if assembled==null:return false
+   assembled_cache[key]=assembled
   for piece in data.pieces:
    totals[piece.family]=int(totals.get(piece.family,0))+1
   triangles+=data.triangles;groups+=1
