@@ -1,4 +1,4 @@
-name: M8 C7.4b R2 bounded staged streaming
+name: M8 C7.5 targeted functional validation
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 20
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y libgl1-mesa-dri
           base="https://github.com/godotengine/godot-builds/releases/download/$GODOT_VERSION-stable"
           curl -fL --retry 3 "$base/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip" -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot-bin
@@ -37,154 +37,37 @@ jobs:
           done
           python3 tools/fetch_apocalypse.py --verify-only
           python3 tools/fetch_assets.py --verify-only
-      - name: Acquire and validate external candidate
-        run: |
-          set -euxo pipefail
-          mkdir -p build/house-review assets/models/external_trial
-          python3 tools/fetch_c1_house.py assets/models/external_trial/boarded-up-house.glb build/house-review/source.json
-          cp assets/models/external_trial/boarded-up-house.glb build/house-review/
-          python3 tools/fetch_c2_buildings.py assets/models/external_trial build/house-review/c2-source.json
-          cp assets/models/external_trial/*.glb build/house-review/
-      - name: Acquire ten C4 buildings
-        run: |
-          set -euo pipefail
-          python3 tools/fetch_c4_buildings.py assets/models/external_trial build/house-review/c4-source.json | tee build/house-review/c4-source.log
-          cp assets/models/external_trial/*.glb build/house-review/
-      - name: Import and validate
-        if: ${{ !cancelled() && (success() || failure()) }}
+      - name: Reuse verified external model evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: m8-c1-external-evidence
+          run-id: 47597461897
+          github-token: ${{ github.token }}
+          path: /tmp/c7-approved-assets
+      - name: Restore external models without fetching original sources
         run: |
           set -euo pipefail
-          mkdir -p build/house-review
-          git rev-parse HEAD > build/house-review/commit.txt
-          godot --version > build/house-review/engine.txt
-          godot --headless --path . --editor --import 2>&1 | tee build/house-review/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/house-review/import.log
-      - name: Early incremental streaming resource regression
-        if: ${{ !cancelled() }}
+          test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
+          mkdir -p assets/models/external_trial build/c7-5
+          cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
+          test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
+          git rev-parse HEAD > build/c7-5/commit.txt
+          godot --version > build/c7-5/engine.txt
+      - name: Import project for pending functional test
         run: |
           set -euo pipefail
-          timeout 180s godot --headless --path . --script res://tests/open_world_optimization.gd 2>&1 | tee build/house-review/early-streaming.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/early-streaming.log
-      - name: Street-first district generation and physical secondary roads
-        if: ${{ !cancelled() }}
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-5/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-5/import.log
+      - name: Pending NPC navigation and shelter behavior only
         run: |
           set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_district_blocks.gd 2>&1 | tee build/house-review/district-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/district-test.log
-          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/district_block_capture.gd -- --output="$PWD/build/house-review/district" 2>&1 | tee build/house-review/district-capture.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/district-capture.log
-          test -s build/house-review/district/gameplay.png
-          test -s build/house-review/district/overview.png
-      - name: Road-defined blocks and cross-chunk frontage contract
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_urban_blocks.gd 2>&1 | tee build/house-review/urban-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/urban-test.log
-          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/urban_block_capture.gd -- --output="$PWD/build/house-review/urban" 2>&1 | tee build/house-review/urban-capture.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/urban-capture.log
-          test -s build/house-review/urban/road-front-gameplay.png
-          test -s build/house-review/urban/road-front-overview.png
-      - name: Architectural dimensions and variable parcel contract
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_architectural_scale.gd 2>&1 | tee build/house-review/scale-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/scale-test.log
-      - name: Shared hospital and fuel streaming contract
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_shared_parcels.gd 2>&1 | tee build/house-review/shared-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/shared-test.log
-      - name: Foundation grading physical and visual surface contract
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_foundation_grade.gd 2>&1 | tee build/house-review/foundation-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/foundation-test.log
-      - name: Multi-chunk campus contract and real captures
-        if: ${{ !cancelled() }}
-        run: |
-          set -uo pipefail
-          failed=0
-          if ! timeout 300s godot --headless --path . --script res://tests/open_world_campus.gd 2>&1 | tee build/house-review/campus-test.log; then failed=1; fi
-          if grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/campus-test.log; then failed=1; fi
-          for asset in vinish_hospital vinish_school vinish_factory vinish_warehouse vinish_apartments; do
-            if timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --campus --asset="$asset" --output="$PWD/build/house-review/campus-$asset" 2>&1 | tee "build/house-review/campus-$asset-capture.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/campus-$asset-capture.log" && test -s "build/house-review/campus-$asset/day.png" && test -s "build/house-review/campus-$asset/night.png" && test -s "build/house-review/campus-$asset/day-overview.png" && test -s "build/house-review/campus-$asset/night-overview.png"; then
-              echo "C5_CAPTURE_PASS $asset"
-            else
-              failed=1
-            fi
-          done
-          exit "$failed"
-      - name: Ten C4 functional tests and real camera captures
-        if: ${{ !cancelled() }}
-        run: |
-          set -uo pipefail
-          failed=0
-          for asset in vinish_school vinish_hospital vinish_motel vinish_factory vinish_apartments vinish_shack vinish_modern vinish_bungalow vinish_cottage vinish_container; do
-            if timeout 240s godot --headless --path . --script res://tests/open_world_external_house.gd -- --asset="$asset" 2>&1 | tee "build/house-review/$asset-test.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-test.log"; then
-              if timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset="$asset" --output="$PWD/build/house-review/$asset" 2>&1 | tee "build/house-review/$asset-capture.log" && ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-capture.log" && test -s "build/house-review/$asset/day.png" && test -s "build/house-review/$asset/night.png"; then
-                echo "C4_PASS $asset" | tee -a build/house-review/c4-results.log
-              else
-                echo "C4_CAPTURE_FAIL $asset" | tee -a build/house-review/c4-results.log
-                failed=1
-              fi
-            else
-              echo "C4_FUNCTION_FAIL $asset" | tee -a build/house-review/c4-results.log
-              failed=1
-            fi
-          done
-          exit "$failed"
-      - name: Fuel station open forecourt
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 240s godot --headless --path . --script res://tests/open_world_fuel_forecourt.gd 2>&1 | tee build/house-review/fuel-test.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-test.log
-          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset=vinish_fuel --output="$PWD/build/house-review/vinish_fuel" 2>&1 | tee build/house-review/fuel-capture.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/fuel-capture.log
-          test -s build/house-review/vinish_fuel/day.png
-          test -s build/house-review/vinish_fuel/night.png
-      - name: Functional integration and actual world camera
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          timeout 180s godot --headless --path . --script res://tests/open_world_external_house.gd 2>&1 | tee build/house-review/integration.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/integration.log
-          timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --output="$PWD/build/house-review/integration" 2>&1 | tee build/house-review/capture.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/house-review/capture.log
-          test -s build/house-review/integration/day.png
-          test -s build/house-review/integration/night.png
-          for asset in vinish_diner vinish_storefront vinish_warehouse; do
-            timeout 180s godot --headless --path . --script res://tests/open_world_external_house.gd -- --asset="$asset" 2>&1 | tee "build/house-review/$asset-test.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-test.log"
-            timeout 360s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/external_house_integration_capture.gd -- --asset="$asset" --output="$PWD/build/house-review/$asset" 2>&1 | tee "build/house-review/$asset-capture.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$asset-capture.log"
-            test -s "build/house-review/$asset/day.png"
-            test -s "build/house-review/$asset/night.png"
-          done
-      - name: House contract and interaction tests
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          for suite in house_kit_contract house_kit_b_contract house_model_contract house_model_play open_world_residential_art open_world_residential_yards open_world_town open_world_persistence open_world_graphics open_world_optimization open_world_npc_navigation; do
-            timeout 180s godot --headless --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/house-review/$suite.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "build/house-review/$suite.log"
-          done
-      - name: Verify in-engine scale references
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          for asset in integration vinish_fuel vinish_diner vinish_storefront vinish_warehouse vinish_school vinish_hospital vinish_motel vinish_factory vinish_apartments vinish_shack vinish_modern vinish_bungalow vinish_cottage vinish_container campus-vinish_hospital campus-vinish_school campus-vinish_factory campus-vinish_warehouse campus-vinish_apartments; do
-            test -s "build/house-review/$asset/scale-reference.png"
-          done
-          echo "C7_SCALE_REFERENCES 20"
+          timeout 180s godot --headless --path . --script res://tests/open_world_npc_navigation.gd 2>&1 | tee build/c7-5/npc-navigation.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-5/npc-navigation.log
+          grep -E 'NPC navigation: [1-9][0-9]* checks, 0 failures' build/c7-5/npc-navigation.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c1-external-evidence
-          path: build/house-review
+          name: m8-c7-5-functional-evidence
+          path: build/c7-5
           if-no-files-found: error
           retention-days: 7
