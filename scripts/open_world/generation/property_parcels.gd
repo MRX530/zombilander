@@ -30,13 +30,28 @@ static func available(rect:Rect2,id:String,tile:Rect2,roads,claims:Dictionary,st
 		if rect.intersects(street.rect):return false
 	return true
 
-static func entry(lot:Dictionary,length:float)->Rect2:
+static func entry(lot:Dictionary,length:float,width:float=1.8)->Rect2:
 	var front:Vector2=lot.facing.normalized()
 	var side:=Vector2(-front.y,front.x)
 	var depth:float=float(lot.get("door_depth",lot.footprint.x*0.5 if absf(front.x)>0.5 else lot.footprint.y*0.5))
-	var size:Vector2=front.abs()*length+side.abs()*1.8
+	var size:Vector2=front.abs()*length+side.abs()*width
 	var center:Vector2=lot.position+front*(depth+length*0.5)
 	return Rect2(center-size*0.5,size)
+
+# A pedestrian approach may meet the public shoulder, but never the asphalt.
+static func pedestrian_clear(rect:Rect2,id:String,tile:Rect2,roads,claims:Dictionary,streets:Array)->bool:
+	if not tile.encloses(rect):return false
+	var p:Vector2=rect.get_center()
+	var d:Vector2=roads.distances_at(p.x,p.y)
+	var h:Vector2=rect.size*0.5
+	if d.x<Roads.HALF_WIDTH+h.x+h.y*0.058 or d.y<Roads.HALF_WIDTH+h.y+h.x*0.058:return false
+	for other in claims:
+		if other==id:continue
+		for part in claims[other]:
+			if rect.intersects(part):return false
+	for street in streets:
+		if rect.intersects(street.rect):return false
+	return true
 
 static func plan(cell:Vector2i,lots:Array,streets:Array,roads)->Dictionary:
 	var tile:=Rect2(Vector2(cell)*Grid.CHUNK_SIZE,Vector2.ONE*Grid.CHUNK_SIZE)
@@ -78,6 +93,14 @@ static func plan(cell:Vector2i,lots:Array,streets:Array,roads)->Dictionary:
 				if available(approach,id,tile,roads,claims,streets):
 					access.append(approach)
 					break
+		if access.is_empty() and lot.facing.length_squared()>0.5:
+			for width in [1.8,1.4,1.2]:
+				if not access.is_empty():break
+				for length in [2.6,2.0,1.5,1.25,1.0]:
+					var approach:Rect2=entry(lot,float(length),float(width))
+					if pedestrian_clear(approach,id,tile,roads,claims,streets):
+						access.append(approach)
+						break
 		var court_ok:bool=not lot.has("court_rect") or chosen.encloses(lot.court_rect)
 		var status:String="allocated" if placed and court_ok and not access.is_empty() else "needs_review"
 		result[id]={"id":id,"owner":lot.cell,"rect":chosen,"access":access,
