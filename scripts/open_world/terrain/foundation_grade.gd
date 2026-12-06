@@ -52,9 +52,9 @@ static func height_for(p:Vector2,base:float,origin:Vector2,targets:Array[Diction
 			# Both sides of a reserved internal seam evaluate the same
 			# world-space function. The entire apron is reserved, so no
 			# local-neighbor or chunk-edge attenuation is necessary.
-			var limit:float=minf(maxf(0.0,roads.distance_at(p.x,p.y)-5.0)*SLOPE,(REACH-distance)*SLOPE)
-			var rise:float=clampf(float(lot.floor_y)-0.015-base,0.0,MAX_LIFT)
-			lift=maxf(lift,minf(rise,limit))
+			var apron_limit:float=minf(maxf(0.0,roads.distance_at(p.x,p.y)-5.0)*SLOPE,(REACH-distance)*SLOPE)
+			var apron_rise:float=clampf(float(lot.floor_y)-0.015-base,0.0,MAX_LIFT)
+			lift=maxf(lift,minf(apron_rise,apron_limit))
 			continue
 		if safe<=0.0:continue
 		var limit:float=minf(safe,(REACH-distance)*SLOPE)
@@ -165,7 +165,7 @@ static func refine(data:Dictionary,field,roads,buildings:Array)->Dictionary:
 	arrays[Mesh.ARRAY_INDEX]=indices
 	data.arrays=arrays
 	data["grade_tiles"]=tiles
-	data["grade_stats"]={"tiles":tiles.size(),"raised_vertices":raised,"max_lift":max_lift,"triangles":indices.size()/3}
+	data["grade_stats"]={"tiles":tiles.size(),"raised_vertices":raised,"max_lift":max_lift,"triangles":int(float(indices.size())/3.0)}
 	return data
 
 static func sample(tiles:Dictionary,origin:Vector2,p:Vector2)->float:

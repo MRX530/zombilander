@@ -138,14 +138,14 @@ static func architecture(house: Node3D,lot: Dictionary) -> void:
 		for side in [-1.0,1.0]:
 			var x: float=side*(size.x*0.5+0.09)
 			for along in [-0.26,0.25]:
-				var z: float=size.z*along
-				box(detail,Vector3(x,1.51,z),Vector3(0.13,1.18,1.62),trim)
-				box(detail,Vector3(x+side*0.075,1.51,z),Vector3(0.04,0.91,1.33),dark)
-				box(detail,Vector3(x+side*0.08,0.98,z),Vector3(0.30,0.13,1.78),concrete)
+				var detail_z: float=size.z*along
+				box(detail,Vector3(x,1.51,detail_z),Vector3(0.13,1.18,1.62),trim)
+				box(detail,Vector3(x+side*0.075,1.51,detail_z),Vector3(0.04,0.91,1.33),dark)
+				box(detail,Vector3(x+side*0.08,0.98,detail_z),Vector3(0.30,0.13,1.78),concrete)
 				for offset in [-0.49,-0.24,0.0,0.24,0.49]:
-					box(detail,Vector3(x+side*0.12,1.51,z+offset),Vector3(0.034,0.91,0.018 if Tropical.enabled(lot.id) else 0.036),iron)
+					box(detail,Vector3(x+side*0.12,1.51,detail_z+offset),Vector3(0.034,0.91,0.018 if Tropical.enabled(lot.id) else 0.036),iron)
 				if style==1:
-					box(detail,Vector3(x+side*0.12,1.51,z-0.48),Vector3(0.05,0.93,0.44),wood)
+					box(detail,Vector3(x+side*0.12,1.51,detail_z-0.48),Vector3(0.05,0.93,0.44),wood)
 			box(detail,Vector3(x,0.39,0),Vector3(0.12,0.68,size.z-0.1),concrete)
 			box(detail,Vector3(x,h-0.14,0),Vector3(0.20,0.14,size.z+0.26),trim)
 		# Wrap the front porch with a deep fascia and soffit (no posts in the path).

@@ -22,7 +22,7 @@ func step(world: WorldModel,humans: Humans,delta: float,camps: Dictionary = {},o
 		world.state.simulation_time = float(tick)
 		if proportional and tick%3==1:
 			var bounds: Rect2i = world.profile.bounds
-			var index: int = tick/3
+			var index: int = int(float(tick)/3.0)
 			var cell: Vector2i = autonomous_cell(bounds,world.world_seed,index)
 			humans.seed_remote(world,cell)
 		if not proportional: remote.tick(world,humans,tick,journal,budget)
@@ -36,7 +36,7 @@ static func autonomous_cell(bounds: Rect2i,seed_value: int,index: int) -> Vector
 	var count: int = bounds.get_area()
 	var offset: int = posmod(hash([seed_value,0x15ab]),count)
 	var slot: int = posmod(index+offset,count)
-	var row: int = slot/bounds.size.x
+	var row: int = int(float(slot)/float(bounds.size.x))
 	var column: int = slot%bounds.size.x
 	if row%2==1: column = bounds.size.x-1-column
 	return bounds.position+Vector2i(column,row)

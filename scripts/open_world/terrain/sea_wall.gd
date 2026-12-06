@@ -36,7 +36,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,bounds: Rect2i,solid: Callable
 		extent[axis*2] = WATER_REACH
 		box(chunk,bay,extent,water)
 	if edge.x!=0 and edge.y!=0:
-		var at := Vector3(0 if edge.x<0 else SPAN,-4.6,0 if edge.y<0 else SPAN)
+		var at := Vector3(0.0 if edge.x<0 else float(SPAN),-4.6,0.0 if edge.y<0 else float(SPAN))
 		at += Vector3(edge.x,0,edge.y)*WATER_REACH*0.5
 		box(chunk,at,Vector3(WATER_REACH,0.2,WATER_REACH),water)
 

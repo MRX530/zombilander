@@ -118,11 +118,11 @@ static func palm_frond(st: SurfaceTool,origin: Vector3,outward: Vector3,length: 
 static func caribbean_tree(st: SurfaceTool,rng: RandomNumberGenerator,kind: String) -> void:
 	var bark := Color("#766c5b")
 	if kind=="caribbean_palm":
-		var trunk := Vector3(0.062,0.76,0.015)
+		var palm_trunk := Vector3(0.062,0.76,0.015)
 		var previous := Vector3.ZERO
 		for i in range(6):
 			var t: float = float(i+1)/6.0
-			var at := Vector3(trunk.x*t*t,trunk.y*t,trunk.z*t*t)
+			var at := Vector3(palm_trunk.x*t*t,palm_trunk.y*t,palm_trunk.z*t*t)
 			branch(st,previous,at,lerpf(0.047,0.024,float(i)/6.0),lerpf(0.047,0.024,t),bark,3.0)
 			previous = at
 		for i in range(16):
@@ -132,7 +132,7 @@ static func caribbean_tree(st: SurfaceTool,rng: RandomNumberGenerator,kind: Stri
 			var lift: float = 0.12+0.065*float(i%3) if i<12 else 0.34
 			var droop: float = 0.18+0.065*float(i%4) if i<12 else 0.055
 			var variant: int = 3 if i in [0,4] else i%3
-			palm_frond(st,trunk,outward,length,lift,droop,rng.randf_range(0.115,0.155),variant,Color.WHITE)
+			palm_frond(st,palm_trunk,outward,length,lift,droop,rng.randf_range(0.115,0.155),variant,Color.WHITE)
 		return
 	var almond: bool = kind=="tree_alt"
 	var trunk := Vector3(0.025,0.59,0.015)

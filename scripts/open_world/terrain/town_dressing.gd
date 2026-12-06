@@ -425,7 +425,7 @@ static func cover_layout(cell: Vector2i,data: Dictionary,field: Heights,roads: R
 	var trees_for_grass: Array[Dictionary] = tree_layout(cell,data,roads,seed_value)
 	for court in ReferenceBlock.layout(cell,data,roads): paved.append(court.rect)
 	for i in range(576):
-		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(i/24)+rng.randf_range(0.15,0.85))*32.0/24.0)
+		var p: Vector2 = origin+Vector2((float(i%24)+rng.randf_range(0.15,0.85))*32.0/24.0,(float(int(float(i)/24.0))+rng.randf_range(0.15,0.85))*32.0/24.0)
 		if roads.distance_at(p.x,p.y)<6.5 or not YardDressing.clear_point(p,cell,data.buildings,[],[],0.8): continue
 		if cell.x==1 and absf(p.x-48.0)<2.1: continue
 		var occupied: bool = false

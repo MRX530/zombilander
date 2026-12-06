@@ -27,9 +27,9 @@ static func material(key: String) -> Material:
 func piece(key: String,at: Vector3,size: Vector3,yaw: float = 0.0,pitch: float = 0.0,roll: float = 0.0) -> void:
 	if part_count>=150: return
 	if not groups.has(key): groups[key] = []
-	var basis: Basis = Basis(Vector3.UP,yaw)*Basis.from_scale(size) if pitch==0.0 else Basis(Vector3.RIGHT,pitch)*Basis.from_scale(size)
-	if roll!=0.0: basis = Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,roll)*Basis.from_scale(size)
-	groups[key].append(Transform3D(basis,at))
+	var part_basis: Basis = Basis(Vector3.UP,yaw)*Basis.from_scale(size) if pitch==0.0 else Basis(Vector3.RIGHT,pitch)*Basis.from_scale(size)
+	if roll!=0.0: part_basis = Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,roll)*Basis.from_scale(size)
+	groups[key].append(Transform3D(part_basis,at))
 	part_count += 1
 
 func opening(x: float,y: float,z: float,w: float,h: float,grille: bool) -> void:

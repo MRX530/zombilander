@@ -89,7 +89,7 @@ func stock_id(humans: Humans,cell: Vector2i,resource: String) -> String:
 	return ""
 
 func neighbor(world: WorldModel,humans: Humans,cell: Vector2i,id: String,now: int,resource: String = "") -> Vector2i:
-	var first: int = posmod(hash([id,now/8]),4)
+	var first: int = posmod(hash([id,int(float(now)/8.0)]),4)
 	for i in range(4):
 		var candidate: Vector2i = cell+DIRECTIONS[(first+i)%4]
 		if world.active.has(candidate) or not world.changed.has(candidate): continue

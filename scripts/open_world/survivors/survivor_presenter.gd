@@ -55,31 +55,31 @@ func sync_visuals(focus: Vector2,delta: float,excluded: Dictionary = {}) -> void
 		if not actors.has(id):
 			if created>=1: continue
 			var variant: int = posmod(hash(id),4)
-			var body: Node3D
+			var fallback_body: Node3D
 			for cached in pool:
 				if int(cached.get_meta("variant",-1))==variant:
-					body = cached
+					fallback_body = cached
 					break
-			if body!=null:
-				pool.erase(body)
-				body.process_mode = Node.PROCESS_MODE_INHERIT
-				body.get_child(0).set_frozen(false)
-				body.show()
+			if fallback_body!=null:
+				pool.erase(fallback_body)
+				fallback_body.process_mode = Node.PROCESS_MODE_INHERIT
+				fallback_body.get_child(0).set_frozen(false)
+				fallback_body.show()
 			else:
 				if pool.size()+actors.size()>=capacity and not pool.is_empty():
 					var expired: Node3D = pool.pop_front()
 					expired.queue_free()
-				body = create_actor(variant)
-			body.position = at
-			var turn := Heading.new()
-			body.set_meta("heading_filter",turn)
-			var initial_yaw: float = turn.reset(actor.facing)
-			body.rotation.y = initial_yaw
-			body.set_meta("target_yaw",initial_yaw)
-			body.set_meta("target_position",at)
-			body.set_meta("last_hp",float(actor.hp))
-			body.get_child(0).reset_actor_pose()
-			actors[id] = body
+				fallback_body = create_actor(variant)
+			fallback_body.position = at
+			var fallback_turn := Heading.new()
+			fallback_body.set_meta("heading_filter",fallback_turn)
+			var initial_yaw: float = fallback_turn.reset(actor.facing)
+			fallback_body.rotation.y = initial_yaw
+			fallback_body.set_meta("target_yaw",initial_yaw)
+			fallback_body.set_meta("target_position",at)
+			fallback_body.set_meta("last_hp",float(actor.hp))
+			fallback_body.get_child(0).reset_actor_pose()
+			actors[id] = fallback_body
 			created += 1
 		var body: Node3D = actors[id]
 		var previous: Vector3 = body.get_meta("target_position",at)

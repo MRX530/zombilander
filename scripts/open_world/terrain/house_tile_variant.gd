@@ -386,19 +386,19 @@ func build_roof(part:int) -> void:
       rod(wood,rafter0,rafter1,.036,Color("#ead2a7"),4)
      # One dislodged tile rests diagonally over its surviving batten.
      if row==2 and k==13:
-      var sample:int=posmod(k*7+row*11+s*3,16)
+      var loose_sample:int=posmod(k*7+row*11+s*3,16)
       var dx:float=pitch*.14
       for j in range(3):
        var f0:float=u0+pitch*.18+j*pitch*.21;var f1:float=f0+pitch*.21
-       var profile:Array=[.026,.078,.038,.026]
-       var va:Vector3=roof_point(p,q,top_l,top_r,t0+.015,f0,profile[j]+.06)
-       var vb:Vector3=roof_point(p,q,top_l,top_r,t0+.015,f1,profile[j+1]+.06)
-       var vc:Vector3=roof_point(p,q,top_l,top_r,t1-.038,f1+dx,profile[j+1]+.008)
-       var vd:Vector3=roof_point(p,q,top_l,top_r,t1-.038,f0+dx,profile[j]+.008)
+       var loose_profile:Array=[.026,.078,.038,.026]
+       var va:Vector3=roof_point(p,q,top_l,top_r,t0+.015,f0,loose_profile[j]+.06)
+       var vb:Vector3=roof_point(p,q,top_l,top_r,t0+.015,f1,loose_profile[j+1]+.06)
+       var vc:Vector3=roof_point(p,q,top_l,top_r,t1-.038,f1+dx,loose_profile[j+1]+.008)
+       var vd:Vector3=roof_point(p,q,top_l,top_r,t1-.038,f0+dx,loose_profile[j]+.008)
        var n0:Vector3=(vc-va).cross(vb-va).normalized()
        if n0.y<0:n0=-n0
-       clay_face(tile,va,vb,vc,vd,n0,Color(.92,.88,.84),float(j)/3,float(j+1)/3,sample);roof_triangles+=2
-       clay_face(tile,va-Vector3.UP*.032,vb-Vector3.UP*.032,vb,va,(p-top_l).normalized(),Color(.75,.69,.62),float(j)/3,float(j+1)/3,sample);roof_triangles+=2
+       clay_face(tile,va,vb,vc,vd,n0,Color(.92,.88,.84),float(j)/3,float(j+1)/3,loose_sample);roof_triangles+=2
+       clay_face(tile,va-Vector3.UP*.032,vb-Vector3.UP*.032,vb,va,(p-top_l).normalized(),Color(.75,.69,.62),float(j)/3,float(j+1)/3,loose_sample);roof_triangles+=2
      # Retain fractured portions at the outer edges of the damage.
      # Each fragment has a cut lip and sits on its original clay course.
      if (row==1 and k==13) or (row==3 and k==14) or (row==4 and k==13):
@@ -607,64 +607,64 @@ func build_yard_fixtures() -> void:
  var soil:=batch("PlanterSoil",plain("planter_earth",Color("#6d5840"),"res://assets/textures/terrain_cc0/ground/albedo.jpg"))
  var metal:=batch("WashHardware",plain("tap_metal",Color("#73776b"),"res://assets/textures/terrain_cc0/metal/albedo.jpg"))
  var interior:=batch("BasinInterior",tile_material("bowl",Color("#7a7868"),3.0,"res://assets/models/house_model/concrete.jpg"))
- var basis:Basis=house.basis.inverse()
+ var inverse_basis:Basis=house.basis.inverse()
  for record in house.get_parent().get_meta("residential_yards",[]):
   if record.site!=SITE:continue
   var center:Vector2=record.rect.get_center()-lot.position
-  var local:Vector3=basis*Vector3(center.x,0,center.y)
+  var local:Vector3=inverse_basis*Vector3(center.x,0,center.y)
   local.y=level(local.x,local.z)
   var size:Vector2=record.rect.size
   if record.kind in ["planter","wash","boundary"]:
-   var projected:Vector2=Vector2(absf(basis.x.x)*size.x+absf(basis.z.x)*size.y,absf(basis.x.z)*size.x+absf(basis.z.z)*size.y)
+   var projected:Vector2=Vector2(absf(inverse_basis.x.x)*size.x+absf(inverse_basis.z.x)*size.y,absf(inverse_basis.x.z)*size.x+absf(inverse_basis.z.z)*size.y)
    court_mat.set_shader_parameter("contact_"+record.kind,Vector4(local.x,local.z,projected.x*.58,projected.y*.58))
   if record.kind=="planter":
-   block(concrete,local+Vector3.UP*.13,Vector3(size.x,.26,size.y),Color.WHITE,basis)
-   block(soil,local+Vector3.UP*.26,Vector3(size.x-.20,.025,size.y-.20),Color.WHITE,basis)
+   block(concrete,local+Vector3.UP*.13,Vector3(size.x,.26,size.y),Color.WHITE,inverse_basis)
+   block(soil,local+Vector3.UP*.26,Vector3(size.x-.20,.025,size.y-.20),Color.WHITE,inverse_basis)
    for side in [-1.0,1.0]:
-    block(concrete,local+basis*Vector3(0,.29,side*(size.y*.5-.055)),Vector3(size.x,.09,.11),Color.WHITE,basis)
-    block(concrete,local+basis*Vector3(side*(size.x*.5-.055),.29,0),Vector3(.11,.09,size.y-.22),Color.WHITE,basis)
+    block(concrete,local+inverse_basis*Vector3(0,.29,side*(size.y*.5-.055)),Vector3(size.x,.09,.11),Color.WHITE,inverse_basis)
+    block(concrete,local+inverse_basis*Vector3(side*(size.x*.5-.055),.29,0),Vector3(.11,.09,size.y-.22),Color.WHITE,inverse_basis)
    var planter:=Node3D.new();planter.name="PlantedGarden";planter.position=local+Vector3.UP*.29;add_child(planter)
    for i in range(4):
-    var anchor:=Node3D.new();anchor.position=basis*Vector3((i-1.5)*.34,0,.09*sin(i*2.0));planter.add_child(anchor)
+    var anchor:=Node3D.new();anchor.position=inverse_basis*Vector3((i-1.5)*.34,0,.09*sin(i*2.0));planter.add_child(anchor)
     Finish.plant(anchor,"banana" if i==1 else ("shrub2" if i==2 else "shrub1"),1.38 if i==1 else .88,float(i)*1.4)
   elif record.kind=="wash":
    for side in [-1.0,1.0]:
-    block(concrete,local+basis*Vector3(side*.40,.285,0),Vector3(.19,.57,.66),Color.WHITE,basis)
-    block(concrete,local+basis*Vector3(side*.40,.048,0),Vector3(.24,.096,.74),Color.WHITE,basis)
-   block(concrete,local+Vector3.UP*.60,Vector3(1.10,.11,.81),Color.WHITE,basis)
+    block(concrete,local+inverse_basis*Vector3(side*.40,.285,0),Vector3(.19,.57,.66),Color.WHITE,inverse_basis)
+    block(concrete,local+inverse_basis*Vector3(side*.40,.048,0),Vector3(.24,.096,.74),Color.WHITE,inverse_basis)
+   block(concrete,local+Vector3.UP*.60,Vector3(1.10,.11,.81),Color.WHITE,inverse_basis)
    for side in [-1.0,1.0]:
-    block(concrete,local+basis*Vector3(side*.48,.724,0),Vector3(.14,.135,.82),Color.WHITE,basis)
-    block(concrete,local+basis*Vector3(0,.724,side*.35),Vector3(.82,.135,.12),Color.WHITE,basis)
-   block(interior,local+basis*Vector3(-.18,.66,0),Vector3(.60,.018,.55),Color.WHITE,basis)
-   block(concrete,local+basis*Vector3(.31,.72,0),Vector3(.25,.07,.56),Color.WHITE,basis)
-   for i in range(5):block(interior,local+basis*Vector3(.31,.759,-.20+i*.10),Vector3(.25,.014,.025),Color.WHITE,basis)
-   var drain:Vector3=local+basis*Vector3(-.24,.675,.03)
+    block(concrete,local+inverse_basis*Vector3(side*.48,.724,0),Vector3(.14,.135,.82),Color.WHITE,inverse_basis)
+    block(concrete,local+inverse_basis*Vector3(0,.724,side*.35),Vector3(.82,.135,.12),Color.WHITE,inverse_basis)
+   block(interior,local+inverse_basis*Vector3(-.18,.66,0),Vector3(.60,.018,.55),Color.WHITE,inverse_basis)
+   block(concrete,local+inverse_basis*Vector3(.31,.72,0),Vector3(.25,.07,.56),Color.WHITE,inverse_basis)
+   for i in range(5):block(interior,local+inverse_basis*Vector3(.31,.759,-.20+i*.10),Vector3(.25,.014,.025),Color.WHITE,inverse_basis)
+   var drain:Vector3=local+inverse_basis*Vector3(-.24,.675,.03)
    rod(metal,drain,drain+Vector3.UP*.016,.035,Color.WHITE,12)
-   var tap:Vector3=local+basis*Vector3(-.24,.80,-.35)
+   var tap:Vector3=local+inverse_basis*Vector3(-.24,.80,-.35)
    rod(metal,tap,tap+Vector3.UP*.18,.025,Color.WHITE,10)
-   rod(metal,tap+Vector3.UP*.18,tap+basis*Vector3(0,.18,.14),.023,Color.WHITE,10)
-   rod(metal,tap+basis*Vector3(0,.18,.14),tap+basis*Vector3(0,.13,.14),.023,Color.WHITE,10)
-   rod(metal,tap+Vector3.UP*.12+basis*Vector3(-.065,0,0),tap+Vector3.UP*.12+basis*Vector3(.065,0,0),.015,Color.WHITE,8)
-   var bucket:=Node3D.new();bucket.name="WashPail";bucket.position=local+basis*Vector3(.16,.015,0);add_child(bucket)
+   rod(metal,tap+Vector3.UP*.18,tap+inverse_basis*Vector3(0,.18,.14),.023,Color.WHITE,10)
+   rod(metal,tap+inverse_basis*Vector3(0,.18,.14),tap+inverse_basis*Vector3(0,.13,.14),.023,Color.WHITE,10)
+   rod(metal,tap+Vector3.UP*.12+inverse_basis*Vector3(-.065,0,0),tap+Vector3.UP*.12+inverse_basis*Vector3(.065,0,0),.015,Color.WHITE,8)
+   var bucket:=Node3D.new();bucket.name="WashPail";bucket.position=local+inverse_basis*Vector3(.16,.015,0);add_child(bucket)
    Finish.vessel(bucket,.15,.24,Color("#77877c"),false)
    # A folded hand towel on the drainboard with actual curved drape.
    var towel:=batch("WashTowel",plain("wash_towel",Color("#7e8c7d"),"res://assets/models/house_model/wall.jpg"))
    for j in range(6):
     var x0:float=.23+j*.043;var x1:float=x0+.043
     var y0:float=.802+.009*sin(j*1.7);var y1:float=.802+.009*sin((j+1)*1.7)
-    var va:Vector3=local+basis*Vector3(x0,y0,.14);var vb:Vector3=local+basis*Vector3(x1,y1,.14)
-    var vc:Vector3=local+basis*Vector3(x1,y1,.40);var vd:Vector3=local+basis*Vector3(x0,y0,.40)
+    var va:Vector3=local+inverse_basis*Vector3(x0,y0,.14);var vb:Vector3=local+inverse_basis*Vector3(x1,y1,.14)
+    var vc:Vector3=local+inverse_basis*Vector3(x1,y1,.40);var vd:Vector3=local+inverse_basis*Vector3(x0,y0,.40)
     quad(towel,va,vb,vc,vd,Vector3.UP,Color.WHITE)
-    quad(towel,vd,vc,local+basis*Vector3(x1,.63+.015*sin(j),.425),local+basis*Vector3(x0,.63+.015*cos(j),.425),basis*Vector3.BACK,Color.WHITE)
+    quad(towel,vd,vc,local+inverse_basis*Vector3(x1,.63+.015*sin(j),.425),local+inverse_basis*Vector3(x0,.63+.015*cos(j),.425),inverse_basis*Vector3.BACK,Color.WHITE)
   elif record.kind=="boundary":
    for i in range(5):
     var x:float=(i-2)*.42
-    block(concrete,local+basis*Vector3(x,.105,0),Vector3(.406,.21,.36),Color.WHITE,basis)
+    block(concrete,local+inverse_basis*Vector3(x,.105,0),Vector3(.406,.21,.36),Color.WHITE,inverse_basis)
     if i!=2:
-     block(concrete,local+basis*Vector3(x,.273,0),Vector3(.40,.125,.35),Color.WHITE,basis)
-     block(concrete,local+basis*Vector3(x,.345,0),Vector3(.415,.026,.38),Color.WHITE,basis)
+     block(concrete,local+inverse_basis*Vector3(x,.273,0),Vector3(.40,.125,.35),Color.WHITE,inverse_basis)
+     block(concrete,local+inverse_basis*Vector3(x,.345,0),Vector3(.415,.026,.38),Color.WHITE,inverse_basis)
    for i in range(4):
-    var q:Vector3=local+basis*Vector3(.08*i-.13,.21,.04*sin(i))
+    var q:Vector3=local+inverse_basis*Vector3(.08*i-.13,.21,.04*sin(i))
     broken_stone(concrete,q,Vector3(.13,.07,.14),Color.WHITE)
 
 func build_yard_domestic() -> void:

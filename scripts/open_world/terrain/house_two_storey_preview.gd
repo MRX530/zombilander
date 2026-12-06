@@ -216,12 +216,12 @@ static func prepare_facade_batches(shell:Node3D)->void:
 		facade.set_meta("c7_facade_prepared",true)
 	set_facade_batching(shell,true)
 
-static func set_facade_batching(shell:Node3D,enabled:bool)->void:
+static func set_facade_batching(shell:Node3D,batching_enabled:bool)->void:
 	for facade in shell.get_children():
 		if not facade.get_meta("c7_facade_prepared",false):continue
 		for part in facade.get_children():
-			if part.get_meta("c7_facade_source",false):part.visible=not enabled
-			elif part.get_meta("c7_facade_batch",false):part.visible=enabled
+			if part.get_meta("c7_facade_source",false):part.visible=not batching_enabled
+			elif part.get_meta("c7_facade_batch",false):part.visible=batching_enabled
 
 static func add_solid(body: StaticBody3D,at: Vector3,size: Vector3) -> void:
 	var shape:=CollisionShape3D.new()

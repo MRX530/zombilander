@@ -430,8 +430,8 @@ func _update_native_weapon_grip() -> void:
 		imported_weapon.transform = Transform3D(grip.basis.orthonormalized()*Basis(Vector3.RIGHT,-PI*0.5),grip.origin)
 		return
 	if skeleton.get_bone_name(hand_index)!=&"Middle1.L": return
-	var basis: Basis = grip.basis.orthonormalized()*Basis(NATIVE_GRIP_ROTATION.normalized())
-	imported_weapon.transform = Transform3D(basis,grip*NATIVE_GRIP_OFFSET)
+	var pose_basis: Basis = grip.basis.orthonormalized()*Basis(NATIVE_GRIP_ROTATION.normalized())
+	imported_weapon.transform = Transform3D(pose_basis,grip*NATIVE_GRIP_OFFSET)
 
 func strike(style: int = 0,windup: float = 0.10,recovery: float = 0.22) -> void:
 	attack_style = style

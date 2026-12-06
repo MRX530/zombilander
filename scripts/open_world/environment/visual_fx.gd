@@ -65,8 +65,8 @@ func shadow_transform(at: Vector3,width: float,terrain) -> Transform3D:
 	var normal: Vector3 = terrain.field.normal_at(world.x,world.y)
 	var right: Vector3 = Vector3.RIGHT.slide(normal).normalized()
 	var back: Vector3 = right.cross(normal).normalized()
-	var basis = Basis(right,normal,back).scaled(Vector3(width,1.0,width*0.78))
-	return Transform3D(basis,Vector3(at.x,height+0.045,at.z))
+	var effect_basis = Basis(right,normal,back).scaled(Vector3(width,1.0,width*0.78))
+	return Transform3D(effect_basis,Vector3(at.x,height+0.045,at.z))
 
 func update_player_contact(player: Node3D,terrain,enabled: bool = true) -> void:
 	player_shadow.multimesh.visible_instance_count = 1 if enabled else 0
@@ -117,11 +117,11 @@ func step(delta: float) -> void:
 		var item: Dictionary = particles[i]
 		var size: float = float(item.size)*clampf(float(item.life)*8.0,0.1,1.0)
 		var stretch: float = 1.8 if item.hit else 1.0
-		var basis: Basis = Basis.from_scale(Vector3(size,size,size*stretch))
+		var effect_basis: Basis = Basis.from_scale(Vector3(size,size,size*stretch))
 		var velocity: Vector3 = item.v
 		if item.hit and velocity.length_squared()>0.01 and absf(velocity.normalized().dot(Vector3.UP))<0.98:
-			basis = Basis.looking_at(velocity.normalized(),Vector3.UP).scaled(Vector3(size,size,size*stretch))
-		impacts.multimesh.set_instance_transform(i,Transform3D(basis,item.p))
+			effect_basis = Basis.looking_at(velocity.normalized(),Vector3.UP).scaled(Vector3(size,size,size*stretch))
+		impacts.multimesh.set_instance_transform(i,Transform3D(effect_basis,item.p))
 		impacts.multimesh.set_instance_color(i,item.color)
 	impacts.multimesh.visible_instance_count = particles.size()
 

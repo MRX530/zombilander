@@ -414,7 +414,7 @@ func _exit_tree() -> void:
 	var view: Viewport = get_viewport()
 	if is_instance_valid(view):
 		view.scaling_3d_scale = previous_scale
-		view.msaa_3d = previous_msaa
+		view.msaa_3d = previous_msaa as Viewport.MSAA
 
 func select_quality(value: int) -> void:
 	if value<0:
@@ -764,8 +764,9 @@ func _physics_process(delta: float) -> void:
 			else: humans.hurt(id,float(world.simulation.human_damage[id]))
 		profile_mark = capture.mark("zombie_ai",profile_mark)
 		global_sim.step(world,humans,dt,survival.refuge.camps)
-		survival.interiors.occupation.step(humans,survival.interiors,dt,"",reserved_on_floors(true))
 		profile_mark = capture.mark("remote_simulation",profile_mark)
+		survival.interiors.occupation.step(humans,survival.interiors,dt,"",reserved_on_floors(true))
+		profile_mark = capture.mark("interior_occupation",profile_mark)
 		var presentation_mark: int = profile_mark
 		human_visuals.sync_visuals(pos,dt,reserved_on_floors(true))
 		presentation_mark = capture.mark("presentation.survivors",presentation_mark)
@@ -846,11 +847,11 @@ func stream_speed_limit(planar: Vector3,delta: float,pos: Vector2) -> float:
 	return minf(clear/reach,clear/maxf(0.001,heading.length()*delta))
 
 func footprint_loaded(at: Vector2,heading: float,size: Vector3) -> bool:
-	var basis = Basis(Vector3.UP,heading)
+	var vehicle_basis = Basis(Vector3.UP,heading)
 	var half: Vector3 = size*0.5
 	for x in [-half.x,half.x]:
 		for z in [-half.z,half.z]:
-			var corner: Vector3 = basis*Vector3(x,0,z)
+			var corner: Vector3 = vehicle_basis*Vector3(x,0,z)
 			var cell := WorldModel.cell_at(at+Vector2(corner.x,corner.z))
 			if world.permits(cell) and not presenter.presented.has(cell): return false
 	return presenter.presented.has(WorldModel.cell_at(at))
@@ -1365,7 +1366,7 @@ func activate_continuous_house() -> void:
 		floor_cache[1] = {"room":continuous_upper,"encounter":continuous_upper_encounter}
 		continuous_stairs.level = 0
 		continuous_stairs.set_view(true,0)
-	var site_data: Dictionary = humans.supplies.active[interior_site]
+	var _site_data: Dictionary = humans.supplies.active[interior_site]
 	# Saved exit reference is only used by legacy persistence; no player relocation.
 	exterior_position = player.position
 	interior_encounter.routes.update(interior)
@@ -1790,16 +1791,16 @@ func refresh_interior_ui(nearby: Dictionary,local_point: Vector2) -> void:
 	elif interior.near_stairs(player.position): status.text += " · U: subir / N: bajar"
 	if not interior.damage.target(interior,local_point,interior_direction(aim),1.25,false).is_empty(): status.text += " · H: empujar"
 	if not interior_encounter.survivors.members.is_empty(): status.text += " · Supervivientes: %d"%interior_encounter.survivors.members.size()
-	var owner: String = occupation_label(interior_site)
-	status.text += " · "+(owner if not owner.is_empty() else "R: reclamar")
+	var ownership_label: String = occupation_label(interior_site)
+	status.text += " · "+(ownership_label if not ownership_label.is_empty() else "R: reclamar")
 	if survival.interiors.occupation.owner(interior_site)=="player": status.text += " · B: reforzar / T: descansar"
 	survival_hud.zone_status.hide()
 
 func occupation_label(site: String) -> String:
-	var owner: String = survival.interiors.occupation.owner(site)
-	if owner.is_empty(): return ""
-	if owner=="player": return "Refugio propio"
-	return str(humans.factions.membership.factions.get(owner,{}).get("name","Facción"))+" · propiedad"
+	var owner_id: String = survival.interiors.occupation.owner(site)
+	if owner_id.is_empty(): return ""
+	if owner_id=="player": return "Refugio propio"
+	return str(humans.factions.membership.factions.get(owner_id,{}).get("name","Facción"))+" · propiedad"
 
 func claim_interior_refuge(pos: Vector2) -> void:
 	if interior_floor!=0 or current_home_has_actors(false) or current_home_has_actors(true):
@@ -1872,9 +1873,9 @@ func resolve_melee(pos: Vector2) -> void:
 		var hit: Dictionary = continuous_vertical_ai.strike(world,q,Vector2(dir.x,dir.z),melee.damage,melee.reach) if continuous_vertical_ai!=null else continuous_portal.encounter.strike(world,continuous_room,Vector2(q.x,q.z),Vector2(dir.x,dir.z),melee.damage,melee.reach)
 		if not hit.is_empty():
 			survival.wear_weapon()
-			var at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+float(hit.get("height",continuous_portal.height_at(hit.position))),hit.position.y))
-			ambience.combat_impact(at,melee.style,bool(hit.killed))
-			visual_fx.burst(at,true,at-player.position,bool(hit.killed))
+			var interior_hit_at: Vector3 = continuous_room.to_global(Vector3(hit.position.x,0.9+float(hit.get("height",continuous_portal.height_at(hit.position))),hit.position.y))
+			ambience.combat_impact(interior_hit_at,melee.style,bool(hit.killed))
+			visual_fx.burst(interior_hit_at,true,interior_hit_at-player.position,bool(hit.killed))
 			return
 	var hit_info: Dictionary = {}
 	var struck: String = ZombieCombat.melee(world.state,pos,melee.direction,zombies.routes.clear_line,melee.damage,hit_info,melee.reach,reserved_on_floors(false))
@@ -1905,7 +1906,7 @@ func update_view(snap: bool = true) -> void:
 	TerrainVisual.update_surface_parameter("wetness",lerpf(Conditions.wetness(int(weather.x)),Conditions.wetness(int(weather.y)),weather.z))
 	hud_clock = 0.0
 	presenter.sync_incidents(global_sim.incidents.records)
-	var cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
+	var _cell: Vector2i = WorldModel.cell_at(presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var site: String = survival.gathering.nearby(humans.supplies,presenter.origin.to_world(Vector2(player.position.x,player.position.z)))
 	var resource: Dictionary = survival.nature.nearby(presenter,presenter.origin.to_world(Vector2(player.position.x,player.position.z)),zombies.routes.clear_line)
 	var natural_visible: bool = not resource.is_empty() and (site=="" or resource.kind=="carcass")

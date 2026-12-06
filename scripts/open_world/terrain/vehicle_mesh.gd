@@ -101,12 +101,12 @@ static func make_body(g: Dictionary,size: Vector3,kind: String) -> void:
 		var f: float = absf(z)/l
 		var half: float = w*(0.98-0.10*pow(f,7))
 		var arch: float = absf(absf(z)-axle)
-		var bottom: float = low
+		var arch_bottom: float = low
 		if arch<radius+0.06:
-			bottom = maxf(low,radius+sqrt(maxf(0.0,pow(radius+0.06,2)-arch*arch)))
+			arch_bottom = maxf(low,radius+sqrt(maxf(0.0,pow(radius+0.06,2)-arch*arch)))
 		var top: float = high-0.10*pow(f,5)
-		bottom = minf(bottom,top-0.16)
-		rings.append(ring(z,half,bottom,top))
+		arch_bottom = minf(arch_bottom,top-0.16)
+		rings.append(ring(z,half,arch_bottom,top))
 	loft(g,"body",rings)
 	# Separate dark chassis under the wheel arches.
 	box(g,"dark",Vector3(0,low+0.04,0),Vector3(w*1.24,0.14,size.z*0.78))

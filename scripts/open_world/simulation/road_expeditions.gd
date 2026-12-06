@@ -28,7 +28,7 @@ func tick(world: World,stock: Sites,now: int,hour: float,journal: Journal) -> vo
 	for kind in GOODS:
 		if not trips.has(kind): depart(kind,world,stock,now,journal)
 
-func remember_sites(world: World,stock: Sites) -> void:
+func remember_sites(_world: World,stock: Sites) -> void:
 	var ids := stock.active.keys()
 	ids.sort()
 	for id in ids:

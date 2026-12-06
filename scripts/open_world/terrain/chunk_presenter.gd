@@ -650,36 +650,36 @@ func prepare_next_pending() -> void:
 func advance_stage() -> bool:
 	if staged.is_empty():
 		if queue.pending.is_empty(): return false
-		var cell: Vector2i = queue.pending[0]
-		if presented.has(cell):
+		var priority_cell: Vector2i = queue.pending[0]
+		if presented.has(priority_cell):
 			queue.pending.pop_front()
 			return true
-		if cache.entries.has(cell):
-			present_cell(cell,world.active[cell])
+		if cache.entries.has(priority_cell):
+			present_cell(priority_cell,world.active[priority_cell])
 			queue.pending.pop_front()
 			queue.last_built += 1
 			return true
-		var prepared: Dictionary = prediction.take(cell)
+		var prepared: Dictionary = prediction.take(priority_cell)
 		if prepared.is_empty():
-			prediction.request(world.world_seed,cell,world.profile)
+			prediction.request(world.world_seed,priority_cell,world.profile)
 			if prediction.worker!=null: return false
 			# Thread unavailable: preserve playability with a synchronous fallback.
-			prepared = Prediction.prepare(world.world_seed,cell,world.profile)
-		var chunk = TerrainChunk.new()
-		chunk.name = "Chunk_%d_%d" % [cell.x,cell.y]
-		chunk.hide()
-		add_child(chunk)
-		chunk.setup(prepared.mesh)
-		chunk.position = origin.chunk_local(cell)
-		if world.profile!=null: SeaWall.decorate(chunk,cell,world.profile.bounds,add_solid)
-		prepared.trees=adjusted_records(chunk,prepared.trees)
-		prepared.props=adjusted_records(chunk,prepared.props)
-		chunk.set_meta("trees",prepared.trees)
-		chunk.set_meta("roadside_props",prepared.props)
-		var streets:Array=world.active[cell].get("secondary_streets",[])
-		UrbanAccess.add(chunk,cell,world.active[cell].buildings,field)
-		UrbanAccess.add_streets(chunk,cell,streets,field)
-		staged = {"cell":cell,"node":chunk,"data":prepared,"buildings":world.active[cell].buildings,"phase":0,"index":0}
+			prepared = Prediction.prepare(world.world_seed,priority_cell,world.profile)
+		var priority_chunk = TerrainChunk.new()
+		priority_chunk.name = "Chunk_%d_%d" % [priority_cell.x,priority_cell.y]
+		priority_chunk.hide()
+		add_child(priority_chunk)
+		priority_chunk.setup(prepared.mesh)
+		priority_chunk.position = origin.chunk_local(priority_cell)
+		if world.profile!=null: SeaWall.decorate(priority_chunk,priority_cell,world.profile.bounds,add_solid)
+		prepared.trees=adjusted_records(priority_chunk,prepared.trees)
+		prepared.props=adjusted_records(priority_chunk,prepared.props)
+		priority_chunk.set_meta("trees",prepared.trees)
+		priority_chunk.set_meta("roadside_props",prepared.props)
+		var streets:Array=world.active[priority_cell].get("secondary_streets",[])
+		UrbanAccess.add(priority_chunk,priority_cell,world.active[priority_cell].buildings,field)
+		UrbanAccess.add_streets(priority_chunk,priority_cell,streets,field)
+		staged = {"cell":priority_cell,"node":priority_chunk,"data":prepared,"buildings":world.active[priority_cell].buildings,"phase":0,"index":0}
 		return true
 	var chunk: Node3D = staged.node
 	var cell: Vector2i = staged.cell

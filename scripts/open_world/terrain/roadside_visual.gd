@@ -84,12 +84,12 @@ func setup(cell: Vector2i,data: Dictionary) -> void:
 		body.add_child(collision)
 		add_child(body)
 
-static func alternate(name: String) -> PackedScene:
-	if alternate_scenes.has(name): return alternate_scenes[name] as PackedScene
-	var path: String = CAR_ROOT+name+".glb"
+static func alternate(model_name: String) -> PackedScene:
+	if alternate_scenes.has(model_name): return alternate_scenes[model_name] as PackedScene
+	var path: String = CAR_ROOT+model_name+".glb"
 	if not ResourceLoader.exists(path): return null
 	var packed = load(path) as PackedScene
-	if packed!=null: alternate_scenes[name] = packed
+	if packed!=null: alternate_scenes[model_name] = packed
 	return packed
 
 func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = false) -> void:
@@ -180,8 +180,8 @@ func make_vehicle(kind: String,size: Vector3,variant: int = 0,parked: bool = fal
 ## Detached parts stay at the edge of the existing parked car envelope.
 ## They are cosmetic and disappear with near LOD, no new collision bodies.
 func add_wreck_detail(size: Vector3,variant: int) -> void:
-	var name: String = "debris-bumper" if variant==2 else "debris-door"
-	var packed: PackedScene = alternate(name)
+	var debris_name: String = "debris-bumper" if variant==2 else "debris-door"
+	var packed: PackedScene = alternate(debris_name)
 	if packed==null: return
 	var pivot = Node3D.new()
 	pivot.position = Vector3(size.x*0.30,0.05,size.z*0.47)

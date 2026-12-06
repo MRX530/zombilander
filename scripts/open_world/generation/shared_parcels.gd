@@ -24,7 +24,7 @@ static func plan(layout,anchor:Vector2i)->Dictionary:
 	if posmod(hash([layout.world_seed,anchor,0xc501]),3)!=0:return {}
 	# Hash parity on odd-coordinate anchors is not a reliable type split.
 	# Alternate macro-grid coordinates; try the other type if no site fits.
-	var macro:Vector2i=(anchor-Vector2i.ONE)/4
+	var macro:Vector2i=Vector2i(Vector2(anchor-Vector2i.ONE)/4.0)
 	var id:String=TYPES[posmod(macro.x+macro.y,2)]
 	var chosen:Dictionary=plan_type(layout,anchor,id)
 	if chosen.is_empty():chosen=plan_type(layout,anchor,TYPES[1-posmod(macro.x+macro.y,2)])

@@ -256,7 +256,7 @@ static func build(parent:Node3D,lot:Dictionary)->void:
   # Localized exposed masonry at the plinth and a physically raised service pipe.
   # Irregular stepped masonry loss, exposed seams and a drain pipe.
   for i in range(12):
-   var row:int=i/4
+   var row:int=int(float(i)/4.0)
    var col:int=i%4
    var x:float=w*.5-.92+float(col)*.15+float(row%2)*.04
    if row==2 and col>1:continue
@@ -285,7 +285,7 @@ static func build(parent:Node3D,lot:Dictionary)->void:
 
 ## Three urban upper-storey roof/facade schemes, all using one metric layout.
 ## Geometry is in canonical entrance space before the normal lot orientation.
-static func build_urban_upper(shell:Node3D,lot:Dictionary,yaw:Basis,w:float,d:float,wall:Material,trim:Material,wood:Material,iron:Material,dark:Material,concrete:Material)->void:
+static func build_urban_upper(shell:Node3D,lot:Dictionary,yaw:Basis,w:float,d:float,_wall:Material,trim:Material,wood:Material,iron:Material,dark:Material,concrete:Material)->void:
  var upper:=Node3D.new()
  upper.name="RegionalUpperShell"
  shell.add_child(upper)

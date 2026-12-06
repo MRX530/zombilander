@@ -207,8 +207,8 @@ static func dress(house: Node3D,lot: Dictionary) -> void:
 	if index==0:
 		roof_surface(house,size,h)
 	elif index==1:
-		var reference: Node3D=house.get_node("ReferenceArchitecture")
-		for batch in reference.get_children():
+		var reference_value: Node3D=house.get_node("ReferenceArchitecture")
+		for batch in reference_value.get_children():
 			for transform in batch.get_meta("scene15_transforms",[]):
 				if transform.basis.x.length()>size.x and absf(transform.origin.y-(h+0.12))<0.001:
 					batch.material_override=concrete_roof()

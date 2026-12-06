@@ -249,11 +249,11 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 		return waypoint(p,goal,actor)
 	var entry: Dictionary = route_cache.get(id,{})
 	if not entry.is_empty():
-		var path: Array = entry.path
+		var cached_path: Array = entry.path
 		# A failed local graph should not be rebuilt each time a moving target
 		# drifts slightly. Allow an immediate direct route or a materially new
 		# start/goal, while retaining the existing short retry interval.
-		if path.is_empty() and int(entry.revision)==revision and route_clock<int(entry.retry) and goal.distance_squared_to(entry.goal)<=4.0 and p.distance_squared_to(entry.get("start",p))<=4.0:
+		if cached_path.is_empty() and int(entry.revision)==revision and route_clock<int(entry.retry) and goal.distance_squared_to(entry.goal)<=4.0 and p.distance_squared_to(entry.get("start",p))<=4.0:
 			entry.last = route_clock
 			if clear_line(p,goal):
 				route_cache.erase(id)
@@ -262,29 +262,29 @@ func advanced_waypoint(p: Vector2,goal: Vector2,actor: Dictionary,route_id: Stri
 			return waypoint(p,goal,actor)
 		if int(entry.revision)==revision and goal.distance_squared_to(entry.goal)<=0.64:
 			entry.last = route_clock
-			if not path.is_empty() and goal!=entry.goal:
-				var tail: Vector2 = path[-2] if path.size()>1 else p
+			if not cached_path.is_empty() and goal!=entry.goal:
+				var tail: Vector2 = cached_path[-2] if cached_path.size()>1 else p
 				if clear_line(tail,goal):
-					path[-1] = goal
+					cached_path[-1] = goal
 					entry.goal = goal
-			while not path.is_empty() and p.distance_squared_to(path[0])<=0.0256: path.pop_front()
-			if not path.is_empty() and clear_line(p,path[0]):
+			while not cached_path.is_empty() and p.distance_squared_to(cached_path[0])<=0.0256: cached_path.pop_front()
+			if not cached_path.is_empty() and clear_line(p,cached_path[0]):
 				route_hits += 1
-				return path[0]
-			if path.is_empty() and clear_line(p,goal): return goal
-			if path.is_empty() and route_clock<int(entry.retry):
+				return cached_path[0]
+			if cached_path.is_empty() and clear_line(p,goal): return goal
+			if cached_path.is_empty() and route_clock<int(entry.retry):
 				return waypoint(p,goal,actor)
 		# Reuse the verified prefix when only the target moved. Validate the
 		# replacement final segment; a blocked tail still needs a new route.
-		if not path.is_empty() and int(entry.revision)==revision and goal.distance_squared_to(entry.goal)>0.64:
+		if not cached_path.is_empty() and int(entry.revision)==revision and goal.distance_squared_to(entry.goal)>0.64:
 			moving_goals += 1
-			var tail: Vector2 = path[-2] if path.size()>1 else p
-			if clear_line(tail,goal) and clear_line(p,path[0]):
-				path[-1] = goal
+			var tail: Vector2 = cached_path[-2] if cached_path.size()>1 else p
+			if clear_line(tail,goal) and clear_line(p,cached_path[0]):
+				cached_path[-1] = goal
 				entry.goal = goal
 				entry.last = route_clock
 				route_hits += 1
-				return path[0]
+				return cached_path[0]
 		route_cache.erase(id)
 	if clear_line(p,goal): return goal
 	if planning_budget<=0: return waypoint(p,goal,actor)

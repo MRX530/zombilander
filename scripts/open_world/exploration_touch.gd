@@ -191,5 +191,5 @@ func icon_button(rect: Rect2,texture: Texture2D,pressed: bool,available: bool) -
 	var tint = Color(0.34,0.48,0.30,0.88) if pressed else Color(0.05,0.08,0.07,0.68)
 	draw_circle(center,r,tint)
 	draw_arc(center,r,0,TAU,48,Color(0.86,0.89,0.80,0.65 if available else 0.22),1.5,true)
-	var size: Vector2 = Vector2.ONE*r*1.30
-	draw_texture_rect(texture,Rect2(center-size*0.5,size),false,Color(1,1,1,1.0 if available else 0.32))
+	var icon_size: Vector2 = Vector2.ONE*r*1.30
+	draw_texture_rect(texture,Rect2(center-icon_size*0.5,icon_size),false,Color(1,1,1,1.0 if available else 0.32))

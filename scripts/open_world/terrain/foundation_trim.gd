@@ -25,7 +25,7 @@ static func trim_arrays(arrays:Array,id:String)->Dictionary:
 	var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
 	if indices.is_empty():
 		for i in range(vertices.size()):indices.append(i)
-	var count:int=indices.size()/3
+	var count:int=int(float(indices.size())/3.0)
 	var parents:=PackedInt32Array()
 	parents.resize(count)
 	for i in range(count):parents[i]=i

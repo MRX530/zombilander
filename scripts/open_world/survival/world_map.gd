@@ -33,8 +33,8 @@ func _draw() -> void:
 	for x in range(bounds.position.x,bounds.end.x):
 		for y in range(bounds.position.y,bounds.end.y):
 			var at := Vector2(x,y)
-			var zone := world.profile.zone_index((at+Vector2(0.5,0.5))*Grid.CHUNK_SIZE)
-			var tint: Color = world.profile.zones[zone].tint if world.discovered.has(zone) else Color("#273631")
+			var map_zone := world.profile.zone_index((at+Vector2(0.5,0.5))*Grid.CHUNK_SIZE)
+			var tint: Color = world.profile.zones[map_zone].tint if world.discovered.has(map_zone) else Color("#273631")
 			draw_rect(Rect2(coordinates(at*Grid.CHUNK_SIZE,area),tile+Vector2(0.3,0.3)),tint)
 	draw_rect(area,Color("#b2b199"),false,2)
 	for at in refuges: draw_circle(coordinates(at,area),4,Color("#a9f0b1"))

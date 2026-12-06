@@ -84,7 +84,7 @@ func targets() -> Array[Dictionary]:
 		result.append({"id":id,"position":animals[id].position})
 	return result
 
-func step(delta: float,world,terrain,routes,focus: Vector2,ambience,humans: Dictionary = {},hour: float = 12.0) -> void:
+func step(delta: float,world,terrain,routes,focus: Vector2,_ambience,humans: Dictionary = {},hour: float = 12.0) -> void:
 	sync(terrain,routes)
 	debt += delta
 	if debt<INTERVAL: return
@@ -183,23 +183,23 @@ func prepare_visuals(focus: Vector2,terrain) -> void:
 		if a.position.distance_squared_to(focus)<=400.0:
 			if not visuals.has(id):
 				if created>=2: continue
-				var node: Node3D
+				var animal_node: Node3D
 				for cached in pool:
 					if cached.kind==a.kind:
-						node = cached
+						animal_node = cached
 						break
-				if node!=null:
-					pool.erase(node)
-					node.process_mode = Node.PROCESS_MODE_INHERIT
-					node.show()
+				if animal_node!=null:
+					pool.erase(animal_node)
+					animal_node.process_mode = Node.PROCESS_MODE_INHERIT
+					animal_node.show()
 				else:
 					if pool.size()+visuals.size()>=LIMIT and not pool.is_empty():
 						var expired: Node3D = pool.pop_front()
 						expired.queue_free()
-					node = Visual.new()
-					add_child(node)
-					node.setup(a.kind)
-				visuals[id] = node
+					animal_node = Visual.new()
+					add_child(animal_node)
+					animal_node.setup(a.kind)
+				visuals[id] = animal_node
 				created += 1
 			var node: Node3D = visuals[id]
 			var local: Vector2 = terrain.origin.to_local(a.position)

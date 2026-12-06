@@ -66,9 +66,9 @@ static func layout(cell: Vector2i,data: Dictionary,roads,seed_value: int,trees: 
 			for depth in [2.1,3.9,5.5]:
 				for lateral in [0.0,-0.33,0.33]:
 					candidates.append(lot.position-front*(size.z*0.5+float(depth))+side*size.x*float(lateral))
-			for sign in [sign_value,-sign_value]:
+			for side_sign in [sign_value,-sign_value]:
 				for along in [-0.30,0.24,-0.05,0.42]:
-					candidates.append(lot.position+side*float(sign)*(size.x*0.5+1.85)+front*size.z*float(along))
+					candidates.append(lot.position+side*float(side_sign)*(size.x*0.5+1.85)+front*size.z*float(along))
 			# Compact fallback positions inside the actual reserved margin.
 			var property:Dictionary=data.get("parcel_plan",{}).get(lot.id,{})
 			if not property.is_empty():
@@ -233,12 +233,12 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,t
 			# Low masonry sides, inset soil, varied vegetation, no infinite food.
 			part(groups,"box",c+Vector3.UP*0.12,Vector3(rect.size.x,0.24,rect.size.y),concrete)
 			part(groups,"box",c+Vector3.UP*0.25,Vector3(rect.size.x-0.18,0.08,rect.size.y-0.18),soil)
-			for sign in [-1.0,1.0]:
-				part(groups,"box",c+Vector3(0,0.285,sign*(rect.size.y*0.5-0.075)),Vector3(rect.size.x,0.10,0.15),concrete.lightened(0.12))
-				part(groups,"box",c+Vector3(sign*(rect.size.x*0.5-0.075),0.285,0),Vector3(0.15,0.10,rect.size.y-0.30),concrete.lightened(0.12))
+			for side_sign in [-1.0,1.0]:
+				part(groups,"box",c+Vector3(0,0.285,side_sign*(rect.size.y*0.5-0.075)),Vector3(rect.size.x,0.10,0.15),concrete.lightened(0.12))
+				part(groups,"box",c+Vector3(side_sign*(rect.size.x*0.5-0.075),0.285,0),Vector3(0.15,0.10,rect.size.y-0.30),concrete.lightened(0.12))
 			for i in range(6):
 				if record.site=="building:-1:0:0" and field.world_seed==194 and load("res://scripts/open_world/terrain/house_tile_variant.gd").enabled:continue
-				var at := c+Vector3((float(i%3)-1.0)*0.46,0.29,(float(i/3)-0.5)*0.42)
+				var at := c+Vector3((float(i%3)-1.0)*0.46,0.29,(float(int(float(i)/3.0))-0.5)*0.42)
 				var tone: Color = [Color("#536c38"),Color("#77894b"),Color("#465f38")][i%3]
 				if worn: tone = tone.lerp(Color("#8c8153"),0.38)
 				part(groups,"leaf",at,Vector3.ONE*(0.48+0.09*float(i%3)),tone,float(i)*2.1)
@@ -255,8 +255,8 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,t
 			# A domestic repair story: discoloured bowl, old towel and steel faucet.
 			var plaster:=Color("#9b9785")
 			var dark:=Color("#6d6e62")
-			for sign in [-1.0,1.0]:
-				part(groups,"box",c+Vector3(sign*.40,.30,0),Vector3(.21,.60,.71),concrete)
+			for side_sign in [-1.0,1.0]:
+				part(groups,"box",c+Vector3(side_sign*.40,.30,0),Vector3(.21,.60,.71),concrete)
 			part(groups,"box",c+Vector3.UP*.63,Vector3(1.10,.15,.82),dark)
 			for side in [-1.0,1.0]:
 				part(groups,"box",c+Vector3(side*.49,.745,0),Vector3(.12,.15,.84),plaster)
@@ -271,7 +271,7 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads,t
 			part(groups,"box",c+Vector3(.41,.73,.421),Vector3(.26,.22,.025),Color("#6d827a"),.04)
 			height=.82
 		elif record.kind=="wash":
-			for sign in [-1.0,1.0]: part(groups,"box",c+Vector3(sign*0.41,0.35,0),Vector3(0.23,0.70,0.76),concrete)
+			for side_sign in [-1.0,1.0]: part(groups,"box",c+Vector3(side_sign*0.41,0.35,0),Vector3(0.23,0.70,0.76),concrete)
 			part(groups,"box",c+Vector3.UP*0.72,Vector3(1.12,0.15,0.86),concrete.lightened(0.18))
 			part(groups,"box",c+Vector3.UP*0.805,Vector3(0.73,0.025,0.51),Color("#655f52"))
 			part(groups,"drum",c+Vector3(0.0,0.88,-0.31),Vector3(0.055,0.16,0.055),Color("#5a625f"))

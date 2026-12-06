@@ -52,9 +52,9 @@ func step_response(delta: float) -> void:
 	if falling:
 		fall_clock += delta
 		if fallback_fall:
-			var t: float = smoothstep(0.0,0.65,fall_clock)
-			visual.rotation = fall_start.lerp(Vector3(-PI*0.49,fall_start.y,0),t)
-			visual.position.y = 0.10*t
+			var animation_t: float = smoothstep(0.0,0.65,fall_clock)
+			visual.rotation = fall_start.lerp(Vector3(-PI*0.49,fall_start.y,0),animation_t)
+			visual.position.y = 0.10*animation_t
 		return
 	recoil_clock = maxf(0.0,recoil_clock-delta)
 	var t: float = recoil_clock/RECOIL_TIME

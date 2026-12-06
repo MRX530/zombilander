@@ -400,7 +400,7 @@ func try_external_commercial(lots:Array[Dictionary],origin:Vector2,cell:Vector2i
 			var open_fuel:bool=asset_id=="vinish_fuel"
 			if high-low>(0.45 if open_fuel else (0.85 if large_plot else 0.45)): continue
 			var site_slot:int=int(item.get("slot",10 if open_fuel else 9))
-			var floor:float=low-0.02 if open_fuel else high+0.10
-			lots.append({"id":"building:%d:%d:%d" % [cell.x,cell.y,site_slot],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":floor,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":15 if ExternalCatalog.C4_IDS.has(asset_id) else 14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
+			var site_floor:float=low-0.02 if open_fuel else high+0.10
+			lots.append({"id":"building:%d:%d:%d" % [cell.x,cell.y,site_slot],"cell":cell,"kind":item.kind,"position":p,"footprint":footprint,"floor_y":site_floor,"foundation_y":low-0.45,"height":float(item.size.y)*float(factor),"facing":front,"variant":0,"architecture_revision":15 if ExternalCatalog.C4_IDS.has(asset_id) else 14,"external_asset":asset_id,"external_scale":float(factor),"loot_level":zone.loot,"zone_id":zone.id,"settlement_priority":zone.settlement_priority,"faction_presence":zone.factions})
 			return true
 	return false

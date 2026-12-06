@@ -40,7 +40,7 @@ func receive(actor: Dictionary,active: Dictionary,index,diplomacy,line: Callable
 	if not best.is_empty(): received += 1
 	return best
 
-func patient(actor: Dictionary,active: Dictionary,index,diplomacy) -> Dictionary:
+func patient(actor: Dictionary,active: Dictionary,index,_diplomacy) -> Dictionary:
 	if actor.hp<40.0 or actor.fatigue>=85.0: return {}
 	var p: Vector2 = actor.position
 	var best: Dictionary = {}

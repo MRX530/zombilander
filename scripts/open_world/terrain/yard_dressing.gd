@@ -50,7 +50,7 @@ static func clear_point(p: Vector2,cell: Vector2i,buildings: Array,trees: Array,
 		if prop.rect.grow(margin).has_point(p): return false
 	return true
 
-func describe(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees: Array,props: Array) -> void:
+func describe(cell: Vector2i,seed_value: int,_field,roads,buildings: Array,trees: Array,props: Array) -> void:
 	records.clear()
 	marks.clear()
 	var rng = RandomNumberGenerator.new()
@@ -71,7 +71,7 @@ func describe(cell: Vector2i,seed_value: int,field,roads,buildings: Array,trees:
 		# A small cluster at one side of each property, not in its doorway.
 		for i in range(4):
 			if records.size()>=MAX_ACCENTS: break
-			var p: Vector2 = building.position+front*(depth+0.85+float(i%2)*0.56)+side*sign_value*(width+0.62+float(i/2)*0.55)
+			var p: Vector2 = building.position+front*(depth+0.85+float(i%2)*0.56)+side*sign_value*(width+0.62+float(int(float(i)/2.0))*0.55)
 			if roads.reserved(p.x,p.y,0.2) or not clear_point(p,cell,buildings,trees,props,0.45): continue
 			var kind: String = ["cinder","trash","crate","pallet"][i] if building.kind=="house" else ["pallet","crate","trash","cinder"][i]
 			if history=="ransacked": kind = ["crate","trash","cinder","trash"][i]
@@ -229,7 +229,7 @@ func court_clear(rect:Rect2,roads,trees:Array,props:Array)->bool:
 		if rect.intersects(prop.rect.grow(.15)):return false
 	return true
 
-func build_residential_courts(cell:Vector2i,origin:Vector2,field,roads,buildings:Array,trees:Array,props:Array)->void:
+func build_residential_courts(_cell:Vector2i,origin:Vector2,field,roads,buildings:Array,trees:Array,props:Array)->void:
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var edges:=SurfaceTool.new()
@@ -240,8 +240,8 @@ func build_residential_courts(cell:Vector2i,origin:Vector2,field,roads,buildings
 		if lot.kind!="house" or lot.get("scale_v3",false) or not lot.has("court_rect"):continue
 		var rect:Rect2=lot.court_rect
 		if not court_clear(rect,roads,trees,props):continue
-		var seed:int=posmod(hash(lot.id),4)
-		var tint:Color=[Color("#a69c85"),Color("#96978d"),Color("#a49a84"),Color("#8c8b7d")][seed]
+		var tint_index:int=posmod(hash(lot.id),4)
+		var tint:Color=[Color("#a69c85"),Color("#96978d"),Color("#a49a84"),Color("#8c8b7d")][tint_index]
 		court_surface(st,rect,origin,field,tint)
 		# Expansion joints and chipped borders are physically layered but only a
 		# few centimetres high, so the courtyard does not alter navigation.

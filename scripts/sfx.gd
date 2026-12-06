@@ -45,8 +45,8 @@ func _ready() -> void:
 	drone = loop_voice(make_ambience(2),-60.0)
 
 func make_sound(duration: float, start_hz: float, end_hz: float, noise_amount: float) -> AudioStreamWAV:
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 135
+	var local_rng = RandomNumberGenerator.new()
+	local_rng.seed = 135
 	var count = int(duration*RATE)
 	var data = PackedByteArray()
 	data.resize(count*2)
@@ -55,7 +55,7 @@ func make_sound(duration: float, start_hz: float, end_hz: float, noise_amount: f
 		var t = float(i)/float(count)
 		phase_angle += TAU*lerpf(start_hz,end_hz,t)/RATE
 		var envelope = minf(1.0,t*20.0)*pow(1.0-t,2.0)
-		var sample = (sin(phase_angle)*(1.0-noise_amount)+rng.randf_range(-1.0,1.0)*noise_amount)*envelope
+		var sample = (sin(phase_angle)*(1.0-noise_amount)+local_rng.randf_range(-1.0,1.0)*noise_amount)*envelope
 		data.encode_s16(i*2,int(clampf(sample,-1.0,1.0)*26000.0))
 	var stream = AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS

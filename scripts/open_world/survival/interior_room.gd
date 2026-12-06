@@ -66,9 +66,9 @@ func setup(at: Vector3,kind: String,site: String = "",seed_value: int = 194,over
 	floor_tint = Variation.tint(floor_tint,variation.palette)
 	walls = Variation.tint(walls,variation.palette)
 	room_width = width
-	var floor = box(Vector3(0,-0.15,0),Vector3(width,0.3,8),floor_tint,true)
+	var floor_mesh = box(Vector3(0,-0.15,0),Vector3(width,0.3,8),floor_tint,true)
 	var floor_material = Photo.architecture("wood_planks" if house else "plaster_worn",floor_tint.lightened(0.18),2.5)
-	if floor_material!=null: floor.material_override = floor_material
+	if floor_material!=null: floor_mesh.material_override = floor_material
 	var back_side = box(Vector3(-width*0.5,0.75,0),Vector3(0.18,1.5,8),walls,true)
 	var wall_material = Photo.architecture("plaster_worn",walls.lightened(0.12),2.0)
 	if wall_material!=null: back_side.material_override = wall_material

@@ -25,7 +25,7 @@ static func source_indices(arr:Array)->PackedInt32Array:
  return indices
 static func classify(name_value:String,bounds:AABB,profile:Dictionary)->String:
  var p:Vector3=bounds.get_center()
- var end:Vector3=bounds.end
+ var _end:Vector3=bounds.end
  var half_w:float=profile.width*.5
  var half_d:float=profile.depth*.5
  var h:float=profile.wall_height
@@ -109,7 +109,7 @@ static func partition(mesh:Mesh,name_value:String,profile:Dictionary)->Dictionar
    var data={"family":family,"mesh":piece,"origin":Vector3.ZERO,"aabb":piece.get_aabb(),"slots":slots,"vertex_map":mapping,"indices":local_indices,"surface":s,"source_name":name_value}
    parts.append(data);all_pieces.append(data)
   surfaces.append({"source":source,"indices":indices,"parts":parts,"material":mesh.surface_get_material(s),"format":mesh.surface_get_format(s)})
-  total+=int(indices.size()/3)
+  total+=int(float(indices.size())/3.0)
  var result={"surfaces":surfaces,"pieces":all_pieces,"triangles":total}
  cache[mesh]=result
  return result

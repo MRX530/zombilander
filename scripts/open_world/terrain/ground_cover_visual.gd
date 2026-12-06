@@ -133,8 +133,8 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 				mm.set_instance_custom_data(i,Color((float(record.get("species",0))+0.5)/3.0,float(record.get("variation",fposmod(float(record.angle),1.0))),0.0,1.0))
 			if banana_batch: size *= 0.88
 			var pos := Vector3(local.x,float(record.ground)-(0.015 if kind=="grass" else 0.08),local.y)
-			var basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
-			mm.set_instance_transform(i,Transform3D(basis,pos))
+			var cover_basis: Basis = Basis(Vector3.UP,float(record.angle))*Basis.from_scale(size)
+			mm.set_instance_transform(i,Transform3D(cover_basis,pos))
 			mm.set_instance_color(i,Color.WHITE.lerp(record.color,0.16 if kind=="grass" else 0.16) if kind!="flowers" else record.color)
 		var batch = MultiMeshInstance3D.new()
 		batch.name = kind.capitalize()
@@ -155,8 +155,8 @@ func setup(cell: Vector2i,layout: Dictionary) -> void:
 		var scale_value: float = clampf(float(record.scale),0.75,1.25)
 		var normal: Vector3 = record.get("litter_normal",Vector3.UP)
 		var align := Basis(Quaternion(Vector3.UP,normal))
-		var basis: Basis = align*Basis(Vector3.UP,float(record.angle))*Basis.from_scale(Vector3.ONE*scale_value)
-		litter.set_instance_transform(i,Transform3D(basis,Vector3(local.x,float(record.ground)-0.014,local.y)))
+		var cover_basis: Basis = align*Basis(Vector3.UP,float(record.angle))*Basis.from_scale(Vector3.ONE*scale_value)
+		litter.set_instance_transform(i,Transform3D(cover_basis,Vector3(local.x,float(record.ground)-0.014,local.y)))
 	var litter_batch = MultiMeshInstance3D.new()
 	litter_batch.name = "GroundLitter"
 	litter_batch.multimesh = litter

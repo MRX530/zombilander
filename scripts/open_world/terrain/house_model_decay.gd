@@ -52,17 +52,17 @@ func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3, c
 func quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,n: Vector3,tint: Color) -> void:
 	tri(st,a,b,c,n,tint); tri(st,a,c,d,n,tint)
 
-func block(st: SurfaceTool,p: Vector3,size: Vector3,tint: Color,rotation: Basis=Basis.IDENTITY) -> void:
+func block(st: SurfaceTool,p: Vector3,size: Vector3,tint: Color,block_rotation: Basis=Basis.IDENTITY) -> void:
 	# Eight vertices and six faces; real thickness and directional surface shading.
 	var v: Array[Vector3]=[]
 	for z in [-1.0,1.0]:
 		for y in [-1.0,1.0]:
-			for x in [-1.0,1.0]: v.append(p+rotation*(Vector3(x,y,z)*size*0.5))
+			for x in [-1.0,1.0]: v.append(p+block_rotation*(Vector3(x,y,z)*size*0.5))
 	var faces := [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[0,1,5,4],[2,6,7,3]]
 	var normals := [Vector3.FORWARD,Vector3.BACK,Vector3.LEFT,Vector3.RIGHT,Vector3.DOWN,Vector3.UP]
 	for i in range(6):
 		var f: Array=faces[i]
-		quad(st,v[f[0]],v[f[1]],v[f[2]],v[f[3]],rotation*normals[i],tint*lerpf(0.85,1.05,float(i)/5.0))
+		quad(st,v[f[0]],v[f[1]],v[f[2]],v[f[3]],block_rotation*normals[i],tint*lerpf(0.85,1.05,float(i)/5.0))
 
 # Rounded fabric case: three bevelled perimeter rings, two broad faces.
 # Dimensions are in metres; the silhouette is genuinely curved in 3D.
@@ -509,11 +509,11 @@ func yard_details(model:Node3D) -> void:
 		weeds.append(Vector2(x,-4.52+rng.randf_range(-.08,.12)))
 	grass_edge(weeds)
 	border_growth(weeds)
-	var visible:Array[Vector2]=[]
+	var visible_points:Array[Vector2]=[]
 	for center in [Vector2(2.6,-4.78),Vector2(1.65,-4.87),Vector2(-1.38,-4.84),Vector2(-2.12,-4.83),Vector2(-5.08,-4.62),Vector2(-5.12,-3.55),Vector2(3.92,-4.68)]:
 		for j in range(7):
-			visible.append(center+Vector2(rng.randf_range(-.19,.19),rng.randf_range(-.16,.16)))
-	border_growth(visible)
+			visible_points.append(center+Vector2(rng.randf_range(-.19,.19),rng.randf_range(-.16,.16)))
+	border_growth(visible_points)
 	var perimeter:Array[Vector2]=[]
 	for group in [Vector2(-6.76,-.88),Vector2(-6.81,.70),Vector2(-6.90,2.63),Vector2(-5.98,3.75)]:
 		for j in range(4):
@@ -561,8 +561,8 @@ func yard_details(model:Node3D) -> void:
 		block(luggage,at+rot*Vector3(0,-size.y*.07,-size.z*.49),Vector3(size.x*.70,size.y*.49,.026),tint.darkened(.16),rot)
 		for sx in [-1.0,1.0]:
 			rod(fittings,at+rot*Vector3(sx*size.x*.29,-size.y*.49,0),at+rot*Vector3(sx*size.x*.29,-size.y*.49,.055),.034,Color("#393a34"),8)
-		for sign in [-1.0,1.0]:
-			block(fittings,at+rot*Vector3(0,sign*size.y*.43,-size.z*.505),Vector3(size.x*.91,.022,.018),Color("#64523d"),rot)
+		for side_sign in [-1.0,1.0]:
+			block(fittings,at+rot*Vector3(0,side_sign*size.y*.43,-size.z*.505),Vector3(size.x*.91,.022,.018),Color("#64523d"),rot)
 		for s in [-1.0,1.0]:
 			block(fittings,at+rot*Vector3(s*size.x*.32,0,-size.z*.505),Vector3(.032,size.y,.013),Color("#6b604b"),rot)
 			block(fittings,at+rot*Vector3(s*size.x*.25,size.y*.10,-size.z*.515),Vector3(.08,.065,.028),Color.WHITE,rot)

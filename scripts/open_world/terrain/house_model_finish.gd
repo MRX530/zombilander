@@ -72,7 +72,7 @@ static func crown() -> ArrayMesh:
 	crown_mesh = st.commit()
 	return crown_mesh
 
-static func tree_finish(tree: Node3D, mesh: MeshInstance3D) -> void:
+static func tree_finish(_tree: Node3D, mesh: MeshInstance3D) -> void:
 	# Alpha scissor avoids the blended, salt-and-pepper leaf sorting artefacts.
 	for i in range(mesh.mesh.get_surface_count()):
 		var source = mesh.get_active_material(i)
@@ -181,7 +181,7 @@ static func compact_domestic(part:MeshInstance3D,max_edge:float,tint:Color,plast
 					selected=level.index_data
 			if not selected.is_empty():
 				var stride:int=2 if int(data.vertex_count)<=65536 else 4
-				var count:int=selected.size()/stride
+				var count:int=int(float(selected.size())/float(stride))
 				if count%3==0 and count>0:
 					var indices:=PackedInt32Array();indices.resize(count)
 					for j in range(count):

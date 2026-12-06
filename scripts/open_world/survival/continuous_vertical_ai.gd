@@ -323,8 +323,8 @@ func strike(world,origin: Vector3,direction: Vector2,amount: float,reach: float)
 	var point := Vector3.ZERO
 	for f in range(2):
 		for id in encounters[f].members:
-			var m: Dictionary = encounters[f].members[id]
-			var at: Vector3 = position3(f,m)
+			var local_m: Dictionary = encounters[f].members[id]
+			var at: Vector3 = position3(f,local_m)
 			var offset := Vector2(at.x-origin.x,at.z-origin.z)
 			var distance: float = origin.distance_to(at)
 			if distance>=best or (offset.length()>0.01 and direction.normalized().dot(offset.normalized())<0.30) or not line(origin,at): continue
