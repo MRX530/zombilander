@@ -160,6 +160,68 @@ static func mount(home: Node3D) -> void:
 		add_solid(body,Vector3(0,lower+height*.5,side*(d-.12)),Vector3(size.x,height,.24))
 	add_solid(body,Vector3(0,WALL_TOP+.11,0),Vector3(size.x+.18,.22,size.z+.18))
 	p.set_meta("visual_preview_only",false)
+	prepare_facade_batches(p)
+
+# Only same-size, same-material fixed relief within one independent elevation.
+# Keep original nodes for the reversible benchmark and the authored contracts.
+static func prepare_facade_batches(shell:Node3D)->void:
+	for facade in shell.get_children():
+		if not facade.has_meta("c06_floor") or not facade.has_meta("c06_normal"):continue
+		if facade.get_meta("c7_facade_prepared",false):continue
+		var groups:Dictionary={}
+		for part in facade.get_children():
+			if not part is MeshInstance3D or not part.visible or not part.mesh is BoxMesh:continue
+			if part.has_meta("c06_door_leaf") or part.get_script()!=null or part.get_child_count()!=0:continue
+			if part.material_overlay!=null or part.transparency!=0.0 or part.get_surface_override_material(0)!=null:continue
+			var name_value:String=String(part.name)
+			if name_value.begins_with("Central") and int(facade.get_meta("c06_floor"))==0:continue
+			var semantic:String=""
+			for token in ["Jamb","Below","Lintel","Frame","Head","Sill","Recess","Grille","Crossbar","Board"]:
+				if token in name_value:semantic=token;break
+			if semantic.is_empty():continue
+			var material:=part.material_override as StandardMaterial3D
+			if material==null or (material.uv1_triplanar and not material.uv1_world_triplanar) or material.uv2_triplanar or material.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:continue
+			var key:Array=[material,part.cast_shadow,part.layers,part.mesh.size,semantic]
+			if not groups.has(key):groups[key]=[]
+			groups[key].append(part)
+		for key in groups:
+			var parts:Array=groups[key]
+			if parts.size()<2:continue
+			var mm:=MultiMesh.new()
+			mm.transform_format=MultiMesh.TRANSFORM_3D
+			mm.mesh=parts[0].mesh
+			mm.instance_count=parts.size()
+			var bounds:=AABB()
+			var paths:Array[String]=[]
+			var transforms:Array[Transform3D]=[]
+			for i in range(parts.size()):
+				var part:MeshInstance3D=parts[i]
+				mm.set_instance_transform(i,part.transform)
+				transforms.append(part.transform)
+				paths.append(String(part.name))
+				var box:AABB=part.transform*part.get_aabb()
+				bounds=box if i==0 else bounds.merge(box)
+				part.set_meta("c7_facade_source",true)
+			mm.custom_aabb=bounds
+			var batch:=MultiMeshInstance3D.new()
+			batch.name="C7FacadeBatch"
+			batch.multimesh=mm
+			batch.material_override=key[0]
+			batch.cast_shadow=key[1]
+			batch.layers=key[2]
+			batch.set_meta("c7_facade_batch",true)
+			batch.set_meta("c7_source_names",paths)
+			batch.set_meta("c7_source_transforms",transforms)
+			facade.add_child(batch,true)
+		facade.set_meta("c7_facade_prepared",true)
+	set_facade_batching(shell,true)
+
+static func set_facade_batching(shell:Node3D,enabled:bool)->void:
+	for facade in shell.get_children():
+		if not facade.get_meta("c7_facade_prepared",false):continue
+		for part in facade.get_children():
+			if part.get_meta("c7_facade_source",false):part.visible=not enabled
+			elif part.get_meta("c7_facade_batch",false):part.visible=enabled
 
 static func add_solid(body: StaticBody3D,at: Vector3,size: Vector3) -> void:
 	var shape:=CollisionShape3D.new()

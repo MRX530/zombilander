@@ -1,6 +1,6 @@
 # M8 C7.7 — rendimiento y streaming de arquitectura
 
-Estado: C7.7.5 medida; C7.7.6 regresiones funcionales aprobadas (111 comprobaciones, 0 fallos). Meta de draw calls abierta. No constituye aprobación visual C7.6 ni cierre de rendimiento en GPU física.
+Estado: C7.7.5 medida; C7.7.6 regresiones funcionales aprobadas (111 comprobaciones, 0 fallos). Meta de draw calls abierta. C7.6: aprobación visual comunicada explícitamente por el usuario el 6 de diciembre de 2026, sin recapturas. No constituye cierre de rendimiento en GPU física.
 
 ## Evidencia
 
@@ -24,8 +24,14 @@ Las seis fases terminaron con 25 chunks presentados. El pico de frame estabiliza
 
 ## Regresiones y límites
 
-C7.7.6 aprobó los contratos específicos en [47644522528](https://github.com/MRX530/zombilander/actions/runs/47644522528), commit 41100a6a61d90600172772cfe3855605a5a6bd12: streaming/LOD 64 comprobaciones, ocultación de cámara 6, parcelas multichunk 41; cero fallos. Pruebas headless: la ocultación de instancias que exige renderizador real queda pendiente. El hospital y la estación conservaron dos chunks ocupados, escala 1.0 y huellas 26.2×16.1 y 12.0×16.4 m respectivamente. Límites observados: caché 8/8, preparados 4, campos en preparación 6. No se repiten los perfiles previamente aprobados. La meta de 1200 llamadas sigue abierta; el cierre funcional no equivale al cierre de optimización. No se reducen edificios ni se cambia el catálogo de modelos para cumplir una cifra. La evaluación C7.6 visual es responsabilidad del usuario y permanece pendiente. No se modifica main ni la rama regional.
+C7.7.6 aprobó los contratos específicos en [47644522528](https://github.com/MRX530/zombilander/actions/runs/47644522528), commit 41100a6a61d90600172772cfe3855605a5a6bd12: streaming/LOD 64 comprobaciones, ocultación de cámara 6, parcelas multichunk 41; cero fallos. Pruebas headless: la ocultación de instancias que exige renderizador real queda pendiente. El hospital y la estación conservaron dos chunks ocupados, escala 1.0 y huellas 26.2×16.1 y 12.0×16.4 m respectivamente. Límites observados: caché 8/8, preparados 4, campos en preparación 6. No se repiten los perfiles previamente aprobados. La meta de 1200 llamadas sigue abierta; el cierre funcional no equivale al cierre de optimización. No se reducen edificios ni se cambia el catálogo de modelos para cumplir una cifra. El usuario comunicó su visto bueno de C7.6; no se repite la evaluación visual ni se realizan capturas. No se modifica main ni la rama regional.
 
 ## Validación local pendiente
 
-En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas revisiones, mismos recursos, resolución 1080p y calidad 2; registrar adaptador real, driver, FPS, p95, máximo, draw calls, nodos, memoria y chunks. Repetir si existe variación por carga externa. Revisar ocultación de cámara, entradas y techos personalmente. La meta <1200 sigue abierta; cualquier optimización adicional debe preservar materiales, transformaciones, sombras y colisiones y partir de evidencia.
+En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas revisiones, mismos recursos, resolución 1080p y calidad 2; registrar adaptador real, driver, FPS, p95, máximo, draw calls, nodos, memoria y chunks. Repetir si existe variación por carga externa. Verificar que las nuevas optimizaciones conservan la ocultación de cámara, entradas y techos. La meta <1200 sigue abierta; cualquier optimización adicional debe preservar materiales, transformaciones, sombras y colisiones y partir de evidencia.
+
+## C7.7.7–C7.7.9
+
+- C7.7.7: agrupación entre edificios descartada (1538 → 1536, restauración 1538, run 47645010360).
+- C7.7.8b: fachadas de dos plantas, 144 fuentes agrupadas en 47 lotes, 1538 → 1484 llamadas en llvmpipe (run 47648804818); mezcla general descartada por reducción nula.
+- C7.7.9: integración por piso, orientación, material, tamaño y semántica; puerta y techo independientes. Validación de producción y de entrada/escaleras/salida en curso. No se declara alcanzada la meta de 1200.

@@ -119,6 +119,13 @@ static func build_two_storey(home: Node3D,room: Node3D,near: Vector3) -> Diction
   var clone:=group.duplicate() as Node3D
   cutaway.add_child(clone,true)
   clone.global_transform=group.global_transform
+  # C7 batches stay inside each copied elevation. Copy the exact local
+  # visibility of original sources/batches; floor selection never toggles
+  # individual geometry or modifies the shared immutable MultiMesh resource.
+  for part in group.get_children():
+   if not part.get_meta("c7_facade_source",false) and not part.get_meta("c7_facade_batch",false):continue
+   var copy:Node3D=clone.get_node_or_null(NodePath(String(part.name)))
+   if is_instance_valid(copy):copy.visible=part.visible
   clone.visible=int(group.get_meta("c06_floor"))==0
  cutaway.hide()
  return {"node":cutaway,"originals":originals,"removed":originals.size()}
