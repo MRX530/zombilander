@@ -1,4 +1,4 @@
-name: M8 C7.7.3d selective shadows A-B
+name: M8 C7.7.3e integrated shadow regression
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,56 +48,69 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7f
+          mkdir -p assets/models/external_trial build/c7-7g
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7f/commit.txt
-          godot --version > build/c7-7f/engine.txt
+          git rev-parse HEAD > build/c7-7g/commit.txt
+          godot --version > build/c7-7g/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7f/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7f/import.log
-      - name: Compare reversible caster selection and shadow splits
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7g/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7g/import.log
+      - name: Verify integrated shadow policy during exploration
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
           extends SceneTree
           func _initialize()->void:
           	call_deferred("run")
-          func sample(label:String)->Dictionary:
-          	for i in range(5):await process_frame
-          	var samples:Array[float]=[]
-          	var draws:float=0.0
-          	var last:int=Time.get_ticks_usec()
-          	for i in range(16):
-          		await process_frame
-          		var now:int=Time.get_ticks_usec()
-          		samples.append(float(now-last)/1000.0)
-          		last=now
-          		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-          	samples.sort()
-          	var result:Dictionary={"case":label,"draw_calls_mean":draws/16.0,"median_ms":(samples[7]+samples[8])*0.5,"p95_ms":samples[15]}
-          	print("C7_SELECTIVE_CASE ",JSON.stringify(result))
-          	return result
-          func capture(label:String)->Image:
-          	await process_frame
-          	await RenderingServer.frame_post_draw
-          	var img:Image=root.get_texture().get_image()
-          	img.save_png("res://build/c7-7f/"+label+".png")
-          	img.resize(480,270,Image.INTERPOLATE_BILINEAR)
-          	return img
-          func difference(a:Image,b:Image)->float:
-          	var total:float=0.0
-          	for y in range(a.get_height()):
-          		for x in range(a.get_width()):
-          			var p:Color=a.get_pixel(x,y)
-          			var q:Color=b.get_pixel(x,y)
-          			total+=(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b))/3.0
-          	return total/float(a.get_width()*a.get_height())
           func fail(message:String)->void:
           	push_error("FAIL: "+message)
           	quit(1)
+          func verify(scene:Node3D)->Dictionary:
+          	var assemblies:int=0
+          	var disabled:int=0
+          	var structural:int=0
+          	var bad:int=0
+          	for chunk in scene.presenter.presented.values():
+          		for node in chunk.get_children():
+          			if not node.has_method("set_secondary_shadows"):continue
+          			assemblies+=1
+          			for part in node.secondary_shadow_originals:
+          				if not is_instance_valid(part):bad+=1;continue
+          				if part.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:bad+=1
+          				disabled+=1
+          			for part in node.find_children("*","MeshInstance3D",true,false):
+          				if part.has_meta("roof_style") or part.has_meta("public_roof") or part.has_meta("scene09_wall_panel"):
+          					structural+=1
+          					if node.secondary_shadow_originals.has(part):bad+=1
+          	return {"assemblies":assemblies,"disabled":disabled,"protected":structural,"bad":bad}
+          func sample(label:String,scene:Node3D,moving:bool=false)->Dictionary:
+          	var times:Array[float]=[]
+          	var draws:float=0.0
+          	var peak:float=0.0
+          	var origin:Vector2=scene.presenter.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
+          	var count:int=64 if moving else 20
+          	var last:int=Time.get_ticks_usec()
+          	for i in range(count):
+          		if moving:
+          			var world:Vector2=origin+Vector2(float(i)*1.0,0)
+          			var local:Vector2=scene.presenter.origin.to_local(world)
+          			scene.player.position=Vector3(local.x,scene.presenter.surface_height_at(world)+0.15,local.y)
+          		await process_frame
+          		var now:int=Time.get_ticks_usec()
+          		times.append(float(now-last)/1000.0)
+          		last=now
+          		var draw:float=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+          		draws+=draw
+          		peak=maxf(peak,draw)
+          	times.sort()
+          	var sum:float=0.0
+          	for t in times:sum+=t
+          	var result:Dictionary={"case":label,"frames":count,"draw_calls_mean":draws/count,"draw_calls_peak":peak,"fps":1000.0*count/sum,"p95_ms":times[ceili(count*0.95)-1],"max_ms":times.back(),"static_mb":Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0,"chunks":scene.presenter.presented.size()}
+          	print("C7_INTEGRATED_CASE ",JSON.stringify(result))
+          	return result
           func run()->void:
           	root.size=Vector2i(1920,1080)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
@@ -108,44 +121,31 @@ jobs:
           	if scene.preparing:fail("warmup");return
           	scene.select_quality(2)
           	for i in range(12):await process_frame
-          	scene.set_process(false)
-          	scene.set_physics_process(false)
-          	var sun:DirectionalLight3D=scene.sun
-          	var old_mode:int=sun.directional_shadow_mode
-          	var assemblies:Array[Node3D]=[]
-          	for chunk in scene.presenter.presented.values():
-          		for node in chunk.get_children():
-          			if node.has_method("set_secondary_shadows"):assemblies.append(node)
-          	if assemblies.is_empty() or not sun.shadow_enabled:fail("coverage");return
-          	var before:Dictionary=await sample("baseline")
-          	var original:Image=await capture("baseline")
-          	var count:int=0
-          	for node in assemblies:count+=node.set_secondary_shadows(false,0.8)
-          	var strict:Dictionary=await sample("small_casters")
-          	var strict_img:Image=await capture("small_casters")
-          	var count2:int=0
-          	for node in assemblies:count2+=node.set_secondary_shadows(false,1.4)
-          	var moderate:Dictionary=await sample("medium_casters")
-          	var moderate_img:Image=await capture("medium_casters")
-          	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-          	var combined:Dictionary=await sample("medium_casters_two_splits")
-          	var combined_img:Image=await capture("medium_casters_two_splits")
-          	for node in assemblies:node.set_secondary_shadows(true)
-          	sun.directional_shadow_mode=old_mode
-          	var restored:Dictionary=await sample("restored")
-          	print("C7_SELECTIVE_RESULT ",JSON.stringify({"assemblies":assemblies.size(),"small_candidates":count,"medium_candidates":count2,"small_image_mae":difference(original,strict_img),"medium_image_mae":difference(original,moderate_img),"combined_image_mae":difference(original,combined_img),"restored_draws":restored.draw_calls_mean,"baseline_draws":before.draw_calls_mean,"adapter":RenderingServer.get_video_adapter_name()}))
-          	if count2<=0 or count2<count:fail("candidate coverage");return
-          	if absf(float(restored.draw_calls_mean)-float(before.draw_calls_mean))>maxf(2.0,float(before.draw_calls_mean)*0.02):fail("restoration");return
-          	print("C7_SELECTIVE_DONE")
+          	if not scene.sun.shadow_enabled or scene.sun.directional_shadow_mode!=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:fail("high quality shadow policy");return
+          	var initial:Dictionary=verify(scene)
+          	print("C7_INTEGRATED_INITIAL ",JSON.stringify(initial))
+          	if initial.bad!=0 or initial.disabled<=0 or initial.protected<=0:fail("initial caster coverage");return
+          	scene.select_quality(1)
+          	await process_frame
+          	scene.select_quality(2)
+          	await process_frame
+          	if not scene.sun.shadow_enabled or scene.sun.directional_shadow_mode!=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:fail("quality restoration");return
+          	await sample("stationary",scene)
+          	await sample("traversal_63m",scene,true)
+          	await sample("settled",scene)
+          	var final:Dictionary=verify(scene)
+          	print("C7_INTEGRATED_FINAL ",JSON.stringify(final))
+          	if final.bad!=0 or final.assemblies<=0 or final.disabled<=0:fail("streamed caster policy");return
+          	print("C7_INTEGRATED_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7f/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7f/audit.log
-          grep '^C7_SELECTIVE_DONE' build/c7-7f/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7g/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7g/audit.log
+          grep '^C7_INTEGRATED_DONE' build/c7-7g/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7f-selective-shadow-evidence
-          path: build/c7-7f
+          name: m8-c7-7g-shadow-regression
+          path: build/c7-7g
           if-no-files-found: error
           retention-days: 7
