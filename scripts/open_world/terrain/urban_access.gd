@@ -46,3 +46,20 @@ static func add_streets(chunk:Node3D,cell:Vector2i,streets:Array,field)->void:
 	var strips:Array[Dictionary]=[]
 	for street in streets:strips.append({"id":street.id,"urban_access":street.rect})
 	add(chunk,cell,strips,field,"SecondaryStreet","secondary_street_pieces")
+
+static func add_properties(chunk:Node3D,cell:Vector2i,world,field)->void:
+	var strips:Array[Dictionary]=[]
+	var seen:Dictionary={}
+	var tile:=Rect2(Vector2(cell)*Grid.CHUNK_SIZE,Vector2.ONE*Grid.CHUNK_SIZE)
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			var member:=cell+Vector2i(dx,dz)
+			if world.profile!=null and not world.profile.contains(member):continue
+			var data:Dictionary=world.active.get(member,{})
+			if data.is_empty():data=world.generate(member)
+			for rec in data.get("parcel_plan",{}).values():
+				if rec.source=="approved" or seen.has(rec.id):continue
+				seen[rec.id]=true
+				for rect in rec.access:
+					if tile.intersects(rect):strips.append({"id":rec.id,"urban_access":rect})
+	add(chunk,cell,strips,field,"PropertyAccess","property_access_pieces")

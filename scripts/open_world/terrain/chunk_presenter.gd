@@ -320,6 +320,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var streets:Array=data.get("secondary_streets",[])
 	UrbanAccess.add(chunk,cell,buildings,field)
 	UrbanAccess.add_streets(chunk,cell,streets,field)
+	UrbanAccess.add_properties(chunk,cell,world,field)
 	for descriptor in buildings: add_building(chunk,descriptor)
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
