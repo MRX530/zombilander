@@ -29,6 +29,7 @@ const YardDressing = preload("res://scripts/open_world/terrain/yard_dressing.gd"
 const RegionalYards = preload("res://scripts/open_world/terrain/residential_yards.gd")
 const RoadsideLayout = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const RoadsideVisual = preload("res://scripts/open_world/terrain/roadside_visual.gd")
+const RoadsideBatch = preload("res://scripts/open_world/terrain/roadside_batch.gd")
 const Grid = preload("res://scripts/open_world/core/chunk_coordinates.gd")
 var world: WorldModel
 var field: HeightField
@@ -263,6 +264,7 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 	chunk.set_meta("camera_lod_revision",int(chunk.get_meta("camera_lod_revision",0))+1)
 	# Identical static surfaces are batched at all distances. Near-only
 	# decoration remains independent; no facade replacement at a boundary.
+	RoadsideBatch.restore(chunk)
 	BuildingCluster.set_far(chunk,not chunk.get_meta("camera_cluster_split",false))
 	for child in chunk.get_children():
 		if child.has_meta("building_id") and child is BuildingVisual:
@@ -291,6 +293,8 @@ func apply_lod(cell: Vector2i,tier: int) -> void:
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if tier==DetailPolicy.NEAR and quality_level==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif child.has_meta("tree_lobes_batch"):
 			child.visible = tier<DetailPolicy.FAR and geometry_quality>0 and (not bool(child.get_meta("replaced",false)) or (tier==DetailPolicy.MEDIUM and geometry_quality<2))
+
+	RoadsideBatch.prepare(chunk)
 
 ## Sample once per diagnostic second, not per render frame.
 func visibility_stats(focus: Vector2) -> Dictionary:

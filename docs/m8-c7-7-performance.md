@@ -38,3 +38,6 @@ En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas 
 
 - C7.7.9b aprobada: run 47665189933, commit 5bce721. 265 comprobaciones de equivalencia y 24 de tránsito físico, cero fallos. Misma escena llvmpipe: 1538→1484 draw calls, p95 871.857→870.210 ms, FPS 1.15258→1.15363, memoria 121.310→121.300 MiB. Meta <1200 y GPU física pendientes.
 - C7.7.10: experimentos reversibles para normalizar cajas de fachadas y agrupar accesorios estáticos de carretera; no se cambia producción hasta verificar beneficio y equivalencia.
+
+- C7.7.10 run 47665961511: normalización de fachadas descartada (1484→1482). Accesorios estáticos de carretera: 19 mallas→6 lotes, 1484→1456, restauración 1484; llvmpipe, no GTX1070.
+- C7.7.11: agrupación local por chunk después de LOD, sin vehículos; restaura fuentes antes de cambiar nivel y reconstruye lotes con materiales/sombras actuales. Validación de equivalencia y rendimiento pendiente.
