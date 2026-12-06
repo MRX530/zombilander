@@ -677,9 +677,23 @@ func yard_details(model:Node3D) -> void:
 			tri(litter,at-d,at+side,at+d+Vector3.UP*.012,Vector3.UP,Color("#97845c"))
 			tri(litter,at-d,at+d+Vector3.UP*.012,at-side,Vector3.UP,Color("#756346"))
 
-func build(parent_house:Node3D,record:Dictionary,height_field,ground_fn:Callable,solid_fn:Callable) -> void:
+var decay_phase:int=0
+func begin_build(parent_house:Node3D,record:Dictionary,height_field,ground_fn:Callable,solid_fn:Callable)->void:
 	house=parent_house;lot=record;field=height_field;ground_at=ground_fn;register_solid=solid_fn
 	rng.seed=194123
+	decay_phase=0
+func build_step()->bool:
 	var model:Node3D=get_parent()
 	var architecture:Node3D=model.get_node("Architecture")
-	replace_window(architecture);zinc_finish(architecture);roof();yard_details(model);finish_batches()
+	match decay_phase:
+		0: replace_window(architecture)
+		1: zinc_finish(architecture)
+		2: roof()
+		3: yard_details(model)
+		4: finish_batches()
+		_: return true
+	decay_phase+=1
+	return decay_phase>=5
+func build(parent_house:Node3D,record:Dictionary,height_field,ground_fn:Callable,solid_fn:Callable)->void:
+	begin_build(parent_house,record,height_field,ground_fn,solid_fn)
+	while not build_step():pass
