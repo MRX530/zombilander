@@ -1,4 +1,4 @@
-name: M8 C7.7.3b cross-building batching A-B
+name: M8 C7.7.3c shadow and mesh attribution
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,22 +48,21 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7d
+          mkdir -p assets/models/external_trial build/c7-7e
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7d/commit.txt
-          godot --version > build/c7-7d/engine.txt
+          git rev-parse HEAD > build/c7-7e/commit.txt
+          godot --version > build/c7-7e/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7d/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7d/import.log
-      - name: Compare per-building and per-chunk instancing
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7e/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7e/import.log
+      - name: Measure shadow passes and remaining assembly geometry
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
           extends SceneTree
-          const Cluster=preload("res://scripts/open_world/terrain/building_cluster.gd")
           func _initialize()->void:
           	call_deferred("run")
           func sample(label:String)->Dictionary:
@@ -78,8 +77,8 @@ jobs:
           		last=now
           		draws+=Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
           	samples.sort()
-          	var result:Dictionary={"case":label,"draw_calls_mean":draws/24.0,"median_ms":(samples[11]+samples[12])*0.5,"p95_ms":samples[22],"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),"static_mb":Performance.get_monitor(Performance.MEMORY_STATIC)/1048576.0}
-          	print("C7_CLUSTER_CASE ",JSON.stringify(result))
+          	var result:Dictionary={"case":label,"draw_calls_mean":draws/24.0,"median_ms":(samples[11]+samples[12])*0.5,"p95_ms":samples[22]}
+          	print("C7_SHADOW_CASE ",JSON.stringify(result))
           	return result
           func fail(message:String)->void:
           	push_error("FAIL: "+message)
@@ -96,54 +95,54 @@ jobs:
           	for i in range(12):await process_frame
           	scene.set_process(false)
           	scene.set_physics_process(false)
-          	var eligible:Array[Node3D]=[]
-          	var sources:int=0
-          	var batches:int=0
-          	var instances:int=0
-          	var split_chunks:int=0
+          	var sun:DirectionalLight3D=scene.sun
+          	var old_distance:float=sun.directional_shadow_max_distance
+          	var old_enabled:bool=sun.shadow_enabled
+          	var old_mode:int=sun.directional_shadow_mode
+          	var inventory:Dictionary={}
+          	var casters:Array[GeometryInstance3D]=[]
           	for chunk in scene.presenter.presented.values():
-          		var local_sources:Array=chunk.get_meta("c7_scale_cluster_sources",[])
-          		var local_batches:Array=chunk.get_meta("c7_scale_cluster_batches",[])
-          		if local_batches.is_empty():continue
-          		var expected:int=0
-          		for part in local_sources:
-          			expected+=part.multimesh.instance_count if part is MultiMeshInstance3D else 1
-          		var actual:int=0
-          		for batch in local_batches:actual+=batch.multimesh.instance_count
-          		if actual!=expected:fail("instance conservation");return
-          		Cluster.set_scale_cluster(chunk,false)
-          		for part in local_sources:
-          			if not part.visible:fail("cutaway source restore");return
-          		for batch in local_batches:
-          			if batch.visible:fail("cutaway batch hidden");return
-          		if chunk.get_meta("camera_cluster_split",false):
-          			split_chunks+=1
-          			continue
-          		eligible.append(chunk)
-          		sources+=local_sources.size()
-          		batches+=local_batches.size()
-          		instances+=actual
-          	var before:Dictionary=await sample("per_building")
-          	for chunk in eligible:
-          		Cluster.set_scale_cluster(chunk,true)
-          		for part in chunk.get_meta("c7_scale_cluster_sources",[]):
-          			if part.visible:fail("duplicate source");return
-          		for batch in chunk.get_meta("c7_scale_cluster_batches",[]):
-          			if not batch.visible:fail("batch inactive");return
-          	var after:Dictionary=await sample("per_chunk")
-          	var reduction:float=1.0-float(after.draw_calls_mean)/maxf(1.0,float(before.draw_calls_mean))
-          	print("C7_CLUSTER_RESULT ",JSON.stringify({"eligible_chunks":eligible.size(),"split_chunks":split_chunks,"sources":sources,"batches":batches,"instances":instances,"reduction":reduction,"adapter":RenderingServer.get_video_adapter_name()}))
-          	if sources<=batches or reduction<=0.0:fail("no measured improvement");return
-          	print("C7_CLUSTER_DONE")
+          		for node in chunk.get_children():
+          			if not node.has_method("set_static_batching"):continue
+          			for child in node.find_children("*","GeometryInstance3D",true,false):
+          				if not child.is_visible_in_tree():continue
+          				var key:String=str(child.get_class())
+          				if child is MeshInstance3D and child.mesh!=null:
+          					key+=":"+child.mesh.get_class()
+          				if child.get_parent()!=node:key+=":nested"
+          				else:key+=":direct"
+          				if not inventory.has(key):inventory[key]={"nodes":0,"shadow_casters":0,"surfaces":0}
+          				inventory[key].nodes+=1
+          				if child is MeshInstance3D and child.mesh!=null:inventory[key].surfaces+=child.mesh.get_surface_count()
+          				elif child is MultiMeshInstance3D and child.multimesh!=null and child.multimesh.mesh!=null:inventory[key].surfaces+=child.multimesh.mesh.get_surface_count()
+          				if child.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+          					inventory[key].shadow_casters+=1
+          					casters.append(child)
+          	print("C7_SHADOW_INVENTORY ",JSON.stringify({"geometry":inventory,"distance":old_distance,"mode":old_mode,"enabled":old_enabled,"adapter":RenderingServer.get_video_adapter_name()}))
+          	if not old_enabled or casters.is_empty():fail("shadow coverage");return
+          	await sample("baseline")
+          	sun.directional_shadow_max_distance=minf(34.0,old_distance)
+          	await sample("distance_34")
+          	sun.directional_shadow_max_distance=minf(24.0,old_distance)
+          	await sample("distance_24")
+          	sun.directional_shadow_max_distance=old_distance
+          	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+          	await sample("two_splits")
+          	sun.directional_shadow_mode=old_mode
+          	sun.shadow_enabled=false
+          	await sample("no_shadows_diagnostic")
+          	sun.shadow_enabled=old_enabled
+          	await sample("restored")
+          	print("C7_SHADOW_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7d/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7d/audit.log
-          grep '^C7_CLUSTER_DONE' build/c7-7d/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7e/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7e/audit.log
+          grep '^C7_SHADOW_DONE' build/c7-7e/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7d-cluster-evidence
-          path: build/c7-7d
+          name: m8-c7-7e-shadow-evidence
+          path: build/c7-7e
           if-no-files-found: error
           retention-days: 7
