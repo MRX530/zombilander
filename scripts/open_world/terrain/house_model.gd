@@ -59,14 +59,14 @@ static func replace(house:Node3D,lot:Dictionary,field)->bool:
 static func begin_replace(house:Node3D,lot:Dictionary,field)->Dictionary:
 	if not preview_enabled or field.world_seed!=194 or lot.id!=SITE or house.dimensions!=Vector3(6,3.6,8): return {}
 	if house.has_node("CasaModelo"): return {"done":true,"model":house.get_node("CasaModelo")}
-	if not ResourceLoader.exists(SCENE): return false
-	var packed: PackedScene = load(SCENE)
-	if packed==null: return false
-	var model: Node3D = packed.instantiate()
+	if not ResourceLoader.exists(SCENE): return {}
+	if packed_model==null: packed_model=load(SCENE)
+	if packed_model==null: return {}
+	var model: Node3D = packed_model.instantiate()
 	if not Kit.install(model,lot):
 		model.free()
 		push_error("FAIL: approved house kit assembly")
-		return false
+		return {}
 	# Hide only old visual surfaces. Keep foundation and every original collider.
 	for child in house.get_children():
 		if not child is Node3D or child is CollisionObject3D: continue
