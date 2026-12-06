@@ -1,4 +1,4 @@
-name: M8 C7.7.4e tile regression equivalence
+name: M8 C7.7.5 same-runner comparison
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     env:
       GODOT_VERSION: "4.7.2"
       LIBGL_ALWAYS_SOFTWARE: "1"
@@ -48,36 +48,109 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-74e
+          mkdir -p assets/models/external_trial build/c7-75
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-74e/commit.txt
-          godot --version > build/c7-74e/engine.txt
-      - name: Import project for parcel contract
+          git rev-parse HEAD > build/c7-75/commit.txt
+          godot --version > build/c7-75/engine.txt
+      - name: Compare baseline and optimized gameplay on one runner
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74e/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74e/import.log
-      - name: Compare enabled tile dwelling against pre-split source
-        run: |
-          set -euo pipefail
-          source_file=scripts/open_world/terrain/house_tile_variant.gd
-          git fetch --no-tags --depth=1 origin 8877de4494f450374c4661df2dd181cae5ee0a9d
-          cp "$source_file" /tmp/c7-tile-current.gd
-          trap 'cp /tmp/c7-tile-current.gd "$source_file"' EXIT
-          git show 8877de4494f450374c4661df2dd181cae5ee0a9d:"$source_file" > "$source_file"
-          timeout 120s godot --headless --path . --audio-driver Dummy --script res://tests/c7_tile_stream_equivalence.gd 2>&1 | tee build/c7-74e/tile-before.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/tile-before.log
-          cp /tmp/c7-tile-current.gd "$source_file"
-          timeout 120s godot --headless --path . --audio-driver Dummy --script res://tests/c7_tile_stream_equivalence.gd 2>&1 | tee build/c7-74e/tile-after.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/tile-after.log
-          grep '^C7_TILE_SIGNATURE ' build/c7-74e/tile-before.log > build/c7-74e/signature-before.txt
-          grep '^C7_TILE_SIGNATURE ' build/c7-74e/tile-after.log > build/c7-74e/signature-after.txt
-          diff -u build/c7-74e/signature-before.txt build/c7-74e/signature-after.txt
+          baseline=8577ac20ebf0d8508923ece9cb790fc074ba03e1
+          candidate="$(git rev-parse HEAD)"
+          git fetch --no-tags --depth=1 origin "$baseline"
+          evidence="$PWD/build/c7-75"
+          lscpu > "$evidence/hardware.txt"
+          free -m >> "$evidence/hardware.txt"
+          printf 'baseline=%s\ncandidate=%s\n' "$baseline" "$candidate" > "$evidence/revisions.txt"
+          cat > /tmp/c7_perf_compare.gd <<'GDSCRIPT'
+          extends SceneTree
+          func _initialize()->void:
+          	call_deferred("run")
+          func run()->void:
+          	root.size=Vector2i(1920,1080)
+          	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
+          	scene.world_seed=194
+          	root.add_child(scene)
+          	var start:int=Time.get_ticks_msec()
+          	while scene.preparing and Time.get_ticks_msec()-start<120000:
+          		await process_frame
+          	if scene.preparing:
+          		push_error("FAIL: warmup")
+          		quit(1)
+          		return
+          	scene.select_quality(2)
+          	print("C7_HARDWARE ",JSON.stringify({"cpu":OS.get_processor_name(),"threads":OS.get_processor_count(),"adapter":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_video_adapter_api_version(),"viewport":str(root.size)}))
+          	for phase in ["stationary","urban_traversal","settled"]:
+          		var samples:Array[float]=[]
+          		var peak_mem:float=0.0
+          		var peak_nodes:float=0.0
+          		var peak_draws:float=0.0
+          		var peak_cpu:float=0.0
+          		var origin:Vector3=scene.player.position
+          		var last:int=Time.get_ticks_usec()
+          		for i in range(180):
+          			if phase=="urban_traversal":
+          				scene.player.position=origin+Vector3(float(i)*0.5,0,0)
+          			await process_frame
+          			var now:int=Time.get_ticks_usec()
+          			samples.append(float(now-last)/1000.0)
+          			last=now
+          			peak_mem=maxf(peak_mem,Performance.get_monitor(Performance.MEMORY_STATIC))
+          			peak_nodes=maxf(peak_nodes,Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+          			peak_draws=maxf(peak_draws,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+          			peak_cpu=maxf(peak_cpu,Performance.get_monitor(Performance.TIME_PROCESS)*1000.0)
+          		samples.sort()
+          		var total:float=0.0
+          		for sample in samples:
+          			total+=sample
+          		print("C7_PERF ",JSON.stringify({"phase":phase,"frames":samples.size(),"fps":1000.0*samples.size()/total,"p95_ms":samples[170],"max_ms":samples.back(),"static_memory_mb":peak_mem/1048576.0,"nodes":peak_nodes,"draw_calls":peak_draws,"peak_process_ms":peak_cpu,"presented_chunks":scene.presenter.presented.size()}))
+          	print("C7_PERF_DONE")
+          	quit(0)
+          GDSCRIPT
+          for version in before after; do
+            revision="$baseline"
+            if [ "$version" = after ]; then revision="$candidate"; fi
+            git checkout --detach "$revision"
+            rm -rf .godot
+            cp /tmp/c7_perf_compare.gd tools/c7_perf_baseline.gd
+            timeout 300s godot --headless --path . --editor --import 2>&1 | tee "$evidence/$version-import.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$evidence/$version-import.log"
+            timeout 1100s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_perf_baseline.gd 2>&1 | tee "$evidence/$version-performance.log"
+            ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' "$evidence/$version-performance.log"
+            test "$(grep -c '^C7_PERF ' "$evidence/$version-performance.log")" -eq 3
+            grep '^C7_PERF_DONE' "$evidence/$version-performance.log"
+            rm tools/c7_perf_baseline.gd
+          done
+          python3 - "$evidence" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          def read(version):
+              lines = (path / f"{version}-performance.log").read_text().splitlines()
+              hardware = [json.loads(x.split(" ", 1)[1]) for x in lines if x.startswith("C7_HARDWARE ")]
+              records = [json.loads(x.split(" ", 1)[1]) for x in lines if x.startswith("C7_PERF ")]
+              assert len(hardware) == 1 and len(records) == 3
+              assert all(x["frames"] == 180 for x in records)
+              return hardware[0], {x["phase"]: x for x in records}
+          bh, before = read("before")
+          ah, after = read("after")
+          assert bh == ah, (bh, ah)
+          assert set(before) == set(after) == {"stationary", "urban_traversal", "settled"}
+          metrics = ["fps", "p95_ms", "max_ms", "static_memory_mb", "nodes", "draw_calls", "peak_process_ms", "presented_chunks"]
+          result = {"hardware": bh, "software_renderer": "llvmpipe" in bh["adapter"].lower(), "physical_gpu_validation": "pending", "phases": {}}
+          for phase in before:
+              b, a = before[phase], after[phase]
+              assert b["presented_chunks"] == a["presented_chunks"], (phase, b, a)
+              result["phases"][phase] = {key: {"before": b[key], "after": a[key], "change_pct": round(100*(a[key]-b[key])/b[key], 3) if b[key] else None} for key in metrics}
+          result["stationary_draw_target_met"] = after["stationary"]["draw_calls"] < 1200
+          result["urban_draw_target_met"] = after["urban_traversal"]["draw_calls"] < 1200
+          (path / "comparison.json").write_text(json.dumps(result, indent=2))
+          print("C7_COMPARISON", json.dumps(result))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-74e-equivalence-evidence
-          path: build/c7-74e
+          name: m8-c7-75-same-runner-evidence
+          path: build/c7-75
           if-no-files-found: error
           retention-days: 7
