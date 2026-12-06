@@ -119,19 +119,23 @@ func apply_world_finish() -> void:
 var static_batch_originals:Array[MeshInstance3D]=[]
 var static_batches:Array[MultiMeshInstance3D]=[]
 
+func static_batch_candidate(part:MeshInstance3D)->bool:
+	if part==null or part.mesh!=cube or not part.visible or part.get_child_count()!=0 or part.get_script()!=null:return false
+	if part.material_override==null or part.material_overlay!=null or part.transparency!=0.0:return false
+	if part.get_surface_override_material(0)!=null:return false
+	var material:Material=part.material_override
+	if material is ShaderMaterial and material.shader not in [preload("res://shaders/residential_paint.gdshader"),preload("res://shaders/weathered_clapboard.gdshader")]:return false
+	if not material is StandardMaterial3D and not material is ShaderMaterial:return false
+	if part.scale.y<0.35 and part.position.y>2.0:return false
+	return true
+
 func prepare_static_batches()->void:
 	if not static_batches.is_empty():return
 	var groups:Dictionary={}
 	for child in get_children():
 		var part:=child as MeshInstance3D
-		if part==null or part.mesh!=cube or not part.visible or part.get_child_count()!=0 or part.get_script()!=null:continue
-		if part.material_override==null or part.material_overlay!=null or part.transparency!=0.0:continue
-		if part.get_surface_override_material(0)!=null:continue
+		if not static_batch_candidate(part):continue
 		var material:Material=part.material_override
-		if material is ShaderMaterial and material.shader not in [preload("res://shaders/residential_paint.gdshader"),preload("res://shaders/weathered_clapboard.gdshader")]:continue
-		if not material is StandardMaterial3D and not material is ShaderMaterial:continue
-		# Keep roof/ceiling pieces separately addressable.
-		if part.scale.y<0.35 and part.position.y>2.0:continue
 		var key:Array=[material,part.cast_shadow,part.layers]
 		if not groups.has(key):groups[key]=[]
 		groups[key].append(part)
@@ -143,9 +147,11 @@ func prepare_static_batches()->void:
 		mm.mesh=cube
 		mm.instance_count=parts.size()
 		var bounds:=AABB()
+		var source_transforms:Array[Transform3D]=[]
 		for i in range(parts.size()):
 			var part:MeshInstance3D=parts[i]
 			mm.set_instance_transform(i,part.transform)
+			source_transforms.append(part.transform)
 			var box:AABB=part.transform*part.get_aabb()
 			bounds=box if i==0 else bounds.merge(box)
 			part.set_meta("c7_static_batched",true)
@@ -154,6 +160,7 @@ func prepare_static_batches()->void:
 		var batch:=MultiMeshInstance3D.new()
 		batch.name="StaticArchitectureBatch"
 		batch.multimesh=mm
+		batch.set_meta("c7_source_transforms",source_transforms)
 		batch.material_override=key[0]
 		batch.cast_shadow=key[1]
 		batch.layers=key[2]
@@ -429,7 +436,7 @@ func visual_bounds() -> AABB:
 	var inverse := global_transform.affine_inverse()
 	for child in find_children("*","MeshInstance3D",true,false):
 		var part := child as MeshInstance3D
-		if part.mesh==null or (not part.is_visible_in_tree() and not (is_visible_in_tree() and part.get_meta("c7_static_batched",false))): continue
+		if part.mesh==null or (not part.is_visible_in_tree() and not (is_visible_in_tree() and (part.get_meta("c7_static_batched",false) or part.get_meta("c7_cluster_member",false)))): continue
 		var box := inverse*part.global_transform*part.get_aabb()
 		result = result.merge(box) if found else box
 		found = true
