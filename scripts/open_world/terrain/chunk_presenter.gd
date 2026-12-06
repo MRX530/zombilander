@@ -324,6 +324,7 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	for descriptor in buildings: add_building(chunk,descriptor)
 	if data.town:
 		TownDressing.decorate(chunk,cell,data,field,roads)
+		finalize_architecture_shadows(chunk)
 		add_cover(chunk,cell,prepared.cover if prepared.has("cover") and not prepared.cover.is_empty() else TownDressing.cover_layout(cell,data,field,roads,world.world_seed))
 		add_yard_dressing(chunk,cell,buildings,chunk.get_meta("art_trees",[]),chunk.get_meta("roadside_props",[]))
 		apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
@@ -341,10 +342,16 @@ func present_cell(cell: Vector2i,data: Dictionary) -> void:
 	var cover_data: Dictionary = prepared.cover if prepared.has("cover") else ground_cover.describe(cell,environment,trees,props)
 	add_cover(chunk,cell,cover_data)
 	add_yard_dressing(chunk,cell,environment,trees,props)
+	finalize_architecture_shadows(chunk)
 	BuildingCluster.prepare(chunk)
 	apply_lod(cell,DetailPolicy.visual_tier(cell,last_focus,-1,view_range))
 
 ## Sample the exact refined physical surface for actors on a graded lot.
+func finalize_architecture_shadows(chunk:Node3D)->void:
+	for child in chunk.get_children():
+		if child is ScaleAssembly:
+			child.set_secondary_shadows(false,1.4)
+
 func surface_height_at(p:Vector2)->float:
 	var cell:Vector2i=Grid.cell_at(p)
 	var chunk:Node3D=presented.get(cell)
@@ -504,8 +511,8 @@ func add_building(chunk: Node3D,descriptor: Dictionary,shared_instance:bool=fals
 			assembly.add_child(detail)
 			detail.setup(descriptor,true)
 			assembly.world_detail = detail
-		# Apply the measured reversible policy to every newly streamed assembly.
-		assembly.set_secondary_shadows(false,1.4)
+		# Shared structures have no later town decoration pass.
+		if shared_instance: assembly.set_secondary_shadows(false,1.4)
 		return
 	var building = BuildingVisual.new()
 	chunk.add_child(building)
@@ -671,6 +678,8 @@ func advance_stage() -> bool:
 		staged.phase = 7
 		return true
 	else:
+		# Apply after all authored replacements, before publishing the chunk.
+		finalize_architecture_shadows(chunk)
 		# Promotion after cross-building batching.
 		BuildingCluster.prepare(chunk)
 		presented[cell] = chunk
