@@ -1,4 +1,4 @@
-name: M8 C7.7.4d resumable authored house
+name: M8 C7.7.4e resumable tile dwelling
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,16 +48,16 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-74d
+          mkdir -p assets/models/external_trial build/c7-74e
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-74d/commit.txt
-          godot --version > build/c7-74d/engine.txt
+          git rev-parse HEAD > build/c7-74e/commit.txt
+          godot --version > build/c7-74e/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74d/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74d/import.log
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74e/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74e/import.log
       - name: Profile CPU streaming stages with deterministic traversal
         run: |
           set -euo pipefail
@@ -125,16 +125,28 @@ jobs:
           			checked+=1
           	if checked!=1:fail("missing rebuilt house coverage");return
           	print("C7_HOUSE_REUSE_RESULT ",JSON.stringify({"previous_peak_ms":306.274,"house_job_peak_ms":peak,"checked_houses":checked,"stage5_peak_ms":report.stage_5.max_ms}))
+          	var tile_peak:float=0.0
+          	for phase in range(20):
+          		var key:String="model_tile_%d"%phase
+          		if not report.has(key):fail("missing tile phase "+key);return
+          		tile_peak=maxf(tile_peak,float(report[key].max_ms))
+          	print("C7_TILE_SPLIT_RESULT ",JSON.stringify({"previous_wall_peak_ms":46.236,"previous_yard_peak_ms":33.759,"previous_roof_peak_ms":27.177,"tile_job_peak_ms":tile_peak,"phase_count":20}))
           	print("C7_STREAM_PROFILE_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74d/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74d/audit.log
-          grep '^C7_STREAM_PROFILE_DONE' build/c7-74d/audit.log
+          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74e/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74e/audit.log
+          grep '^C7_STREAM_PROFILE_DONE' build/c7-74e/audit.log
+      - name: Verify tile geometry and collision contract
+        run: |
+          set -euo pipefail
+          timeout 300s godot --headless --path . --audio-driver Dummy --script res://tests/house_tile_variant_contract.gd 2>&1 | tee build/c7-74e/tile-contract.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL ' build/c7-74e/tile-contract.log
+          grep '^TILE_CONTRACT ' build/c7-74e/tile-contract.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-74d-authored-house-evidence
-          path: build/c7-74d
+          name: m8-c7-74e-tile-evidence
+          path: build/c7-74e
           if-no-files-found: error
           retention-days: 7

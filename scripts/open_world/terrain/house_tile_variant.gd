@@ -44,15 +44,26 @@ func construct(home:Node3D,record:Dictionary,height_field) -> void:
  while not construct_step():pass
 
 func construct_step()->bool:
- match construct_phase:
-  0: build_walls()
-  1: build_roof()
-  2: build_yard()
-  3: finish_batches()
-  4: finish_construct()
-  _: return true
+ # Preserve the original geometry/RNG order; yield only between complete jobs.
+ if construct_phase<5:
+  build_walls(construct_phase)
+ elif construct_phase<10:
+  build_roof(construct_phase-5)
+ else:
+  match construct_phase:
+   10: build_yard_court()
+   11: build_yard_growth()
+   12: build_yard_fixtures()
+   13: build_yard_domestic()
+   14: build_yard_terrace()
+   15: build_yard_bench()
+   16: build_yard_perimeter()
+   17: build_yard_vine()
+   18: finish_batches()
+   19: finish_construct()
+   _: return true
  construct_phase+=1
- return construct_phase>=5
+ return construct_phase>=20
 
 func finish_construct()->void:
  porch=get_node("EntryCanopy")
@@ -137,7 +148,7 @@ func front_sill_spall(walls:SurfaceTool,center:float,width:float,height:float) -
   quad(walls,a,b,c,d,Vector3.BACK,Color.WHITE)
   quad(walls,d,c,c-Vector3.BACK*.040,d-Vector3.BACK*.040,(d-c).cross(Vector3.FORWARD).normalized(),Color.WHITE)
 
-func build_walls() -> void:
+func build_walls(part:int) -> void:
  var walls:=batch("SandStucco",plaster())
  var sill:=batch("LimeTrim",tile_material("tile_lime",Color("#c1b399"),3.0,"res://assets/models/house_model/cream.jpg"))
  var accent:=batch("TerracottaTrim",tile_material("terracotta_trim",Color("#92745a"),3.0,"res://assets/models/house_tile_variant/clay_diff.jpg"))
@@ -146,7 +157,7 @@ func build_walls() -> void:
  var bars:=batch("ForgedGrilles",plain("iron",Color("#56594e"),"res://assets/textures/terrain_cc0/metal/albedo.jpg"))
  var glass:=batch("RecessedGlass",plain("dark_glass",Color("#263631")))
  var brick:=batch("SpalledBrick",tile_material("exposed_clay",Color("#b88a69"),3.0,"res://assets/models/house_model/concrete.jpg"))
- for side in range(4):
+ for side in range(part,mini(part+1,4)):
   var length:float=6.0 if side<2 else 8.0
   var openings:Array=[[-1.68,1.24,.92,1.53,false],[0.0,.90,2.10,1.05,true],[1.68,1.24,.92,1.53,false]] if side==0 else ([[-1.4,1.05,.72,1.65,false],[1.4,1.05,.72,1.65,false]] if side==1 else [[-2.0,1.3,.84,1.56,false],[1.70,1.25,.84,1.56,false]])
   var cursor:float=-length*.5
@@ -214,6 +225,7 @@ func build_walls() -> void:
    for s in [-1.0,1.0]:face_wall(side,s*1.77,.21,2.45,.42,.08,base,Color.WHITE,.035)
   else:face_wall(side,0,.21,length,.42,.08,base,Color.WHITE,.035)
   face_wall(side,0,2.60,length+.06,.12,.15,sill,Color.WHITE,.065)
+ if part<4:return
  # Inset masonry repair, at the actual base below a window: separate inset
  # courses and raised fragmented plaster edges with staggered silhouettes.
  # Brick is retained in the true lower sill damage instead of floating
@@ -341,7 +353,7 @@ func clay_triangle(st:SurfaceTool,verts:Array[Vector3],uvs:Array[Vector2],normal
   st.set_normal(normal);st.set_color(tone);st.set_uv(uvs[j])
   st.set_uv2(origin+Vector2.ONE*(8.5/1024.0)+uvs[j]*(239.0/1024.0));st.add_vertex(verts[j])
 
-func build_roof() -> void:
+func build_roof(part:int) -> void:
  var tile:=batch("ClayTiles",tile_material("terracotta",Color("#784a32"),0.0,"res://assets/models/house_model/concrete.jpg"))
  var ridge:=batch("HipRidgeCaps",tile_material("ridge_clay",Color("#835038"),0.0,"res://assets/models/house_model/concrete.jpg"))
  var fascia:=batch("RoofFascia",plain("eave_timber",Color("#79654f"),"res://assets/textures/terrain_cc0/wood_planks/albedo.jpg"))
@@ -352,7 +364,7 @@ func build_roof() -> void:
  var a:=Vector3(-3.22,eave,-4.22);var b:=Vector3(3.22,eave,-4.22);var c:=Vector3(3.22,eave,4.22);var d:=Vector3(-3.22,eave,4.22)
  var r0:=Vector3(0,peak,-1.0);var r1:=Vector3(0,peak,1.0)
  var faces:Array=[[a,b,r0,r0],[b,c,r1,r0],[c,d,r1,r1],[d,a,r0,r1]]
- for s in range(4):
+ for s in range(part,mini(part+1,4)):
   var f:Array=faces[s];var p:Vector3=f[0];var q:Vector3=f[1];var top_l:Vector3=f[3];var top_r:Vector3=f[2]
   var axis:Vector3=(q-p).normalized();var width:float=p.distance_to(q)
   var rows:int=9;var cols:int=ceili(width/.34);var pitch:float=width/cols
@@ -448,6 +460,7 @@ func build_roof() -> void:
     var v0:Vector3=a0+out*f0.x+Vector3.UP*f0.y;var v1:Vector3=b0+out*f0.x+Vector3.UP*f0.y
     var v2:Vector3=b0+out*f1.x+Vector3.UP*f1.y;var v3:Vector3=a0+out*f1.x+Vector3.UP*f1.y
     quad(gutter,v0,v1,v2,v3,(v2-v0).cross(v1-v0).normalized(),Color.WHITE)
+ if part<4:return
  for pair in [[a,r0],[b,r0],[c,r1],[d,r1],[r0,r1]]:
   var start:Vector3=pair[0];var end:Vector3=pair[1];var across:Vector3=(end-start).cross(Vector3.UP).normalized()*.145
   var count:int=ceili(start.distance_to(end)/.36)
@@ -551,7 +564,7 @@ func front_court_return() -> void:
  var col:=CollisionShape3D.new();col.shape=shape;body.add_child(col)
  register_solid.call(house,lot,Vector3(center.x,0,center.y),local_extent)
 
-func build_yard() -> void:
+func build_yard_court() -> void:
  # Pots and vegetation on the visible service side, clear of the existing
  # wash basin, planter, rear limits, and the central 0.9m door.
  var court_mat:=tile_material("court",Color("#998d77"),2.0,"res://assets/models/house_model/concrete.jpg")
@@ -570,6 +583,8 @@ func build_yard() -> void:
    if ix==7:
     var rim:=batch("WeatheredCourtEdge",tile_material("court_edge",Color("#998b72"),3.0,"res://assets/models/house_model/concrete.jpg"))
     quad(rim,b,c,c-Vector3.UP*.045,b-Vector3.UP*.045,Vector3.RIGHT,Color.WHITE*.92)
+
+func build_yard_growth() -> void:
  var weeds:Array[Vector2]=[]
  for z in [-3.60,-3.28,-2.95,-2.37,-1.59,-1.33,-.92,.18,1.28,1.47,2.45,2.83,3.36,3.53]:
   weeds.append(Vector2(3.15+rng.randf_range(0,.18),z+rng.randf_range(-.07,.07)))
@@ -583,6 +598,9 @@ func build_yard() -> void:
  for spec in [[Vector2(3.47,-1.60),.21,.36,Color("#9d7859")],[Vector2(3.40,.86),.24,.43,Color("#747d64")],[Vector2(3.43,3.46),.22,.30,Color("#92775e")]]:
   var p:Vector2=spec[0];var anchor:=Node3D.new();anchor.position=Vector3(p.x,level(p.x,p.y)+.035,p.y);add_child(anchor)
   Finish.vessel(anchor,spec[1],spec[2],spec[3],true)
+
+func build_yard_fixtures() -> void:
+ var court_mat:ShaderMaterial=materials["court"]
  # Rebuild the three existing yard fixtures inside their original collision
  # footprints, using local geometry and the original world-aligned extents.
  var concrete:=batch("GardenConcrete",tile_material("yard_masonry",Color("#9d927b"),3.0,"res://assets/models/house_model/concrete.jpg"))
@@ -648,6 +666,9 @@ func build_yard() -> void:
    for i in range(4):
     var q:Vector3=local+basis*Vector3(.08*i-.13,.21,.04*sin(i))
     broken_stone(concrete,q,Vector3(.13,.07,.14),Color.WHITE)
+
+func build_yard_domestic() -> void:
+ var court_mat:ShaderMaterial=materials["court"]
  # A coherent washing station: a mounted photographic hose, a real
  # weathered wooden chair and an old water container, all clear of the door.
  Finish.domestic_prop(self,"garden_hose_wall_mounted_01",Vector3(3.015,1.24,-.86),PI*.5,.86)
@@ -686,6 +707,8 @@ func build_yard() -> void:
    broken_stone(garden_edge,Vector3(x,level(x,z)+.10,z),Vector3(.13,.07,.16),Color.WHITE)
   else:
    block(garden_edge,Vector3(x,level(x,z)+.135,z),Vector3(.13,.09,.193),Color.WHITE*rng.randf_range(.83,1.02),Basis(Vector3.UP,.04*sin(j)))
+
+func build_yard_terrace() -> void:
  # A planted masonry bed belongs to the existing west terrace, beside
  # its boundary rather than across the approach. Preserve the old solids.
  var bed_center:=Vector2(-5.65,.66)
@@ -720,6 +743,9 @@ func build_yard() -> void:
   var shape:=BoxShape3D.new();shape.size=Vector3(.67,.30,2.04)
   var col:=CollisionShape3D.new();col.shape=shape;body.add_child(col)
   register_solid.call(house,lot,Vector3(bed_center.x,0,bed_center.y),bed_size)
+
+func build_yard_bench() -> void:
+ var yaw:float=house.rotation.y
  # Compact domestic sitting corner on the opposite court. All solid
  # pieces share a measured collision and preserve the central circulation.
  var bench_at:=Vector2(-4.94,2.55);var bench_extent:=Vector2(1.36,.50)
@@ -750,6 +776,8 @@ func build_yard() -> void:
   var shape:=BoxShape3D.new();shape.size=Vector3(1.36,.80,.50)
   var col:=CollisionShape3D.new();col.shape=shape;body.add_child(col)
   register_solid.call(house,lot,Vector3(bench_at.x,0,bench_at.y),bench_extent)
+
+func build_yard_perimeter() -> void:
  # Grounded weed clusters at the outside perimeter, preserving the access gap.
  var border:Array[Vector2]=[]
  for z in [-3.31,-2.95,-2.61,-2.26,-1.90,-1.50,.72,1.04,1.40,1.76,2.12,2.48,2.84,3.14]:
@@ -787,6 +815,8 @@ func build_yard() -> void:
  tile_boundary(Vector2(6.30,-3.54),Vector2(6.30,-1.05))
  tile_boundary(Vector2(6.30,.40),Vector2(6.30,3.36))
  front_court_return()
+
+func build_yard_vine() -> void:
  # Climbing plant rooted at the corner, deliberately lower than the roof.
  var vine:=batch("CornerVine",Art.mesh_for("tree").surface_get_material(0))
  var stems:=batch("CornerVineStems",plain("vine_stems",Color("#706345")))
