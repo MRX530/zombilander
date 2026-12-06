@@ -1,4 +1,5 @@
 extends RefCounted
+const TownTreeBatch = preload("res://scripts/open_world/terrain/town_tree_batch.gd")
 const Roadside = preload("res://scripts/open_world/generation/roadside_layout.gd")
 const Prop = preload("res://scripts/open_world/terrain/roadside_visual.gd")
 const Art = preload("res://scripts/open_world/terrain/vegetation_art.gd")
@@ -127,6 +128,7 @@ static func decorate_step(chunk: Node3D,cell: Vector2i,data: Dictionary,field: H
 			chunk.set_meta("scene15_walls",state.walls)
 		12:
 			Stories.decorate(chunk,cell,data,field,roads)
+			TownTreeBatch.prepare(chunk)
 			return true
 	state["phase"]=phase+1
 	return false
@@ -299,6 +301,7 @@ static func plant_trees(chunk: Node3D,cell: Vector2i,data: Dictionary,field: Hei
 		node.set_meta("near_mesh",node.mesh)
 		node.set_meta("far_mesh",node.mesh)
 		node.set_meta("botanical_species",species)
+		node.set_meta("c7_town_tree",true)
 		node.position = local_at(record.position,field,origin)
 		node.scale = Vector3.ONE*record.height
 		node.rotation.y = record.yaw

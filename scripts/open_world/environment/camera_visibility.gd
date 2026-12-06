@@ -1,9 +1,11 @@
 extends RefCounted
 ## Camera-only cutaway. Never disables collision or simulation. GL compatible.
+const TownTreeBatch = preload("res://scripts/open_world/terrain/town_tree_batch.gd")
 const Cluster = preload("res://scripts/open_world/terrain/building_cluster.gd")
 var hidden: Dictionary = {}
 var split: Dictionary = {}
 var instances: Dictionary = {}
+var compacted_trees: Dictionary = {}
 var clock: float = 1.0
 var last_actor: Vector3 = Vector3.INF
 var last_direction: Vector3 = Vector3.INF
@@ -42,6 +44,10 @@ func clear() -> void:
 			node.multimesh.set_instance_transform(index,instances[node][index])
 			writes += 1
 	instances.clear()
+	for batch in compacted_trees:
+		if is_instance_valid(batch):
+			TownTreeBatch.restore_instances(batch)
+	compacted_trees.clear()
 	for chunk in split:
 		if is_instance_valid(chunk):
 			chunk.remove_meta("camera_cluster_split")
@@ -91,6 +97,9 @@ func step(camera: Camera3D, actor: Vector3, chunks: Dictionary, delta: float) ->
 						split[chunk] = true
 					hidden[node] = node.visible
 					node.hide()
+			elif node is MultiMeshInstance3D and node.has_meta("c7_town_tree_batch") and node.visible:
+				var removed:int=TownTreeBatch.cutaway(node,start,target)
+				if removed>0:compacted_trees[node]=true
 			elif node is MeshInstance3D and node.has_meta("art_tree") and node.visible:
 				if blocks(node.get_aabb(),node.global_transform,start,target):
 					hidden[node] = true

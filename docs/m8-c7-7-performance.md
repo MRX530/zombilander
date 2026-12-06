@@ -47,3 +47,6 @@ En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas 
 
 - C7.7.12 falló: run 47667620364, 720/759 discrepancias de equivalencia, 1456→1458 llamadas. Descartado; town_dressing.gd restaurado exactamente a 74aba06. No se flexibiliza el contrato fallido. Inventario residual: 11 historias ambientales, 121 mallas/superficies, todas con sombras.
 - C7.7.12b: agrupa cajas idénticas de historias estáticas por material/sombra/capa dentro de cada raíz, mantiene los colliders y recursos originales. Prueba A/B y equivalencia pendientes.
+
+- C7.7.12b run 47668279030: 124 cajas / 39 lotes, 216/0 checks; 1456→1347 llamadas, FPS 1.0392→1.0267, p95 968.474→1013.406 ms, restauración 1347. No mejora de frame demostrada en llvmpipe.
+- C7.7.13: agrupa árboles de calle con malla idéntica en todos los LOD; excluye árboles especiales y de parque. Conserva recursos, sombras y colliders. Cámara compacta instancias visibles según intersección individual y restaura transformaciones CPU. Validación pendiente.

@@ -1,4 +1,4 @@
-name: M8 C7.7.12b story batching and pavement rollback
+name: M8 C7.7.13 immutable town tree batches and cutaway
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,27 +48,27 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-712b
+          mkdir -p assets/models/external_trial build/c7-713
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-712b/commit.txt
-          godot --version > build/c7-712b/engine.txt
+          git rev-parse HEAD > build/c7-713/commit.txt
+          godot --version > build/c7-713/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-712b/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-712b/import.log
-      - name: Validate static story batches after reverting failed pavement experiment
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-713/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-713/import.log
+      - name: Verify immutable town trees and individual camera cutaway
         run: |
           set -euo pipefail
-          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_story_production.gd 2>&1 | tee build/c7-712b/story.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-712b/story.log
-          grep '^C7_STORY_RESULT ' build/c7-712b/story.log
-          grep '^C7_STORY_DONE' build/c7-712b/story.log
+          timeout 600s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/c7_tree_production.gd 2>&1 | tee build/c7-713/tree.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-713/tree.log
+          grep '^C7_TREE_RESULT ' build/c7-713/tree.log
+          grep '^C7_TREE_DONE' build/c7-713/tree.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-712b-story-batch-evidence
-          path: build/c7-712b
+          name: m8-c7-713-town-tree-evidence
+          path: build/c7-713
           if-no-files-found: error
           retention-days: 7
