@@ -1,4 +1,4 @@
-name: M8 C7.7.3e integrated shadow regression
+name: M8 C7.7.3f final geometry shadow regression
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,16 +48,16 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7g
+          mkdir -p assets/models/external_trial build/c7-7h
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7g/commit.txt
-          godot --version > build/c7-7g/engine.txt
+          git rev-parse HEAD > build/c7-7h/commit.txt
+          godot --version > build/c7-7h/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7g/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7g/import.log
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7h/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7h/import.log
       - name: Verify integrated shadow policy during exploration
         run: |
           set -euo pipefail
@@ -124,7 +124,17 @@ jobs:
           	if not scene.sun.shadow_enabled or scene.sun.directional_shadow_mode!=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:fail("high quality shadow policy");return
           	var initial:Dictionary=verify(scene)
           	print("C7_INTEGRATED_INITIAL ",JSON.stringify(initial))
-          	if initial.bad!=0 or initial.disabled<=0 or initial.protected<=0:fail("initial caster coverage");return
+          	if initial.bad!=0 or initial.disabled<90 or initial.protected<=0:fail("initial caster coverage below experimental reference 108");return
+          	var initial_cells:Array=scene.presenter.presented.keys()
+          	var rechecked:int=0
+          	for chunk in scene.presenter.presented.values():
+          		for node in chunk.get_children():
+          			if node.has_method("set_secondary_shadows"):
+          				var prior:int=node.secondary_shadow_originals.size()
+          				var actual:int=node.set_secondary_shadows(false,1.4)
+          				if actual!=prior:fail("policy was not complete at presentation");return
+          				rechecked+=actual
+          	print("C7_INTEGRATED_RECHECK ",rechecked)
           	scene.select_quality(1)
           	await process_frame
           	scene.select_quality(2)
@@ -135,17 +145,30 @@ jobs:
           	await sample("settled",scene)
           	var final:Dictionary=verify(scene)
           	print("C7_INTEGRATED_FINAL ",JSON.stringify(final))
-          	if final.bad!=0 or final.assemblies<=0 or final.disabled<=0:fail("streamed caster policy");return
+          	var new_cells:int=0
+          	var new_assemblies:int=0
+          	var new_casters:int=0
+          	for cell in scene.presenter.presented:
+          		if cell in initial_cells:continue
+          		new_cells+=1
+          		for node in scene.presenter.presented[cell].get_children():
+          			if not node.has_method("set_secondary_shadows"):continue
+          			new_assemblies+=1
+          			var prior:int=node.secondary_shadow_originals.size()
+          			if node.set_secondary_shadows(false,1.4)!=prior:fail("new chunk policy incomplete");return
+          			new_casters+=prior
+          	print("C7_INTEGRATED_STREAM ",JSON.stringify({"new_cells":new_cells,"new_assemblies":new_assemblies,"new_casters":new_casters}))
+          	if final.bad!=0 or final.assemblies<=0 or final.disabled<10 or new_cells<=0:fail("streamed caster policy");return
           	print("C7_INTEGRATED_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7g/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7g/audit.log
-          grep '^C7_INTEGRATED_DONE' build/c7-7g/audit.log
+          timeout 720s xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7h/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7h/audit.log
+          grep '^C7_INTEGRATED_DONE' build/c7-7h/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7g-shadow-regression
-          path: build/c7-7g
+          name: m8-c7-7h-final-caster-evidence
+          path: build/c7-7h
           if-no-files-found: error
           retention-days: 7
