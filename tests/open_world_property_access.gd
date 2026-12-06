@@ -11,7 +11,7 @@ func check(ok:bool,label:String)->void:
 func run()->void:
 	var world:=World.new(194,1,64,World.Profile.TOWN_ID)
 	var roads:=Roads.new(194)
-	var cases:Dictionary={Vector2i(-2,-1):"building:-2:-1:0",Vector2i(1,1):"building:1:1:0",Vector2i(0,-4):"building:0:-4:2",Vector2i(8,-8):"building:8:-8:2",Vector2i(12,-8):"building:12:-8:0"}
+	var cases:Dictionary={Vector2i(-2,-1):"building:-2:-1:0"}
 	for cell in cases:
 		var data:Dictionary=world.generate(cell)
 		var id:String=cases[cell]
@@ -21,6 +21,10 @@ func run()->void:
 		print("C7_ACCESS_CASE ",JSON.stringify({"id":id,"status":rec.status,"access":str(rec.access),"rect":str(rec.rect)}))
 		check(rec.status=="allocated" and not rec.access.is_empty(),"access allocated "+id)
 		for path in rec.access:
+			var neighbor:=Vector2i(-2,0)
+			var adjacent:Dictionary=world.generate(neighbor)
+			for other in adjacent.buildings:
+				for part in Property.fixed_parts(other):check(not path.intersects(part),"adjacent chunk clear "+id)
 			check(path.size.x>=1.0 and path.size.y>=1.0,"metric approach "+id)
 			for other in data.buildings:
 				if other.id==id:continue

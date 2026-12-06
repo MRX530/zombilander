@@ -69,6 +69,19 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 	var parcel_plan:Dictionary={}
 	if profile!=null and profile.layout_id==Profile.TOWN_ID:
 		parcel_plan=PropertyParcels.plan(cell,buildings,secondary,layout.roads)
+		var pending:bool=false
+		for rec in parcel_plan.values():
+			if rec.status=="needs_review" and rec.access.is_empty():pending=true;break
+		if pending:
+			var neighbors:Array=[]
+			var nearby_streets:Array=[]
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var member:=cell+Vector2i(dx,dz)
+					if member==cell or not profile.contains(member):continue
+					neighbors.append_array(layout.describe(member))
+					nearby_streets.append_array(layout.secondary_streets(member))
+			parcel_plan=PropertyParcels.plan(cell,buildings,secondary,layout.roads,neighbors,nearby_streets)
 	var settlements = SettlementCatalog.new(world_seed,layout)
 	var town: bool = layout.pilot!=null and Pilot.AREA.has_point(cell)
 	var plaza: Dictionary = layout.pilot.public_space(cell) if town else {}

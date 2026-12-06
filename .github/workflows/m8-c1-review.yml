@@ -1,4 +1,4 @@
-name: M8 C7.2c targeted access repair
+name: M8 C7.2d cross-chunk access
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,26 +48,26 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-2c
+          mkdir -p assets/models/external_trial build/c7-2d
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-2c/commit.txt
-          godot --version > build/c7-2c/engine.txt
+          git rev-parse HEAD > build/c7-2d/commit.txt
+          godot --version > build/c7-2d/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2c/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2c/import.log
-      - name: Five pending property approaches only
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-2d/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-2d/import.log
+      - name: Remaining cross-chunk approach only
         run: |
           set -euo pipefail
-          timeout 360s godot --headless --path . --script res://tests/open_world_property_access.gd 2>&1 | tee build/c7-2c/property-access.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2c/property-access.log
-          grep -E 'C7_2_ACCESS .*"failures":0' build/c7-2c/property-access.log
+          timeout 360s godot --headless --path . --script res://tests/open_world_property_access.gd 2>&1 | tee build/c7-2d/property-access.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-2d/property-access.log
+          grep -E 'C7_2_ACCESS .*"failures":0' build/c7-2d/property-access.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-2c-parcel-evidence
-          path: build/c7-2c
+          name: m8-c7-2d-parcel-evidence
+          path: build/c7-2d
           if-no-files-found: error
           retention-days: 7

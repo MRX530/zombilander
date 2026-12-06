@@ -53,7 +53,7 @@ static func pedestrian_clear(rect:Rect2,id:String,tile:Rect2,roads,claims:Dictio
 		if rect.intersects(street.rect):return false
 	return true
 
-static func plan(cell:Vector2i,lots:Array,streets:Array,roads)->Dictionary:
+static func plan(cell:Vector2i,lots:Array,streets:Array,roads,neighbor_lots:Array=[],neighbor_streets:Array=[])->Dictionary:
 	var tile:=Rect2(Vector2(cell)*Grid.CHUNK_SIZE,Vector2.ONE*Grid.CHUNK_SIZE)
 	var ordered:Array=lots.duplicate()
 	ordered.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return str(a.id)<str(b.id))
@@ -99,6 +99,17 @@ static func plan(cell:Vector2i,lots:Array,streets:Array,roads)->Dictionary:
 				for length in [2.6,2.0,1.5,1.25,1.0]:
 					var approach:Rect2=entry(lot,float(length),float(width))
 					if pedestrian_clear(approach,id,tile,roads,claims,streets):
+						access.append(approach)
+						break
+		if access.is_empty() and lot.facing.length_squared()>0.5 and not neighbor_lots.is_empty():
+			var extended_claims:Dictionary=claims.duplicate()
+			for neighbor in neighbor_lots:
+				if not extended_claims.has(neighbor.id):extended_claims[neighbor.id]=fixed_parts(neighbor)
+			for width in [1.8,1.4,1.2]:
+				if not access.is_empty():break
+				for length in [2.6,2.0,1.5,1.25,1.0]:
+					var approach:Rect2=entry(lot,float(length),float(width))
+					if not tile.encloses(approach) and pedestrian_clear(approach,id,tile.grow(Grid.CHUNK_SIZE),roads,extended_claims,streets+neighbor_streets):
 						access.append(approach)
 						break
 		var court_ok:bool=not lot.has("court_rect") or chosen.encloses(lot.court_rect)
