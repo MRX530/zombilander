@@ -1,4 +1,4 @@
-name: M8 C7.7.3h stable caster geometry regression
+name: M8 C7.7.4a streaming CPU profile
 on:
   push:
     branches: [mod/m8-fase-c-arquitectura]
@@ -48,17 +48,17 @@ jobs:
         run: |
           set -euo pipefail
           test "$(cat /tmp/c7-approved-assets/commit.txt)" = "ec4f8c7049afe0791eddc0775cc950190e8445bb"
-          mkdir -p assets/models/external_trial build/c7-7i
+          mkdir -p assets/models/external_trial build/c7-74a
           cp /tmp/c7-approved-assets/*.glb assets/models/external_trial/
           test "$(find assets/models/external_trial -maxdepth 1 -name '*.glb' | wc -l)" -ge 15
-          git rev-parse HEAD > build/c7-7i/commit.txt
-          godot --version > build/c7-7i/engine.txt
+          git rev-parse HEAD > build/c7-74a/commit.txt
+          godot --version > build/c7-74a/engine.txt
       - name: Import project for parcel contract
         run: |
           set -euo pipefail
-          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-7i/import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-7i/import.log
-      - name: Verify fresh eligible buildings after unloading and rebuilding
+          timeout 300s godot --headless --path . --editor --import 2>&1 | tee build/c7-74a/import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Failed to load script' build/c7-74a/import.log
+      - name: Profile CPU streaming stages with deterministic traversal
         run: |
           set -euo pipefail
           cat > tools/c7_batch_audit.gd <<'GDSCRIPT'
@@ -68,104 +68,50 @@ jobs:
           func fail(message:String)->void:
           	push_error("FAIL: "+message)
           	quit(1)
-          func snapshot(presenter:Node3D)->Dictionary:
-          	var result:Dictionary={}
-          	for cell in presenter.presented:
-          		for node in presenter.presented[cell].get_children():
-          			if not node.has_method("set_secondary_shadows"):continue
-          			var id:String=str(node.get_meta("building_id",""))
-          			var paths:Array[String]=[]
-          			for part in node.secondary_shadow_originals:
-          				if not is_instance_valid(part) or part.cast_shadow!=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-          					return {"error":"invalid shadow state "+id}
-          				# Generated @MeshInstance3D@ names are process-global, not stable IDs.
-          				# Compare a multiset of building-local geometric signatures instead.
-          				var relative:Transform3D=node.global_transform.affine_inverse()*part.global_transform
-          				var values:Array[float]=[]
-          				for v in [relative.origin,relative.basis.x,relative.basis.y,relative.basis.z,part.get_aabb().position,part.get_aabb().size]:
-          					values.append(snappedf(v.x,0.001))
-          					values.append(snappedf(v.y,0.001))
-          					values.append(snappedf(v.z,0.001))
-          				paths.append(JSON.stringify([part.mesh.get_class(),values,int(node.secondary_shadow_originals[part])]))
-          			paths.sort()
-          			result[id]={"cell":cell,"paths":paths,"instance":node.get_instance_id()}
-          	return result
-          func verify(presenter:Node3D)->int:
-          	var count:int=0
-          	for chunk in presenter.presented.values():
-          		for node in chunk.get_children():
-          			if not node.has_method("set_secondary_shadows"):continue
-          			var previous:Dictionary=node.secondary_shadow_originals.duplicate()
-          			node.set_secondary_shadows(false,1.4)
-          			if previous.size()!=node.secondary_shadow_originals.size():return -1
-          			for part in previous:
-          				if not node.secondary_shadow_originals.has(part):return -1
-          			count+=previous.size()
-          	return count
+          func settle(p:Node3D,at:Vector2)->bool:
+          	var start:int=Time.get_ticks_msec()
+          	while Time.get_ticks_msec()-start<90000:
+          		p.sync_at(at,2,4000)
+          		if p.presented.size()==p.world.expected_chunks(at) and p.queue.pending.is_empty() and p.staged.is_empty():return true
+          		await create_timer(0.002).timeout
+          	return false
           func run()->void:
-          	root.size=Vector2i(1280,720)
           	var scene:Node3D=load("res://scenes/open_world_exploration.tscn").instantiate()
           	scene.world_seed=194
           	root.add_child(scene)
-          	var started:int=Time.get_ticks_msec()
-          	while scene.preparing and Time.get_ticks_msec()-started<120000:await process_frame
+          	var start:int=Time.get_ticks_msec()
+          	while scene.preparing and Time.get_ticks_msec()-start<120000:await process_frame
           	if scene.preparing:fail("warmup");return
           	scene.set_process(false)
           	scene.set_physics_process(false)
-          	scene.camera_visibility.clear()
           	var p:Node3D=scene.presenter
-          	p.enable_prediction(false)
-          	var origin:Vector2=p.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
-          	var initial:Dictionary=snapshot(p)
-          	if initial.has("error"):fail(initial.error);return
-          	var targets:Dictionary={}
-          	var total:int=0
-          	for id in initial:
-          		if initial[id].paths.is_empty():continue
-          		targets[id]=initial[id]
-          		total+=initial[id].paths.size()
-          	if total<90:fail("missing known eligible town buildings");return
-          	# Evict all cached chunks so returning exercises fresh construction.
+          	p.enable_prediction(true)
           	p.cache.capacity=0
           	p.cache.trim(0)
-          	p.sync_at(origin+Vector2(192,0),64)
-          	await process_frame
-          	var remote:Dictionary=snapshot(p)
-          	if remote.has("error"):fail(remote.error);return
-          	var remote_count:int=verify(p)
-          	if remote_count<0:fail("remote policy differs after rescan");return
-          	var unloaded:int=0
-          	for id in targets:
-          		if not remote.has(id):unloaded+=1
-          	if unloaded==0:fail("no eligible building unloaded");return
-          	p.sync_at(origin,64)
-          	await process_frame
-          	var restored:Dictionary=snapshot(p)
-          	if restored.has("error"):fail(restored.error);return
-          	var rebuilt:int=0
-          	var rebuilt_casters:int=0
-          	for id in targets:
-          		if remote.has(id):continue
-          		if not restored.has(id):fail("missing rebuilt "+id);return
-          		if restored[id].instance==targets[id].instance:fail("not rebuilt "+id);return
-          		if restored[id].paths!=targets[id].paths:
-          			print("C7_STREAM_SHADOW_MISMATCH ",JSON.stringify({"id":id,"before":targets[id].paths,"after":restored[id].paths}))
-          			fail("caster geometry changed "+id);return
-          		rebuilt+=1
-          		rebuilt_casters+=restored[id].paths.size()
-          	var restored_count:int=verify(p)
-          	if restored_count<0 or rebuilt<=0 or rebuilt_casters<=0:fail("rebuilt policy");return
-          	print("C7_STREAM_SHADOW ",JSON.stringify({"initial_casters":total,"remote_casters":remote_count,"unloaded_eligible":unloaded,"rebuilt_eligible":rebuilt,"rebuilt_casters":rebuilt_casters,"restored_casters":restored_count}))
-          	print("C7_STREAM_SHADOW_DONE")
+          	p.stream_profile_enabled=true
+          	var origin:Vector2=p.origin.to_world(Vector2(scene.player.position.x,scene.player.position.z))
+          	var start_built:int=p.queue.total_built
+          	var start_hits:int=p.prediction.hits
+          	for offset in [32.0,64.0,96.0,64.0,32.0,0.0]:
+          		var at:Vector2=origin+Vector2(offset,0)
+          		if not await settle(p,at):fail("stream settle timeout "+str(offset));return
+          		print("C7_STREAM_PROFILE_STOP ",JSON.stringify({"offset":offset,"presented":p.presented.size(),"pending":p.queue.pending.size(),"prepared":p.prediction.ready.size()}))
+          	var report:Dictionary=p.stream_profile_report()
+          	print("C7_STREAM_PROFILE ",JSON.stringify(report))
+          	var built:int=p.queue.total_built-start_built
+          	var hits:int=p.prediction.hits-start_hits
+          	print("C7_STREAM_PROFILE_RESULT ",JSON.stringify({"built":built,"hits":hits,"cache":p.cache.entries.size(),"prepared":p.prediction.ready.size(),"stage_peak_phase":p.stage_peak_phase,"stage_peak_ms":p.stage_peak_usec/1000.0}))
+          	if built<=0 or hits<=0 or not report.has("stage_0") or not report.has("stage_7"):fail("insufficient stage coverage");return
+          	print("C7_STREAM_PROFILE_DONE")
           	quit(0)
           GDSCRIPT
-          timeout 720s xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-method gl_compatibility --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-7i/audit.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-7i/audit.log
-          grep '^C7_STREAM_SHADOW_DONE' build/c7-7i/audit.log
+          timeout 720s godot --headless --path . --audio-driver Dummy --script res://tools/c7_batch_audit.gd 2>&1 | tee build/c7-74a/audit.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|FAIL:' build/c7-74a/audit.log
+          grep '^C7_STREAM_PROFILE_DONE' build/c7-74a/audit.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m8-c7-7i-stream-evidence
-          path: build/c7-7i
+          name: m8-c7-74a-profile-evidence
+          path: build/c7-74a
           if-no-files-found: error
           retention-days: 7
