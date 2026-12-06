@@ -705,7 +705,15 @@ func advance_stage() -> bool:
 		return true
 	elif staged.phase==5:
 		if world.active[cell].town:
-			TownDressing.decorate(chunk,cell,world.active[cell],field,roads)
+			var town_state:Dictionary=chunk.get_meta("c7_town_stage",{})
+			var subphase:int=int(town_state.get("phase",0))
+			var mark:int=Time.get_ticks_usec() if stream_profile_enabled else 0
+			var done:bool=TownDressing.decorate_step(chunk,cell,world.active[cell],field,roads,town_state)
+			if stream_profile_enabled:record_stream_cost("town_%d"%subphase,Time.get_ticks_usec()-mark)
+			if not done:
+				chunk.set_meta("c7_town_stage",town_state)
+				return true
+			chunk.remove_meta("c7_town_stage")
 		else:
 			var environment:Array=District.environment(staged.buildings,world.active[cell].get("secondary_streets",[]))
 			add_yard_dressing(chunk,cell,environment,staged.data.trees,staged.data.props)
