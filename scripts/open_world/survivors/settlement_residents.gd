@@ -69,13 +69,16 @@ func plan(id: String) -> Dictionary:
 		return plans[id].duplicate(true)
 	builds += 1
 	last_cells_scanned = 0
-	var descriptor: Dictionary = catalog.describe(id)
+	var lot_cache: Dictionary = {}
+	var descriptor: Dictionary = catalog.describe(id,true,lot_cache)
 	if descriptor.is_empty(): return {}
 	var candidates: Array[Dictionary] = []
 	var legacy: Dictionary = {}
 	for cell in descriptor.cells:
 		last_cells_scanned += 1
-		var buildings: Array[Dictionary] = catalog.layout.describe(cell)
+		var buildings: Array[Dictionary] = []
+		if lot_cache.has(cell): buildings.assign(lot_cache[cell])
+		else: buildings = catalog.layout.describe(cell)
 		var membership: Dictionary = catalog.memberships(buildings)
 		if not buildings.is_empty() and membership[buildings[0].id]==id:
 			legacy[cell] = legacy_count(cell,buildings)

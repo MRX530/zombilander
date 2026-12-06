@@ -303,7 +303,9 @@ func enter_shelter(actor: Dictionary,hour: float,excluded_site: String) -> bool:
 ## data-only remote simulator. No scene instantiation or player-relative spawn.
 func seed_remote(world: WorldModel,cell: Vector2i) -> bool:
 	if not shelter_enabled() or not world.permits(cell) or world.state.known.has(cell) or visited.has(cell): return false
-	world.load_cell(cell)
+	
+	# No presenter observes this temporary cell. Streaming still builds the full parcel plan.
+	world.load_cell(cell,false)
 	if not world.active.has(cell): return false
 	var buildings: Array[Dictionary] = []
 	buildings.assign(world.active[cell].buildings)

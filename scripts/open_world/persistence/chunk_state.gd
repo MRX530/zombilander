@@ -16,13 +16,13 @@ var simulation_time: float = 0.0
 func _init(seed_value: int = 1) -> void:
 	world_seed = seed_value
 
-func load_cell(cell: Vector2i) -> void:
+func load_cell(cell: Vector2i,include_parcels: bool = true) -> void:
 	if active.has(cell) or (profile!=null and not profile.contains(cell)): return
 	if not known.has(cell):
 		known[cell] = true
 		known_cells.append(cell)
 	remote_since.erase(cell)
-	var data: Dictionary = Generator.generate(world_seed,cell,profile)
+	var data: Dictionary = Generator.generate(world_seed,cell,profile,include_parcels)
 	if changed.has(cell):
 		data.zombies = changed[cell].duplicate(true)
 	active[cell] = data

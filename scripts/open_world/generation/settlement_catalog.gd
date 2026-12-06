@@ -56,14 +56,14 @@ func memberships(buildings: Array[Dictionary]) -> Dictionary:
 	return result
 
 ## Caller receives a deep copy, so mutable dictionaries cannot poison the cache.
-func describe(id: String,use_cache: bool = true) -> Dictionary:
+func describe(id: String,use_cache: bool = true,lot_cache: Dictionary = {}) -> Dictionary:
 	if use_cache and cache.has(id):
 		cache_hits += 1
 		lru.erase(id)
 		lru.append(id)
 		return cache[id].duplicate(true)
 	cache_misses += 1
-	var result: Dictionary = build_descriptor(id)
+	var result: Dictionary = build_descriptor(id,lot_cache)
 	if use_cache and not result.is_empty():
 		if lru.size()>=CACHE_LIMIT: cache.erase(lru.pop_front())
 		cache[id] = result.duplicate(true)
@@ -71,7 +71,7 @@ func describe(id: String,use_cache: bool = true) -> Dictionary:
 	return result
 
 ## Full descriptor independent of loaded chunks, no simulation side effects.
-func build_descriptor(id: String) -> Dictionary:
+func build_descriptor(id: String,lot_cache: Dictionary = {}) -> Dictionary:
 	var parts: PackedStringArray = id.split(":")
 	if parts.size()!=4 or parts[0]!="settlement" or parts[1] not in ["junction","paraje"]: return {}
 	if not parts[2].is_valid_int() or not parts[3].is_valid_int(): return {}
@@ -95,7 +95,8 @@ func build_descriptor(id: String) -> Dictionary:
 		for cy in range(scan.position.y,scan.end.y):
 			var cell = Vector2i(cx,cy)
 			var included: bool = false
-			for building in layout.describe(cell):
+			var lots: Array[Dictionary] = layout.describe(cell)
+			for building in lots:
 				if raw_id(building)!=id or building.id in building_ids: continue
 				var p: Vector2 = building.position
 				var footprint: Vector2 = building.footprint
@@ -105,7 +106,9 @@ func build_descriptor(id: String) -> Dictionary:
 				building_ids.append(building.id)
 				counts[building.kind] = int(counts.get(building.kind,0))+1
 				included = true
-			if included: cells.append(cell)
+			if included:
+				cells.append(cell)
+				lot_cache[cell] = lots
 	if building_ids.is_empty() or (parts[1]=="paraje" and building_ids.size()<2): return {}
 	var size: int = building_ids.size()
 	var kind: String = "paraje"

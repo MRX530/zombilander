@@ -55,8 +55,8 @@ func expected_chunks(at: Vector2) -> int:
 	var window := Rect2i(Grid.cell_at(at)-Vector2i.ONE*radius,Vector2i.ONE*(2*radius+1))
 	return profile.bounds.intersection(window).get_area()
 
-func load_cell(cell: Vector2i) -> void:
-	state.load_cell(cell)
+func load_cell(cell: Vector2i,include_parcels: bool = true) -> void:
+	state.load_cell(cell,include_parcels)
 
 func unload_cell(cell: Vector2i) -> void:
 	state.unload_cell(cell)

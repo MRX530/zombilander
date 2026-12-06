@@ -16,7 +16,8 @@ static func blocked_spawn(at: Vector2,buildings: Array[Dictionary]) -> bool:
 		if Rect2(point-size*0.5,size).grow(0.40).has_point(at): return true
 	return false
 
-static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> Dictionary:
+## Remote seeding only consumes buildings, membership and zombies. Skip visual parcel/access planning until the cell is genuinely streamed.
+static func generate(world_seed: int,cell: Vector2i,profile: Profile = null,include_parcels: bool = true) -> Dictionary:
 	if profile!=null and not profile.contains(cell): return {}
 	var rng = RandomNumberGenerator.new()
 	rng.seed = hash([world_seed,cell.x,cell.y])
@@ -67,7 +68,7 @@ static func generate(world_seed: int,cell: Vector2i,profile: Profile = null) -> 
 			if not found: continue
 		zombies[id] = {"position":p,"target":p,"memory":0.0,"hp":60.0}
 	var parcel_plan:Dictionary={}
-	if profile!=null and profile.layout_id==Profile.TOWN_ID:
+	if include_parcels and profile!=null and profile.layout_id==Profile.TOWN_ID:
 		parcel_plan=PropertyParcels.plan(cell,buildings,secondary,layout.roads)
 		var pending:bool=false
 		for rec in parcel_plan.values():
