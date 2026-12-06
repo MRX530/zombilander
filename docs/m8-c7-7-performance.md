@@ -44,3 +44,6 @@ En Windows con GTX 1070, ejecutar la misma prueba del workflow C7.7.5 con ambas 
 
 - C7.7.11 run 47666926315, 149/0 checks: 1484→1456 llamadas; FPS 1.2934→1.2806, p95 791.996→819.042 ms, memoria 121.401→121.442 MiB; mejora de llamadas, no de tiempo de cuadro en llvmpipe.
 - C7.7.12: agrupar únicamente superficies públicas estáticas por material y chunk, conservar vértices, normales, UV de mundo, sombras desactivadas y patios privados independientes; mide costo de construcción y atribución residual. Pendiente CI.
+
+- C7.7.12 falló: run 47667620364, 720/759 discrepancias de equivalencia, 1456→1458 llamadas. Descartado; town_dressing.gd restaurado exactamente a 74aba06. No se flexibiliza el contrato fallido. Inventario residual: 11 historias ambientales, 121 mallas/superficies, todas con sombras.
+- C7.7.12b: agrupa cajas idénticas de historias estáticas por material/sombra/capa dentro de cada raíz, mantiene los colliders y recursos originales. Prueba A/B y equivalencia pendientes.

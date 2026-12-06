@@ -175,3 +175,53 @@ static func decorate(chunk: Node3D,cell: Vector2i,data: Dictionary,field,roads) 
 		solid(chunk,origin,at,base,extent)
 		scene.set_meta("story_kind",r.kind)
 		scene.set_meta("story_site",r.site)
+		prepare_static_batches(scene)
+
+
+# Stories are static, noninteractive, and not subject to building cutaway.
+# Group only the shared unit boxes, inside the original story root.
+static func prepare_static_batches(scene:Node3D)->void:
+	var groups:Dictionary={}
+	for part in scene.get_children():
+		if not part is MeshInstance3D or part.mesh!=box_mesh or not part.visible:continue
+		if part.get_script()!=null or part.get_child_count()!=0 or part.material_overlay!=null or part.transparency!=0.0:continue
+		var mat:=part.material_override as StandardMaterial3D
+		if mat==null or mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED or mat.uv2_triplanar or (mat.uv1_triplanar and not mat.uv1_world_triplanar):continue
+		var key:Array=[mat,part.cast_shadow,part.layers]
+		if not groups.has(key):groups[key]=[]
+		groups[key].append(part)
+	var batches:Array[MultiMeshInstance3D]=[]
+	for key in groups:
+		var parts:Array=groups[key]
+		if parts.size()<2:continue
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=box_mesh
+		mm.instance_count=parts.size()
+		var bounds:=AABB()
+		var transforms:Array[Transform3D]=[]
+		for i in range(parts.size()):
+			var part:MeshInstance3D=parts[i]
+			mm.set_instance_transform(i,part.transform)
+			transforms.append(part.transform)
+			var box:AABB=part.transform*part.get_aabb()
+			bounds=box if i==0 else bounds.merge(box)
+		mm.custom_aabb=bounds
+		var batch:=MultiMeshInstance3D.new()
+		batch.name="C7StoryBatch"
+		batch.multimesh=mm
+		batch.material_override=key[0]
+		batch.cast_shadow=key[1]
+		batch.layers=key[2]
+		batch.set_meta("c7_story_parts",parts)
+		batch.set_meta("c7_story_transforms",transforms)
+		scene.add_child(batch,true)
+		batches.append(batch)
+	scene.set_meta("c7_story_batches",batches)
+	set_batching(scene,true)
+
+static func set_batching(scene:Node3D,enabled:bool)->void:
+	for batch in scene.get_meta("c7_story_batches",[]):
+		batch.visible=enabled
+		for part in batch.get_meta("c7_story_parts",[]):
+			part.visible=not enabled
